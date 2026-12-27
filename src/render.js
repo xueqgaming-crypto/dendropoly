@@ -224,7 +224,7 @@ function draw(now){
  let sampled=performance.now()
  let dt=Math.min(.1,(now-last)/1000);last=now;if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
- if(interiorRoom){drawInterior(now);return}
+ if(interiorRoom&&(P.mode!=='map'||P.k!==interiorRoom.k||!enterableBuilding(interiorRoom.i)))closeInterior();
  if(P.mode==='surface')lift+=(desiredLift-lift)*(1-Math.exp(-dt*12));
  if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing&&!frontierDialog)move(dt);weather(now)
  torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
@@ -295,6 +295,7 @@ function draw(now){
  pitch=originalPitch
  if(map&&!wide&&!drag&&!rotateDrag){let pulse=yuzuCameraPulse(now),transform=Math.abs(pulse)>.01?'translateY('+pulse*5+'px)':'';canvas.style.transform=cache.style.transform=transform}
  if(map&&wide>0)systemView(ctx,now)
+ if(interiorRoom)drawCabinStation(ctx);
  drawMs=performance.now()-sampled
 }
 requestAnimationFrame(draw)
