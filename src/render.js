@@ -375,6 +375,14 @@ function termiteSprite(phase,soldier){
  // Fine amber cuticle highlights are baked into the cached gait frames.
  for(let j=0;j<6;j++){let x=-1.02+j*.16,ry=.23*Math.sqrt(Math.max(.1,1-((x+.57)/.61)**2));g.strokeStyle='#fff2cf9c';g.lineWidth=.018;g.beginPath();g.ellipse(x-.025,0,.045,ry,0,-1.1,1.1);g.stroke()}
  oval(.12,0,.29,.23,['#fff1c9','#cda16a','#79502d']);oval(.49,0,soldier?.34:.27,soldier?.27:.22,soldier?['#ffc77b','#bb7135','#62351e']:['#f0d9ac','#bc9868','#7b5736']);
+ // Baked chitin pores, curved abdominal ridges and localized specular sheen.
+ for(let k=0;k<105;k++){
+  let angle=k*2.39996323,r=Math.sqrt((k+.5)/105),x=-.57+Math.cos(angle)*r*.55,y=Math.sin(angle)*r*.27;
+  g.fillStyle=k%3?'rgba(80,52,29,.20)':'rgba(255,240,207,.40)';g.beginPath();g.ellipse(x,y,.012,.005,angle*.17,0,tau);g.fill();
+ }
+ g.strokeStyle='rgba(255,239,204,.55)';g.lineWidth=.022;
+ g.beginPath();g.ellipse(.49,-.025,soldier?.25:.19,soldier?.18:.14,0,-2.6,-.8);g.stroke();
+ g.fillStyle='#38251c';for(let side of [-1,1]){g.beginPath();g.ellipse(.63,side*.11,.022,.016,side*.45,0,tau);g.fill()}
  for(let side of [-1,1]){g.strokeStyle='#71462d';g.lineWidth=.028;g.beginPath();g.moveTo(.68,side*.08);g.quadraticCurveTo(.88,side*.15,1.16+sin(f+side)*.07,side*.43);g.stroke();for(let j=0;j<8;j++){let t=j/7;oval(.68+.48*t+sin(f+side)*.07*t,side*(.08+.35*t*t),.021,.021,['#d8b27e','#99704b','#61412c'])}g.strokeStyle=soldier?'#4c2c1c':'#996840';g.lineWidth=soldier?.085:.037;g.beginPath();g.moveTo(.69,side*.09);g.quadraticCurveTo(soldier?1.02:.82,side*.21,soldier?1.12:.87,side*.025);g.stroke()}
  termiteAtlas.set(key,c);return c;
 }
