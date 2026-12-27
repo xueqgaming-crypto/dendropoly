@@ -16,6 +16,10 @@ async function yuzuAsset(path){
   if(bytes.byteLength<20||bytes.byteLength>20000000)throw Error('Invalid model length')
   const dv=new DataView(bytes)
   if(dv.getUint32(0,true)!==0x46546c67||dv.getUint32(4,true)!==2||dv.getUint32(8,true)!==bytes.byteLength)throw Error('Invalid GLB')
+  if(path==='/yuzu-siberian.glb'){
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+   if(digest!=='1626e9e3149e65fb276d78b46ec86ff80387b58abff8ed3427541a070e56f638')throw Error('Siberian source does not match uploaded asset')
+  }
   yuzuCache.set(path,bytes);return bytes
  })().catch(e=>{yuzuRetryAt.set(path,Date.now()+30000);throw e}).finally(()=>{yuzuDownloads.delete(path)}))
  return yuzuDownloads.get(path)
