@@ -10,9 +10,15 @@ vm.runInContext(fs.readFileSync('src/pad.js','utf8'),mock)
 let time=0
 function step(btn,axes=[0,0,0,0]){mock.gamepad(.05,time+=250,{buttons:Array.from({length:17},(_,i)=>({pressed:btn===i})),axes})}
 step(0);assert(mock.clicked);step(5);assert.equal(mock.tab,'Build')
-step(3);assert.equal(mock.tab,'Life');step(-1,[1,0,0,0]);assert(vm.runInContext("mapPointerX>W*.45",mock))
+mock.document.getElementById=()=>null
+mock.tell=()=>{}
+const tool=()=>vm.runInContext('terrainTool',mock)
+step(3);assert.equal(tool(),'excavate')
+step(3);assert.equal(tool(),'excavate')
+assert.equal(vm.runInContext('desktopTool',mock),'grow')
+step(-1,[1,0,0,0]);assert(vm.runInContext("mapPointerX>W*.45",mock))
 mock.P.mode='surface';step(2,[0,-1,1,0]);assert(vm.runInContext('padKeys.Space&&padKeys.KeyW===1',mock));assert(mock.yaw>0)
-mock.P.weapon="bow";step(7);assert(mock.hit);mock.P.weapon=null;step(3);assert.equal(mock.scan,'scan')
+mock.P.weapon="bow";step(7);assert(mock.hit);mock.P.weapon=null;step(3);assert.equal(tool(),'harvest');assert.notEqual(mock.scan,'scan')
 mock.P.mode='flight';step(-1,[1,0,0,-1]);assert(mock.pitch>0);assert(vm.runInContext('padKeys.KeyD===1',mock))
 console.log('Gamepad mapping checks passed')
 mock.P.mode='surface'
@@ -70,3 +76,25 @@ mock.gamepad(.016,8100);mock.gamepad(.016,8200)
 assert.equal(launched,1)
 assert(vm.runInContext('enterAfterJoin',mock))
 console.log('First detected Start launches exactly once with saved remapping')
+
+// Yuzu's normal steps never rumble. Repeated frames at the same destination
+// cannot retrigger an arrival, even when the cooldown has expired.
+const guardian=fs.readFileSync('src/miso.js','utf8')
+const pulses=[]
+mock.recordPulse=(_,pulse)=>pulses.push(pulse)
+vm.runInContext(guardian.slice(guardian.indexOf('let yuzuPulseAt'),guardian.indexOf('function yuzuCameraPulse'))+`
+ const reduce=false,printWorld='test',pos=[0,0,0]
+ padActive=true;attached={connected:true,vibrationActuator:{playEffect:recordPulse}}
+ P.mode='surface';stewardshipBeam=null
+`,mock)
+const impact=(f,arrive,x=0)=>{time+=1000;vm.runInContext('yuzuImpact('+JSON.stringify({m:{arrive},x,z:0,f})+',0)',mock)}
+for(let i=0;i<12;i++)impact(.5,1)
+impact(1,1,5)
+assert.equal(pulses.length,0)
+impact(1,1)
+impact(1,2)
+for(let i=0;i<6;i++)impact(1,1)
+assert.equal(pulses.length,1)
+assert.equal(pulses[0].duration,32)
+assert(pulses[0].strongMagnitude<=.06&&pulses[0].weakMagnitude<=.1)
+console.log('Quiet guardian steps, proximity and arrival cooldown passed')

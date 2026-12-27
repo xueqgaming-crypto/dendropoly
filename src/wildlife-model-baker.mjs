@@ -38,8 +38,8 @@ export async function bakeWildlife(type,rows,anchorFor){
   for(let row=0;row<rows.length;row++)for(let i=0;i<rows[row].length;i++){const phase=i/rows[row].length;pose(row,phase);const b=projectedBounds();globalWidth=Math.max(globalWidth,b.maxX-b.minX);globalHeight=Math.max(globalHeight,b.maxY-b.minY);jobs.push({row,phase,frame:rows[row][i],b})}
   for(const {row,phase,frame,b} of jobs){
    pose(row,phase);const [x,y,w,h]=frame.map(n=>n*2),anchor=anchorFor(frame,row),aspect=w/h;
-   const viewH=Math.max(globalWidth/aspect,globalHeight/Math.max(.5,anchor)) *1.10;
-   const target=origin.clone().addScaledVector(right,(b.minX+b.maxX)*.5).addScaledVector(vertical,b.minY+(anchor-.5)*viewH);
+   const viewH=Math.max(globalWidth/aspect,globalHeight/(type==='fish'?1:anchor)) *1.06;
+   const target=origin.clone().addScaledVector(right,(b.minX+b.maxX)*.5).addScaledVector(vertical,type==='fish'?(b.minY+b.maxY)*.5:b.minY+(anchor-.5)*viewH);
    camera.position.copy(target).addScaledVector(axis,extent*3);camera.lookAt(target);
    camera.left=-viewH*aspect/2;camera.right=viewH*aspect/2;camera.top=viewH/2;camera.bottom=-viewH/2;camera.near=extent*.01;camera.far=extent*8;camera.updateProjectionMatrix();
    renderer.setSize(w,h,false);renderer.render(scene,camera);g.drawImage(renderer.domElement,x,y);
@@ -66,13 +66,13 @@ function makeStaticPose(model,type){
   const t=phase*Math.PI*2,move=row===1||row===2,run=row===2,feed=row===3,rest=row===4;
   for(const {mesh,a,base} of parts){for(let i=0;i<a.count;i++){
    const x=base[i*3],y=base[i*3+1],z=base[i*3+2],u=((longZ?z:x)-(longZ?center.z:center.x))/span,v=(y-bounds.min.y)/height,s=((longZ?x:z)-(longZ?center.x:center.z))/wide;
-   let d=0,lift=0,side=0;
-   if(type==='fish'){side=wide*.52*Math.sin(t*1.3-u*6)*Math.pow(Math.max(0,.25-u),1.4)*(move?1.5:.65);lift=height*.045*Math.sin(t-u*2)}
+   let d=0,lift=height*.009*Math.sin(t)*Math.max(0,v-.25),side=0;
+   if(type==='fish'){side=wide*.52*Math.sin(t-u*6)*Math.pow(Math.max(0,.25-u),1.4)*(move?1.5:.65);lift=height*.045*Math.sin(t-u*2)}
    else if(type==='termite'){const leg=Math.max(0,(Math.abs(s)-.23)*3);d=span*.052*leg*Math.sin(t+u*16+(s<0?Math.PI:0));side=wide*.025*Math.sin(t+u*18)*leg}
    else if(type==='heron'){const foot=Math.max(0,1-v*2);const step=Math.sin(t+(s<0?Math.PI:0));d=move?span*.14*foot*step:0;lift=move?height*.07*foot*Math.max(0,Math.cos(t+(s<0?Math.PI:0))):0;if(feed){const neck=Math.max(0,(v-.55)/.45);d+=span*.27*neck;lift-=height*.31*neck}}
    else{
     const leg=Math.pow(Math.max(0,1-v*2.1),1.5),step=t+(s<0?Math.PI:0)+(u<0?Math.PI*.85:0);
-    if(move){d=span*(run?.15:.09)*leg*Math.sin(step);lift=height*(run?.13:.07)*leg*Math.max(0,Math.cos(step));if(type==='rabbit'){d=span*.14*leg*Math.sin(t+(u<0?0:1.7));lift=height*.12*Math.max(0,Math.sin(t))*leg}}
+    if(move){d=span*(run?.15:.09)*leg*Math.sin(step);lift=height*(run?.13:.07)*leg*Math.max(0,Math.cos(step));if(type==='rabbit'||type==='cottontail-rabbit'){d=span*.14*leg*Math.sin(t+(u<0?0:1.7));lift=height*.12*Math.max(0,Math.sin(t))*leg}}
     if(feed){const neck=Math.max(0,u+.04)*Math.max(0,v-.35);lift-=height*.42*neck*2;d+=span*.08*neck}
     if(rest){lift-=height*.26*Math.max(0,v-.14)}
     side=wide*.045*Math.sin(t-u*5)*Math.max(0,-u-.15);

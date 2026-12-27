@@ -362,9 +362,25 @@ function termiteHit(X,Y){
  }return best
 }
 // Eight cached gait frames per caste; all swarm members reuse the same artwork.
-const termiteAtlas=new Map();
+const termiteAtlas=new Map()
+const workerFrames=new Image()
+workerFrames.onload=()=>{
+ for(let i=0;i<8;i++){
+  let tile=document.createElement('canvas');tile.width=224;tile.height=144
+  tile.getContext('2d').drawImage(workerFrames,i*224,0,224,144,0,0,224,144)
+  termiteAtlas.set(i+':false',tile)
+ }
+}
+workerFrames.src='/workers'
 function termiteSprite(phase,soldier){
- let key=phase+':'+soldier;if(termiteAtlas.has(key))return termiteAtlas.get(key);
+ let key=phase+':'+soldier
+ if(soldier&&wildlifeSheet.naturalWidth&&!termiteAtlas.get(key)?.illustrated){
+  let tile=document.createElement('canvas');tile.width=224;tile.height=144;tile.illustrated=true
+  let [x,y]=microFrames.soldier[Math.floor(phase/2)]
+  tile.getContext('2d').drawImage(wildlifeSheet,2*x,2*y+24,128,80,0,2,224,140)
+  termiteAtlas.set(key,tile)
+ }
+ if(termiteAtlas.has(key))return termiteAtlas.get(key);
  let c=document.createElement('canvas');c.width=224;c.height=144;let g=c.getContext('2d');g.translate(104,72);g.scale(51,51);
  let f=phase*tau/8;
  function oval(x,y,rx,ry,colors){let h=g.createRadialGradient(x-rx*.28,y-ry*.4,rx*.03,x,y,Math.max(rx,ry));h.addColorStop(0,colors[0]);h.addColorStop(.48,colors[1]);h.addColorStop(1,colors[2]);g.fillStyle=h;g.beginPath();g.ellipse(x,y,rx,ry,0,0,tau);g.fill();g.strokeStyle='#65462e88';g.lineWidth=.018;g.stroke()}

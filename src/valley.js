@@ -3,7 +3,7 @@ const valley=document.createElement('canvas')
 cache.before(valley);valley.style.pointerEvents='none';valley.hidden=true
 let renderer,failedGL=false,worldRevision=0,cameraY=0,stepPhase=0
 function makeValley(){
- const gl=valley.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})
+ const gl=valley.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'})
  if(!gl)throw Error('No WebGL context')
  const normals=gl.getExtension('OES_standard_derivatives')
  const shader=(kind,src)=>{
@@ -60,10 +60,10 @@ function makeValley(){
  let shadowFrame=gl.createFramebuffer(),sunTexture=gl.createTexture(),sunDepth=gl.createRenderbuffer()
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.activeTexture(gl.TEXTURE1)
  gl.bindTexture(gl.TEXTURE_2D,sunTexture)
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,2048,2048,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1536,1536,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
  for(let k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
  gl.bindRenderbuffer(gl.RENDERBUFFER,sunDepth)
- gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,2048,2048)
+ gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1536,1536)
  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sunTexture,0)
  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,sunDepth)
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
@@ -72,7 +72,7 @@ function makeValley(){
  let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*8):-1)+':'+(cut?.site?cut.i:'')
  if(id===shadowKey)return
  shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
- gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,2048,2048)
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,1536,1536)
  gl.enable(gl.DEPTH_TEST);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.useProgram(caster);gl.uniform3fv(gl.getUniformLocation(caster,'origin'),center)
  gl.uniform4f(gl.getUniformLocation(caster,'front'),cut?.x||0,cut?.z||0,cut?.site?cut.ground+Math.max(0,cut.limit):0,cut?.site&&cut.site!=='tree'?1:0)
@@ -82,6 +82,7 @@ function makeValley(){
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.drawArrays(gl.TRIANGLES,0,size)}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,valley.width,valley.height)
  }
+ const inst=gl.getExtension("ANGLE_instanced_arrays")
  const land=program(`attribute vec3 position,color;
  attribute vec2 tex;
  attribute float mat;
@@ -96,16 +97,17 @@ function makeValley(){
  varying vec3 original;
  void main(){
  original=position;
- vec3 v=position-eye;
+ if(${inst?"mat==2.":"false"})original.y+=tex.y*color.x/.7;
+ vec3 v=original-eye;
  float dent=0.;
- if(mat<.5||abs(mat-3.)<.5||abs(mat-2.)<.5){
+ if(dot(v.xz,v.xz)<36.&&(mat<.5||abs(mat-3.)<.5||abs(mat-2.)<.5)){
  for(int j=0;j<10;j++){
  vec2 delta=position.xz-paws[j].xy;
  dent=max(dent,paws[j].z*(1.-smoothstep(.001,.035,dot(delta,delta))));
  }
  v.y-=.059*dent;
  }
- if(mat>2.5&&mat<3.5)v.x+=tex.y*(.003+.008*gust)*(sin(clock*2.+position.z*4.+position.x*2.)+.25*cos(clock*4.+position.z));
+ if(mat>2.5&&mat<3.5&&dot(v.xz,v.xz)<16.)v.x+=tex.y*(.003+.008*gust)*(sin(clock*2.+position.z*4.+position.x*2.)+.25*cos(clock*4.+position.z));
  if(mat>1.5&&mat<2.5){v.x+=view.y*tex.x*color.x;v.z-=view.x*tex.x*color.x;v.x+=(.015+.044*gust)*tex.y*sin(clock+position.z*5.);vec2 away=position.xz-yuzuContact.xy;float dist=length(away);float push=(1.-smoothstep(.28,1.3,dist))*yuzuContact.z;v.xz+=away/max(.12,dist)*push*tex.y*tex.y*.55;v.y-=push*tex.y*.19;}
  world=v+eye;
  v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
@@ -127,18 +129,18 @@ function makeValley(){
  `+space+`
   uniform sampler2D grain,letters,shadeMap;
  uniform vec3 origin;
- uniform float storm;
+ uniform float storm,autumn,snow;
  vec3 sunDir=normalize(vec3(-.48,.56,.783));
  float shadow(vec3 n){
  vec3 p=lightSpace(world-origin)*.5+.5;
  float fade=smoothstep(.415,.49,max(abs(p.x-.5),abs(p.y-.5)));
  if(fade>=1.)return 1.;
  float a=0.;
- for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
- vec2 d=texture2D(shadeMap,p.xy+vec2(float(i),float(j))*.78/2048.).rg;
+ for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+ vec2 d=texture2D(shadeMap,p.xy+vec2(float(i),float(j))*.52/1536.).rg;
  a+=step(p.z-.00018-.00048*(1.-abs(dot(n,sunDir))),d.x+d.y/255.);
  }
- return mix(.43+.57*a/9.,1.,fade);
+ return mix(.43+.57*a/4.,1.,fade);
  }
  float mottling(vec2 q){return texture2D(grain,q).r-.5;}
  vec3 finish(vec3 c,vec2 q,float m,vec3 n,vec3 ray){
@@ -197,11 +199,13 @@ function makeValley(){
  vec4 pixel=texture2D(foliage,(clamp(vec2(uv.x+.5,1.-uv.y),vec2(.006),vec2(.994))+vec2(mod(tint.y,4.),floor(tint.y/4.)))/vec2(4.,3.));
  if(pixel.a<.45||depth<.14)discard;
  c=pixel.rgb*(.72+.42*uv.y)*tint.z+vec3(.065,.047,.013)*uv.y;
+ if(tint.y>=5.)c=mix(c,c*vec3(1.72,.78,.37),autumn);
+ c=mix(c,vec3(.88,.92,.94),snow*smoothstep(.17,.7,uv.y)*.77);
  c*=.94+.14*mottling(world.xz*11.+uv*2.);
  }else if(kind>3.5){
  vec3 axis=abs(n);
  vec2 q=axis.y>.75?world.xz:(axis.z>axis.x?world.xy:world.zy);
- c=finish(c,q,m,n,ray);
+ c=depth>4.25&&m<19.5?c:finish(c,q,m,n,ray);
  if(m<=10.){
  vec2 e=min(uv,1.-uv);
  c*=.73+.27*smoothstep(0.,.043,min(e.x,e.y));}
@@ -222,11 +226,13 @@ function makeValley(){
  grass*=1.+nearDetail*(.24*blades+.20*fine);
  dirt=mix(dirt,dirt*1.24+vec3(.035,.025,.012),pebble*.55*nearDetail);
  c=mix(dirt,grass,green);
+ float frost=max(snow,smoothstep(1.68,2.52,world.y+.29*soil));
+ c=mix(c,vec3(.84,.89,.91)+fine*.13,frost*smoothstep(.28,.81,n.y));
  n=normalize(n+vec3(grit.r,fine*.22,grit.g)*(.12+.20*nearDetail));
  }
  if(m!=10.&&m!=15.){
  float direct=m==2.?.7:max(0.,dot(n,sunDir));
- float visibility=depth>5.5?1.:shadow(n);
+ float visibility=depth>4.5||m==2.||m==3.?1.:shadow(n);
  float sun=direct*visibility*(1.-storm*.83);
  vec3 fill=mix(vec3(.49,.54,.61),vec3(.68,.74,.81),n.y*.5+.5);
  c*=fill*(.68+.32*visibility)+vec3(.76,.61,.399)*sun;
@@ -297,9 +303,27 @@ function makeValley(){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
  // Cache only the active 23 x 23 window. A harvest usually changes one
  // parcel. The packed GPU buffer contains no gaps for removed geometry.
+ const trunks=gl.createBuffer(),corners=gl.createBuffer()
+ gl.bindBuffer(gl.ARRAY_BUFFER,corners)
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-.5,0,.5,0,-.5,1,.5,1]),gl.STATIC_DRAW)
+ let treeCount=0
+ function canopyPass(){
+  if(!inst||!treeCount)return
+  gl.bindBuffer(gl.ARRAY_BUFFER,trunks)
+  for(let i=0;i<2;i++){
+   gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)
+   inst.vertexAttribDivisorANGLE(i,1)
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,corners)
+  gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
+  gl.disableVertexAttribArray(3);gl.vertexAttrib1f(3,2)
+  inst.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP,0,4,treeCount)
+  inst.vertexAttribDivisorANGLE(0,0);inst.vertexAttribDivisorANGLE(1,0)
+  gl.enableVertexAttribArray(3)
+ }
  let parcels=new Map()
  function build(){
- let out=[],k=P.k,growth=succession(S.w)
+ let out=[],stems=[],k=P.k,growth=succession(S.w)
  function vertex(p,c,m=0,u=0,v=0){out.push(p[0],p[1],p[2],c[0],c[1],c[2],u,v,m)}
  function tri(a,b,c,color,m=0){vertex(a,color,m);vertex(b,color,m);vertex(c,color,m)}
  function column(x,y,z,r1,r2,h,color,mat=0){
@@ -314,17 +338,24 @@ function makeValley(){
  let i=indexAt(x,z),t=terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j)
  let cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,pool=kind==='pool',h=surfaceY(x+.5,z+.5,k)
  let stress=strain(S.w,i),key=x+','+z
- let detail=Math.hypot(X0+2.5-x,Z0+2.5-z)<7
- let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[Math.floor(pos[0]),Math.floor(pos[2])]:null
+ let distance=Math.hypot(X0+2-x,Z0+2-z),detail=distance<5.5,far=distance>7
+ let near=Math.hypot(x-pos[0],z-pos[2])<4.2,tuft=near&&stress<2?[Math.floor(pos[0]),Math.floor(pos[2])]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
  let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
- !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
+ !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,far,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
  changed=true
- out.length=0
+ out.length=stems.length=0
  emitParcel()
- part={signature,mesh:new Float32Array(out)}
+ let lo=Infinity,hi=-Infinity,span=.8
+ for(let j=0;j<out.length;j+=9){
+  lo=Math.min(lo,out[j+1]);hi=Math.max(hi,out[j+1])
+  let radius=Math.hypot(out[j]-x-.5,out[j+2]-z-.5)
+  if(out[j+8]===2)radius+=out[j+3]*.5+.62
+  span=Math.max(span,radius)
+ }
+ part={signature,stems:new Float32Array(stems),mesh:new Float32Array(out),x:x+.5,z:z+.5,y:(lo+hi)*.5,radius:Math.hypot(span,(hi-lo)*.5+.26)}
  }
  next.set(key,part)
  length+=part.mesh.length
@@ -377,7 +408,7 @@ function makeValley(){
  if(t)streetMesh(i,t,k,tri,column)
  if(pool||h>2.6||t?.yard)return
  if(kind&&!['plot','grove','bloom'].includes(kind)){
- for(let [pts,c] of lodge(kind,detail)){
+ for(let [pts,c] of lodge(kind,near&&detail)){
  if(!keptFace(t,pts))continue
  let [a,b,d,e]=pts.map(([u,v,w])=>[x+.5+u,h+v,z+.5+w])
  let m=c[3]|| (c[0]===1?15:14)
@@ -390,13 +421,25 @@ function makeValley(){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
  if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
  }
+ if(!far&&S.w?.felled?.[i]){
+ for(let slot=0;slot<12;slot++)if(S.w.felled[i]&(1<<slot)){
+ let X=x+.08+R(10+slot)*.84,Z=z+.08+R(45+slot)*.84,Y=surfaceY(X,Z,k)
+ column(X,Y-.02,Z,.065,.043,.083,[.32,.19,.11],11)
+ column(X,Y+.063,Z,.044,0,.002,[.71,.52,.29],11)
+ }}
  if(forest)for(let j of treeSlots(S.w,i,k,terrainTiles)){
  let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k)
  if(Y<.025)continue
  let Ht=(.59+R(j+34)*.78)*(.58+.42*cover),info=[Ht*.7,Math.floor(R(j+70)*(kind==='grove'?10:8)),.9+R(j+61)*.23]
+ if(near&&stress<2&&j<2)for(let l=0;l<4;l++){
+ let a=R(81+j)*tau+l*1.57,d=.08+.06*R(91+l)
+ let U=X+d*cos(a),V=Z+d*sin(a),L=surfaceY(U,V,k)
+ if(Math.abs(Y-L)<.08)tri([X-.022*sin(a),Y+.004,Z+.022*cos(a)],[X,Y+.047,Z],[U,L+.002,V],[.32,.21,.1],11)
+ }
+ if(inst){stems.push(X,Y-.018,Z,...info);continue}
  for(let [u,v] of [[-.5,0],[.5,0],[.5,1],[-.5,0],[.5,1],[-.5,1]])vertex([X,Y+Ht*v-.018,Z],info,2,u,v)
  }
- for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(forest||stress?26:near?185:61);j++){
+ for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(far?3:forest||stress?24:near?155:32);j++){
  let X=x+R(333+j),Z=z+R(555+j),Y=surfaceY(X,Z,k)
  if(Y<.035||Y>2.4)continue
  let patch=.5+.25*sin(X*4.1+Z*2.7+valleySeed)+.25*cos(Z*5.3-X*2.1)
@@ -422,12 +465,39 @@ function makeValley(){
  }
  if(!changed)return
  let packed=new Float32Array(length),offset=0
- for(let {mesh} of next.values()){packed.set(mesh,offset);offset+=mesh.length}
+ for(let part of next.values()){part.first=offset/9;packed.set(part.mesh,offset);offset+=part.mesh.length}
+ if(inst){
+ let n=0
+ for(let part of next.values())n+=part.stems.length
+ const data=new Float32Array(n)
+ n=0
+ for(let part of next.values()){data.set(part.stems,n);n+=part.stems.length}
+ treeCount=n/6
+ gl.bindBuffer(gl.ARRAY_BUFFER,trunks);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW)
+ }
  parcels=next
  count=length/9
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW)
  }
- const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
+ // Keep contiguous spans in the existing static buffer. Bounds include
+ // wind, camera-facing crowns and displacement from guardian contact.
+ const multi=gl.getExtension('WEBGL_multi_draw')
+ const starts=new Int32Array(529),sizes=new Int32Array(529)
+ function visibleLand(){
+  const sx=sin(yaw),cx=cos(yaw),sy=sin(pitch),cy=cos(pitch)
+  const lens=1.32*W/H,hx=Math.hypot(1,1.32),hy=Math.hypot(1,lens)
+  let n=0
+  for(const part of parcels.values()){
+   const x=part.x-pos[0],z=part.z-pos[2],y=part.y-cameraY,r=part.radius
+   const f=x*sx+z*cx,d=f*cy+y*sy
+   if(d+r<0||d-r>12||Math.abs(x*cx-z*sx)*1.32>d+r*hx||Math.abs(y*cy-f*sy)*lens>d+r*hy)continue
+   if(n&&starts[n-1]+sizes[n-1]===part.first)sizes[n-1]+=part.mesh.length/9
+   else{starts[n]=part.first;sizes[n++]=part.mesh.length/9}
+  }
+  if(multi&&n)multi.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,sizes,0,n)
+  else for(let i=0;i<n;i++)gl.drawArrays(gl.TRIANGLES,starts[i],sizes[i])
+ }
+ const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm','autumn','snow'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
  function use(p,time){
  gl.useProgram(p)
  let u=uniforms.get(p)
@@ -439,14 +509,14 @@ function makeValley(){
  let resolution=1,lastFrame=0,samples=0,elapsed=0
  let buildings=gl.createBuffer(),revision=-1,blockCount=0
  return time=>{
- let next=[P.k,P.era,worldRevision,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
+ let next=[P.k,P.era,valleySeed,worldRevision,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
  if(next!==key){let start=performance.now();build();key=next;groundMs=performance.now()-start}
  let interval=time-lastFrame;lastFrame=time
- if(interval>0&&interval<1200){
- elapsed+=interval
- if(++samples>=36){
+ if(interval>0&&interval<2500){
+ elapsed+=Math.min(80,interval)
+ if(++samples>=24){
  let mean=elapsed/samples
- resolution=clamp(resolution+(mean>32?-.14:mean<18?.07:0),.57,1)
+ resolution=clamp(resolution+(mean>38?-.16:mean>21&&resolution>.72?-.07:mean<17.5?.05:0),.5,1)
  samples=elapsed=0
  }}
  let d=Math.min(devicePixelRatio,1.6,1920/W)*quality*resolution
@@ -465,6 +535,9 @@ function makeValley(){
  for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
  gl.enable(gl.DEPTH_TEST);use(land,time)
+ let season=(S.day%120)/120
+ gl.uniform1f(uniforms.get(land).autumn,Math.max(0,1-7*Math.abs(season-.66)))
+ gl.uniform1f(uniforms.get(land).snow,S.w?.aftermath?1:Math.max(0,1-8*Math.abs(season-.86)))
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
  let cat=catLocation();gl.uniform3f(gl.getUniformLocation(land,'yuzuContact'),cat?.x||0,cat?.z||0,cat&&cat.u>0&&cat.u<1?1:0)
  gl.uniform2f(gl.getUniformLocation(land,'dismantle'),cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
@@ -476,7 +549,8 @@ function makeValley(){
  for(let [index,len,off] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]]){
  gl.enableVertexAttribArray(index);gl.vertexAttribPointer(index,len,gl.FLOAT,false,36,off)
  }
- gl.drawArrays(gl.TRIANGLES,0,count)
+ visibleLand()
+ canopyPass()
  gl.bindBuffer(gl.ARRAY_BUFFER,buildings)
  if(blockCount){
  for(let [index,len,off] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]])gl.vertexAttribPointer(index,len,gl.FLOAT,false,36,off)

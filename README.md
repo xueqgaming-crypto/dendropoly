@@ -28,7 +28,7 @@ Open Life and stock turkey tail fungus and earthworms on claimed land. They recy
 
 ## Standard controllers
 
-Press any button after connecting. D-pad navigates, A activates, B returns, bumpers change tabs, View selects header actions, tap Start to zoom between the selected point and ground level, or hold Start to pause. Use the left stick to select parcels or move and right stick to rotate and zoom or look. X opens Build or jumps. Y opens Life or scans. Left trigger sprints or tracks a target on the Rivalry screen. Right trigger fires or toggles soil. Test with node pad-test.mjs. Only simulated input was tested. Mapping depends on browser and hardware.
+Press any button after connecting. D-pad navigates, A activates, B returns, bumpers change tabs, View selects header actions, tap Start to zoom between the selected point and ground level, or hold Start to pause. Use the left stick to select parcels or move and right stick to rotate and zoom or look. X opens Build or jumps. Y switches LT between Harvest and Dematerialize. Left trigger sprints or tracks a target on the Rivalry screen. Right trigger fires or toggles soil. Test with node pad-test.mjs. Only simulated input was tested. Mapping depends on browser and hardware.
 
 ## Weather and frame timing
 
@@ -62,7 +62,7 @@ On a vacant parcel you own, choose Build a house. Each steward can reserve one 1
 
 Use a data-capable cable and a browser that recognizes the controller through the Gamepad API. Press any button. Pad in the header shows detection status. Standard layouts work automatically. For nonstandard devices open Pad → Remap controller, release each input between steps and skip absent inputs. Mappings persist in local browser storage per controller model. One gamepad steers one browser player at a time. Hardware compatibility is unverified.
 
-Use the left stick to walk and right stick to look, X to jump, left stick press to sprint and Y to scan. A selects, D-pad navigates, left/right change dropdowns, bumpers switch tabs. B toggles full view on foot. In full view use D-pad up for Life, down to manage land, left to harvest and right to track Miso. Outside the workshop, press the right stick to claim. In the workshop RT places, LT removes and right stick press cycles material. Open the menu with B to exit the workshop.
+Use the left stick to walk and right stick to look, X to jump, left stick press to sprint and Y to toggle the LT tool. A selects, D-pad navigates, left/right change dropdowns, bumpers switch tabs. B toggles full view on foot. In full view use D-pad up for Life, down to manage land, left to harvest and right to track Miso. Outside the workshop, press the right stick to claim. In the workshop RT places, LT removes and right stick press cycles material. Open the menu with B to exit the workshop.
 
 Run node frontier-test.mjs, node guardian-test.mjs, node pad-test.mjs and node test.mjs for movement, building, ecology, simulated controller and server checks. Frame rates depend on browser, hardware and scene. No physical gamepad or sustained frame rate guarantee was tested.
 

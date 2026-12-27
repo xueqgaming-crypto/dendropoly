@@ -699,6 +699,9 @@ function gamepad(dt,now,device){
  if(press(0)&&map&&mapPointerMode&&mapPointer&&!mapPointer.hidden){clickMapPointer()}else if(press(0)){let el=focusPad();if(el?.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change',{bubbles:true}))}else{padIndex=0;el?.click()}focusPad()}
  if(press(1)){tab=map?'Land':'Explore';padIndex=0;padArea='panel';render()}
  }
+ if(quickEligible&&press(3)){
+  equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate',true)
+ }
  if(map){
  if(press(10)){mapPointerMode=!mapPointerMode;if(!mapPointerMode)hideMapPointer();else{mapPointerMoved=true;updateMapPointer(0,0,dt)}}
  let overPanel=mapPointerMode&&mapPointer&&!mapPointer.hidden&&panel.contains(document.elementFromPoint(mapPointerX,mapPointerY))
@@ -707,7 +710,6 @@ function gamepad(dt,now,device){
  if(v&&!overPanel&&buttons[11]){if(wide)orbitTilt=clamp(orbitTilt+v*dt,-Math.PI/2,Math.PI/2);else mapTilt=clamp(mapTilt+v*dt,.22,Math.PI/2);dirty=true}
  if(v&&!overPanel&&!buttons[11]){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
- if(press(3)){tab='Life';padIndex=0;render()}
  if((buttons[6]||rtHeld)&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
@@ -720,10 +722,11 @@ function gamepad(dt,now,device){
  if(P.mode==='surface'&&!P.weapon){if(buttons[6]||rtHeld){if(rtOnly)guideExpansion(dt,now,manual,false);operateBeam(buttons[6]?'harvest':'grow',now)}else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stopBeam();if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
  if(press(11)&&P.mode==="surface"&&!greetAt(W/2,H/2))takeOffer()
  }
- if(press(3)&&P.mode==='surface')send('scan')
+ if(press(3)&&P.mode==='surface'&&P.weapon)send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT long-range cut · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ const toolHint=terrainTool==='excavate'?'LT dematerialize · Y harvest':'LT harvest · Y dematerialize'
+ let hint=padWalk?'RT tap guide / hold beam · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · '+toolHint+' · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
@@ -731,7 +734,7 @@ document.addEventListener('pointerdown',()=>{hideMapPointer();mapPointerMoved=fa
 
 // Raw mapping is local to the browser and the controller's reported model.
 let attached=null,padError='',custom=null,learning=-1,neutral=[],released=false,bindings=[],padWalk=false
-const actions=['Confirm / A','Back / B','Jump / X','Scan / Y','Previous tab / LB','Next tab / RB','Remove / LT','Place / RT','View','Menu','Left stick press','Right stick press','D-pad up','D-pad down','D-pad left','D-pad right','Left stick right','Left stick down','Right stick right','Right stick down']
+const actions=['Confirm / A','Back / B','Jump / X','Harvest ↔ Dematerialize / Y','Previous tab / LB','Next tab / RB','Remove / LT','Place / RT','View','Menu','Left stick press','Right stick press','D-pad up','D-pad down','D-pad left','D-pad right','Left stick right','Left stick down','Right stick right','Right stick down']
 function connection(pad){
  if(pad===attached||pad&&attached&&pad.index===attached.index&&pad.id===attached.id)return
  if(attached&&!pad)tell('Controller disconnected • keyboard and mouse active')
@@ -877,8 +880,12 @@ function operateTerrainBeam(now){
  let t=S.w.tiles[point.i];if(t&&(t.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared||t.yard||S.w.houses?.[point.i]||!['plot','grove','bloom','trail','pool','den'].includes(t.kind)||(t.excavation||0)>=8)){beamHint('Aim at open terrain',now);return}
  beamNext=now+650;send('excavate',{i:point.i,x:point.x,z:point.z,precise:true});
 }
-function equipTerrainTool(tool){
- terrainTool=tool==='excavate'?'excavate':'harvest';desktopTool=tool==='develop'?'grow':'harvest';document.getElementById('terrainOffer')?.remove();desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+function equipTerrainTool(tool,controller=false){
+ terrainTool=tool==='excavate'?'excavate':'harvest';if(!controller||desktopTool!=='grow')desktopTool=tool==='develop'?'grow':'harvest';document.getElementById('terrainOffer')?.remove();desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+ if(controller){
+  tell(terrainTool==='excavate'?'LT · Dematerializer equipped':'LT · Harvest laser equipped')
+  render();return
+ }
  tell(tool==='develop'?'1 · Development equipped · Click to progress':terrainTool==='excavate'?'3 · Terrain dematerializer equipped · Hold mouse or LT':'2 · Harvest laser equipped · Hold mouse or LT');render()
 }
 

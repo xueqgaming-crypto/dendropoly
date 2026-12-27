@@ -1,19 +1,27 @@
-# Production wildlife assets
+# Wildlife in the current build
 
-Use licensed textured rigged GLBs matching the actual species: white-tailed deer, American black bear, cottontail, cougar, great blue heron, bluegill. Do not substitute unrelated species or publish assets without a valid redistribution license. Keep Yuzu's original sprite and the current termite atlas intact until their own assets are approved.
+The production renderer uses a shared, mipmapped 2048×2048 WebP atlas. The map, first-person view and specimen viewer share the same source regions for large mammals, fish and herons. Each 128 px square uses UV coordinates in half-resolution units. The WebGL batch draws animated impostors. The meshes used to render them are offline sources. Close views have the same side-view limitation as distant ones.
 
-## Offline asset workflow
+## Attribution and slots
 
-1. Source or sculpt the mesh; retain albedo, normal and roughness maps. Rig it and supply five in-place clips matching the rows in `wildlifeStates` in src/fauna.js. For example deer: Idle, Walk, Run, Graze, Rest. A separate metadata JSON lists the exact imported action names in row order, and the model's forward and side vectors in Blender coordinates.
-2. Run Blender 4.2+ headless: `blender -b -t 4 --python scripts/bake-wildlife.py -- model.glb deer actions.json frames/deer`.
-3. Install Pillow in system Python and run `python3 scripts/pack-wildlife.py deer frames/deer`. Inspect all five cycles for clipping, foot contact, lighting, alpha and facing before committing the resulting src/wildlife-deer.webp. Keep source/license records with the art.
-4. The standard bundle embeds any supplied wildlife-SPECIES.webp. The client validates all cells, installs the authored species atlas and prioritizes it in both gameplay camera modes. The existing herd engine continues selecting row and frame. Missing/invalid species files retain the working fallback. The in-browser procedural bake cannot overwrite a loaded authored atlas.
-5. This is a lightweight animated impostor path, not a runtime GLB/skeleton renderer. Full close-up mesh inspection still needs a dedicated GLB rendering pipeline. Do not represent baked sprites as live 3D meshes.
+The following items are derived from [Mint's CC0 1.0 model library](https://mint.gg/free-3d-models). The first nine blocks in woodland.webp contain 25 cells each, ordered by state then phase. The three deer skins use separate meshes. Young bears use a scaled adult.
 
-No external art binaries have been acquired or approved yet. Example candidate references (not imported): https://mint.gg/free-3d-models/white-tailed-deer-buck (static CC0); https://mint.gg/free-3d-models/white-tailed-doe (static CC0); https://mint.gg/free-3d-models/black-bear (static CC0). Rigging and animation are required before baking. Avoid substituting red deer or grizzly bears for the project's species.
+| Block | Source |
+| --- | --- |
+| 0 | [White-tailed buck](https://mint.gg/free-3d-models/white-tailed-deer-buck) |
+| 1 | [White-tailed doe](https://mint.gg/free-3d-models/white-tailed-doe) |
+| 2 | [Black bear](https://mint.gg/free-3d-models/black-bear) |
+| 3 | [Mountain lion](https://mint.gg/free-3d-models/mountain-lion) |
+| 4 | [Largemouth bass](https://mint.gg/free-3d-models/largemouth-bass) |
+| 5 | [Cottontail rabbit](https://mint.gg/free-3d-models/cottontail-rabbit) |
+| 6 | [Grey heron](https://mint.gg/free-3d-models/grey-heron), with four flight frames from the game's illustrated animation |
+| 7 | [Spotted fawn](https://mint.gg/free-3d-models/spotted-fawn) |
+| 8 | [Barn swallow](https://mint.gg/free-3d-models/barn-swallow), forward view |
 
-## Installed authored deer
-Quaternius, Ultimate Animated Animal Pack, CC0 1.0 (https://poly.pizza/bundle/Animated-Animal-Pack-ILAPXeUYiS). The repository contains a copy of the optimized Deer.glb from https://github.com/parrisdigital/repo-magical-kingdom/tree/main/public/assets/world/quaternius/animals (source blob a4218e1b126bb454aade2a9c4d480f881a5f55b7). This is a stylized rigged deer, not a photorealistic species-certified mesh. Idle, Walk, Gallop, Eating and Idle_2 (idle variation, not a lying rest) map to existing behavior rows. Three.js/meshopt bake it into the atlas once per session; existing procedural assets remain the fallback if WebGL2 is unavailable. No external runtime CDN is required. Other species are unchanged.
+The last row used by the atlas includes twelve cells from the project's supplied “Macro motion atlas: worms, Daphnia, termites” artwork. These are worm, water flea and soldier termite sequences, four cells each. The supplied art and existing Yuzu illustration retain their project rights. No independent public domain grant is implied. Workers use workers.webp, eight views rendered from the Mint termite worker asset identified in scripts/fetch-wildlife-models.mjs. Existing articulated geometry remains for bees, side-view swallows, bobcats, raids and fallback rendering.
 
-## Additional model imports
-The Docker build attempts to download six public-domain (CC0) textured GLBs. Sources: Grab3D low-poly rabbit; Mint black bear (Grab3D low-poly bear fallback), mountain lion, grey heron, largemouth bass, termite worker. See scripts/fetch-wildlife-models.mjs for URLs and validation. Static models use original vertex-driven deformation when baking, not authored skeletal animations; the deer retains its original rig. The bass and grey heron are visual species substitutions; labels update only after successful install. The standing heron retains the existing flight frames. Termite workers and soldiers share the imported worker art if installed. All models are baked once per visible species and cached, with no live 3D mesh cost per animal. No changes to ecology or Yuzu. Source files downloaded at Railway build time are not committed to GitHub; failed sources keep the prior skins. No paid assets purchased.
+## Build
+
+The game no longer runs a GLB loader or a second Three.js rendering pass to prepare skins. Docker builds and the local server bundle the finished WebP files directly. The GLB fetch helper and Three.js baker are offline tools only. The existing Quaternius stylized Deer.glb (Ultimate Animated Animal Pack, CC0) remains in source for reference. It is no longer served by the production build.
+
+The grey heron is a visual substitute for a great blue heron. The atlas bakes vertex motion from static sources, without runtime skeletal animation or terrain foot IK. Never describe this build as fully rigged. For new authored motion, preserve cell order and foot line (91% of the cell for standing poses, 50% for fish and flight). Confirm that transparent edges do not sample adjacent cells.

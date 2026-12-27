@@ -387,7 +387,7 @@ function wildlifeRenderer(gl){
  let n=0,hi=mode===2||mode===3,skinN=0,ic=0
  const sprites=[]
  for(let a of list){
- if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2&&(externalWildlifeSkins.has(a.type)||a.r<(mode===1?19:24))){sprites.push(a);continue}
+ if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2){sprites.push(a);continue}
  let {type,x,y,z,heading,seed,activity,moving}=a,materialID=type==='fish'?2:type==='heron'||type==='bird'?1:['bee','insects','flea'].includes(type)?3:0,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
  if(n+15>data.length)return
@@ -487,39 +487,3 @@ function wildModels(g,list,time,map){
  }catch(e){if(map)mapZoo=false;else surfaceZoo=null;console.warn(e.message);return false}
 }
 let renderedAnimals=false
-// Bake the same articulated geometry and material shader into the distant atlas.
-// Yield between batches; no ongoing per-animal texture generation is needed.
-function bakeWildlifeAppearance(){
- let c=document.createElement('canvas');c.width=c.height=192;
- let gl=c.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)return;
- let paint;try{paint=wildlifeRenderer(gl)}catch(e){gl.getExtension('WEBGL_lose_context')?.loseContext();return}
- const atlas=document.createElement('canvas');atlas.width=atlas.height=2048;
- const ctx=atlas.getContext('2d'),jobs=[];
- for(const [type,rows] of Object.entries(wildlifeFrames))for(let row=0;row<rows.length;row++)for(let i=0;i<rows[row].length;i++)jobs.push({type,row,i,count:rows[row].length,frame:rows[row][i]});
- let cursor=0;
- function work(){try{
-  for(let j=0;j<3&&cursor<jobs.length;j++,cursor++){
-   let {type,row,i,count,frame}=jobs[cursor],phase=i/count*Math.PI*2,fish=type==='fish',heron=type==='heron';
-   let activity=row===3?(heron?'Fishing':type==='cougar'?'Stalking':fish?'Feeding':'Grazing'):row===4&&heron?'Flying':row===4&&!fish?'Resting':row===2?'Evading':'Roaming';
-   let moving=row===1?.65:row===2||row===4&&heron?1:0,anchor=spriteMetrics(type,frame,1,row)[2];
-   let [, ,fw,fh]=frame;let aspect=fw/fh;
-   // Render at the final cell aspect; preserve the ground/torso anchor.
-   c.width=fw*2;c.height=fh*2;
-   gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   let bounds=fish?[3.1,1.8]:heron?[2.9,2.8]:type==='deer'?[2.8,3.0]:type==='rabbit'?[2.1,2.1]:type==='bear'?[3.2,1.9]:[3.8,1.7];
-   let scale=Math.min(1.76/bounds[1],1.76*aspect/bounds[0]);
-   let subject={type,x:0,y:0,z:0,heading:0,seed:0,size:1,r:100,moving,activity,gait:phase,bakeScale:scale,bakeY:1-2*anchor};
-   paint([subject],phase*160,3,0,0);
-   ctx.drawImage(c,frame[0]*2,frame[1]*2);
-   // A lost context or incomplete render must never replace the working atlas.
-   let pixels=ctx.getImageData(frame[0]*2,frame[1]*2,c.width,c.height).data,visible=0;
-   for(let p=3;p<pixels.length;p+=4)if(pixels[p]>32)visible++;
-   if(visible<c.width*c.height*.008)throw Error('Empty articulated frame: '+type+' '+row+' '+i);
-  }
-  if(cursor<jobs.length){setTimeout(work,12);return}
-  const dst=wildlifeSheet.getContext('2d');for(const [type,rows] of Object.entries(wildlifeFrames)){if(externalWildlifeSkins.has(type))continue;for(const row of rows)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);dst.clearRect(x,y,w,h);dst.drawImage(atlas,x,y,w,h,x,y,w,h)}}wildlifeAtlasVersion++;
- }catch(e){cursor=jobs.length;console.warn('Wildlife appearance bake retained fallback:',e.message)}finally{if(cursor>=jobs.length)gl.getExtension('WEBGL_lose_context')?.loseContext()}}
- setTimeout(work,0);
-}
-// Wait for the main bundle to initialize shared math and game globals.
-setTimeout(bakeWildlifeAppearance,1200)

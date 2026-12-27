@@ -2,26 +2,43 @@
 const crowns=[]
 function makeTree(id){
  let c=document.createElement('canvas');c.width=224;c.height=320
- let g=c.getContext('2d'),n=id*251,R=()=>rand(++n),broad=id>=6
- let hue=broad?[79,91,53,101][id-6]:[113,97,124,90,104,122][id]
+ let g=c.getContext('2d'),n=id*251,R=()=>rand(++n),broad=id>=5
+ let hue=broad?[77,98,84,351,69][id-5]:[113,97,124,90,104,122][id]
  let bark=g.createLinearGradient(105,0,118,0)
  bark.addColorStop(0,'#bd9866');bark.addColorStop(.5,'#725639');bark.addColorStop(1,'#3b3f33')
  poly(g,[[102,314],[110,52],[115,52],[120,314]],bark)
  function twig(x,y,u,v,w,col){g.lineCap='round';g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
+ // Buttress roots, bark fissures and birch lenticels.
+ for(let side of [-1,1])for(let i=0;i<4;i++){
+  let x=112+side*(12+R()*28)
+  poly(g,[[112+side*5,284+R()*14],[x,316],[112,312]],bark)
+ }
+ if(id===5)poly(g,[[102,313],[110,51],[115,51],[120,313]],'#dedacf')
+ for(let i=0;i<75;i++){
+  let x=106+R()*11,y=193+R()*114
+  twig(x,y,id===5?x+4+R()*3:x+R()*1.5,y+(id===5?1:7*R()),.5+R(),id===5?'#4f493f':'#2e221c66')
+ }
  if(broad){
  for(let j=0;j<16;j++){
  let x=48+R()*126,y=45+R()*122
  twig(112,259,x,y,4,'#634a33')
  }
  for(let j=0;j<68;j++){
- let a=R()*tau,r=Math.sqrt(R()),x=112+cos(a)*r*79,y=126+sin(a)*r*92
- let l=32-(x-112)*.19-(y-126)*.12+R()*14
+ let a=R()*tau,r=Math.sqrt(R()),x=112+cos(a)*r*(id===5?46:id===7?85:76),y=126+sin(a)*r*(id===5?105:id===8?63:88)
+ let l=(id===8?66:32)-(x-112)*.19-(y-126)*.12+R()*14
  disk(g,x,y,17+R()*11,'hsl('+hue+' 38% '+(l-12)+'%)')
  for(let i=0;i<49;i++){
  let a=R()*tau,r=Math.sqrt(R())*23
  let u=x+cos(a)*r,v=y+sin(a)*r
- disk(g,u,v,2+R()*5,'hsl('+(hue+R()*14)+' 43% '+(l+(y-v)*.55+R()*13)+'%)',2+R()*3)
+ disk(g,u,v,2+R()*5,'hsl('+(hue+R()*14)+(id===8?' 73% ':' 43% ')+(l+(y-v)*.55+R()*13)+'%)',2+R()*3)
  }
+ }
+ if(id===9)for(let n=0;n<96;n++){
+  let x=22+R()*180,y=119+R()*40,drop=54+R()*88
+  for(let i=0;i<drop;i+=4){
+   let u=x+sin(i*.053+n)*3
+   twig(u,y+i,u+2,y+i+7,1+R()*2,'hsl(78 40% '+(29+R()*26)+'%)')
+  }
  }
  }else{
  for(let j=0;j<120;j++){

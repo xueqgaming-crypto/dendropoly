@@ -44,7 +44,7 @@ function foundry(kind,box,spire,face,detail){
  terrace(x,y,z,w,d,H,[.168,.333,.342,13],.048)
  for(let s of [-1,1]){
  let front=z+s*(d+.002)
- for(let j=-3;j<=3;j++){
+ for(let j=-3;j<=3;j+=detail?1:3){
  let u=x+j*(w-.042)/3
  box(u,y,front,.006,H,.007,steel)
  if(detail||j===-2)box(u+.005,y,front,.005,H,.009,wood)
@@ -64,7 +64,7 @@ function foundry(kind,box,spire,face,detail){
  box(x,y+.063,f,w*2,.005,.006,steel)
  if(detail){
  for(let j=0;j<9;j++)box(x,y+.001,z+d+.009+j*.011,w*1.95,.002,.009,tint(wood,1+.12*rand(j)))
- for(let j=0;j<31;j++){
+ for(let j=0;j<16;j++){
  let a=rand(j+11*l),u=x+(2*a-1)*w,v=z+d+.026
  if(a>.32&&a<.69)continue
  let h=rand(j+81)*.069
@@ -76,7 +76,7 @@ function foundry(kind,box,spire,face,detail){
  spire(u,y,f-.039,.017,.023,.037,wood,6)
  spire(u,y+.033,f-.039,.035,.002,.061,leaf,7)
  }
- if(!dock){
+ if(!dock&&detail){
  let rise=l?.211:base,n=l?13:6
  for(let j=0;j<n;j++){
  let u=l?x-.18+j*.024:x+.016,v=l?f+.049:f+.03+j*.017
@@ -96,12 +96,22 @@ function foundry(kind,box,spire,face,detail){
  let n=detail?24:10
  for(let i=0;i<n;i++){
  let p=a=>[X+.202*cos(a*Math.PI/n),Y+.112*sin(a*Math.PI/n)], [x,y]=p(i),[u,v]=p(i+1)
- face([x,y,Z-.15],[u,v,Z-.15],[u,v,Z+.15],[x,y,Z+.15],tint(turf,.7+i*.51/n))
+ face([x,y,Z-.15],[u,v,Z-.15],[u,v,Z+.15],[x,y,Z+.15],tint([.25,.59,.61,13],.74+i*.42/n))
+ if(detail)for(let z of [Z-.074,Z,Z+.074]){
+ face([x,y+.002,z],[u,v+.002,z],[u,v+.002,z+.006],[x,y+.002,z+.006],rim)
+ }
  for(let a of [-1,1]){
  let z=Z+a*.15
  face([x,y,z],[u,v,z],[u,Y,z],[x,Y,z],[.14,.31,.32,13])
  face([x,y,z+a*.002],[u,v,z+a*.002],[u,v-.012,z+a*.002],[x,y-.012,z+a*.002],steel)
  }
+ }
+ }
+ if(detail&&(tree||kind==='mill'||tall)){
+ for(let i=0;i<3;i++){
+ let x=X+.025+.048*i
+ face([x,Y+.012,Z-.07],[x+.044,Y+.012,Z-.07],[x+.044,Y+.05,Z+.077],[x,Y+.05,Z+.077],[.095,.25,.34,13])
+ box(x+.022,Y,.072+Z,.006,.05,.008,steel)
  }
  }
  if(tall){

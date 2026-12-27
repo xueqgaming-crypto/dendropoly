@@ -1,6 +1,6 @@
 const animalTurns=new Map()
 // Time and habitat coordinates determine paths, so visitors see the same herd.
-const names={bear:'American black bear',worm:'Earthworm',flea:'Water flea',deer:'White-tailed deer',rabbit:'Cottontail',cougar:'Cougar',cat:'Bobcat',bee:'Bumblebee',fish:'Bluegill',heron:'Great blue heron',bird:'Swallow'}
+const names={bear:'American black bear',worm:'Earthworm',flea:'Water flea',deer:'White-tailed deer',rabbit:'Cottontail',cougar:'Cougar',cat:'Bobcat',bee:'Bumblebee',fish:'Largemouth bass',heron:'Grey heron',bird:'Swallow'}
 const habitats={bear:'grove',worm:'grove',flea:'pool',deer:'grove',rabbit:'bloom',cougar:'den',cat:'den',bee:'bloom',fish:'pool',heron:'pool'}
 let watching=null,watchUntil=0,watchTime=0
 let residents=[],labels=false,lookAt=null,pointerX=-1,pointerY=-1
@@ -43,6 +43,23 @@ function populate(){
  }
 }
 // Stable habitat-based social groups. Shared clocks keep multiplayer motion deterministic.
+// Shared time and seeds let visitors reconstruct decisions without adding
+// per-frame network messages or changing the saved population schema.
+function fieldNeeds(a,time){
+ const age=a.born?Math.max(0,time-a.born):Infinity
+ const phase=time*.001+rand(a.seed+137)*183
+ const hunger=.5+.5*sin(phase*.116)
+ const energy=.5+.5*cos(phase*.071)
+ const maturity=clamp(age/120000,0,1)
+ return {hunger,energy,maturity,fear:0,habitat:habitats[a.type]}
+}
+function foragePath(a,time,span,radius){
+ const clock=time*.001/span+rand(a.seed)*251,lap=Math.floor(clock)
+ const k=a.seed*137+lap
+ const f=easeTravel((clock-lap)/.68)
+ const x=rand(k)*2-1,z=rand(k+37)*2-1
+ return [a.x+radius*(x+(rand(k+1)*2-1-x)*f),a.z+radius*(z+(rand(k+38)*2-1-z)*f),0]
+}
 function socialRoute(a,t){
  const deer=a.type==='deer',fish=a.type==='fish',bird=a.type==='bird';
  if(!deer&&!fish&&!bird||a.migration||a.moved)return null;
@@ -51,15 +68,18 @@ function socialRoute(a,t){
  let key=cell+(deer?113:fish?331:719),clock=t*.001+rand(key)*90;
  let period=deer?22:fish?12:16,lap=Math.floor(clock/period),u=clock/period-lap;
  let travel=deer?easeTravel((u-.30)/.48):u;
- let heading=(lap+travel)*tau*.38+rand(key+7)*tau;
+ let start=tau*rand(key+lap*53),end=tau*rand(key+(lap+1)*53)
+ let heading=start+Math.atan2(sin(end-start),cos(end-start))*easeTravel(travel)
+ let reach=deer?.6+.4*((1-travel)*rand(key+lap*71)+travel*rand(key+(lap+1)*71)):1
  let rank=deer?(a.wild?a.seed%4:a.ordinal%8):fish?a.ordinal%12:a.seed%6;
  let radius=deer?(a.wild?.69:.26):fish?.18:2.6;
- let spacing=deer?(a.wild?.22:.09):fish?.045:.25;
+ let juvenile=deer&&familyRows(a)===fawnRows
+ let spacing=deer?(a.wild?.22:juvenile?.055:.09):fish?.045:.25;
  let along=-(rank%4)*spacing,side=(Math.floor(rank/4)-.5)*spacing+(rank%2?.5:-.5)*spacing;
  let cx=a.x,cz=a.z;
  if(deer&&a.wild){let l=lot(cell,0);cx=l.x;cz=l.z}
- let x=cx+radius*sin(heading)+along*cos(heading)-side*sin(heading);
- let z=cz+radius*cos(heading)-along*sin(heading)-side*cos(heading);
+ let x=cx+radius*reach*sin(heading)+along*cos(heading)-side*sin(heading);
+ let z=cz+radius*reach*cos(heading)-along*sin(heading)-side*cos(heading);
  let y=bird?1.37+.12*sin(clock*2+rank*.2):fish?.004:0;
  return [x,z,y];
 }
@@ -73,17 +93,19 @@ function wander(a,t){
  }
  let social=socialRoute(a,t);if(social)return social;
  if(type==='worm'||type==='flea')return [x+.21*sin(walk),z+.24*cos(walk),.004]
- if(type==='bear')return [x+.31*sin(walk*.57),z+.29*cos(walk*.72),0]
+ if(type==='bear')return foragePath(a,t,11,.37)
+ if(type==='cougar'||type==='cat')return foragePath(a,t,7,.39)
+ if(type==='rabbit')return foragePath(a,t,3.8,wild?.57:.33)
  if(type==='bird')return [x+sin(phase*.33)*3.75,z+cos(phase*.33)*2.6,1.37+.18*sin(phase*2)]
- if(type==='bee')return [x+.37*sin(phase*1.8),z+.35*cos(phase*2.2),.21+.06*sin(phase*4)]
+ if(type==='bee'){
+ let u=(phase%12)/12,reach=sin(Math.PI*u)**2
+ let [X,Z]=foragePath(a,t,3,.34)
+ return [x+(X-x)*reach,z+(Z-z)*reach,.06+.14*sin(Math.PI*u)**2+.017*sin(phase*6)]
+ }
  if(type==='fish'){
  let swim=phase*.71+.25*sin(phase*1.71)
  return [x+.273*sin(swim),z+.241*cos(swim*1.35),.003+.002*sin(phase*3)]}
  if(type==='heron')return [x+.33*sin(walk*.35),z+.32*cos(walk*.35),.01]
- if(type==='rabbit'){
- walk=phase*.51
- return [x+(wild?.63:.32)*sin(walk),z+(wild?.54:.29)*cos(walk*1.4),0]
- }
  let u=sin(walk)
  return [x+(wild?.82:.39)*u,z+(wild?.56:type==='deer'?.1:.38)*(wild?cos(walk*1.38):sin(2.4*u)),0]
 }
@@ -91,7 +113,9 @@ const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
 function encounter(a,t,cache){
  let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
  if(a.migration&&!wildlifeFrames[a.type])return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
- let nearby=residents;if(cache.grid){nearby=[];let cell=Math.floor(x/2)+32*Math.floor(z/2);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){let group=cache.grid.get(cell+i+32*j);if(group)nearby.push(...group)}}
+ let nearby=residents;if(cache.grid){let cell=Math.floor(x/2)+32*Math.floor(z/2)
+ nearby=cache.neighbors.get(cell)
+ if(!nearby){nearby=[];cache.neighbors.set(cell,nearby);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){let group=cache.grid.get(cell+i+32*j);if(group)nearby.push(...group)}}}
  for(let other of nearby){
  if(other===a||other.wild&&S.w?.miso?.away?.[other.seed])continue
  let hunter=chains[other.type]===a.type
@@ -110,10 +134,36 @@ function encounter(a,t,cache){
    }if(target)break;
   }
  }
+ let needs=fieldNeeds(a,t)
+ if(target?.hunter)needs.fear=clamp(1-near/1.75,0,1)
+ if(target&&!target.hunter&&['cat','cougar'].includes(a.type)&&needs.hunger+.4*needs.energy<.36)target=null
+ if(a.type==='fish'||a.type==='deer'){
+  let dx=0,dz=0,n=0
+  for(let b of nearby){
+   if(b===a||b.type!==a.type)continue
+   let [u,v]=cache.get(b),d=Math.hypot(x-u,z-v),space=a.type==='fish'?.055:.135
+   if(d>.45||d<.0001)continue
+   let force=d<space?(space-d)/d*.48:a.type==='fish'?-.06:0
+   dx+=(x-u)*force;dz+=(z-v)*force;n++
+  }
+  if(n){x+=dx/Math.sqrt(n);z+=dz/Math.sqrt(n)}
+ }
+ if(!a.migration&&a.type==='bear'&&!a.wild){
+  for(const peer of nearby){
+   if(peer===a||peer.type!=='bear'||peer.site!==a.site||peer.wild)continue
+   let cub=a.ordinal%5===4
+   if(cub?peer.ordinal%5===4:peer.ordinal%5!==4)continue
+   let [u,v]=cache.get(peer),d=Math.hypot(u-x,v-z)
+   if(d>.14){let bond=(cub?.76:.28)*(1-.14/d);x+=(u-x)*bond;z+=(v-z)*bond}
+   break
+  }
+ }
  let phase=t*.001+a.seed*1.73,weight=.5+.5*sin(phase*1.17)
  if(target){
  let {X,Z,hunter}=target,mode=hunter?-1:1
  let step=mode*Math.min(hunter&&a.type==='deer'?.48:.21,near*.51)*(.31+.69*weight)/Math.max(.01,near)
+ if(hunter)step*=.45+needs.fear*1.25
+ else if(a.type==='cougar'||a.type==='cat')step*=.42+1.8*easeTravel((1.35-near)/1.1)*needs.energy
  if(a.migration){
  // Offset a migrating path only within its valid corridor, fading at both ends.
  let fade=sin(Math.PI*routeProgress(a,t))
@@ -129,6 +179,11 @@ function encounter(a,t,cache){
  let rest=.5+.5*sin(trailClock(a,t).seconds*.65)
  x=a.x+(x-a.x)*(.53+.47*rest);z=a.z+(z-a.z)*(.53+.47*rest)
  if(rest>.72)action='Roaming'
+ if(needs.energy<.21&&needs.hunger<.56){
+  const f=easeTravel(needs.energy/.21)+easeTravel((needs.hunger-.42)/.14)
+  x=a.x+(x-a.x)*Math.min(1,f);z=a.z+(z-a.z)*Math.min(1,f)
+  if(f<.25)action='Resting'
+ }
  }
  }
  if(a.migration)return [x,z,y,action]
@@ -218,9 +273,21 @@ function creature(g,type,r,phase,moving){
  }
 }
 function herdPositions(time){
- let cache=new Map(),grid=cache.grid=new Map()
+ let cache=new Map(),grid=cache.grid=new Map();cache.neighbors=new Map()
  for(let a of residents){
- let point=wander(a,time),[x,z]=point
+ if(P.mode==='surface'&&!a.migration&&a!==watching&&Math.hypot(a.x-pos[0],a.z-pos[2])>17)continue
+ let point
+ if(P.mode==='surface'&&a!==watching&&!a.migration&&Math.hypot(a.x-pos[0],a.z-pos[2])>5){
+  // Interpolate the same time samples for every camera without a stepped gait.
+  let tick=Math.floor(time/250)*250
+  if(a.sampleAt!==tick){
+   a.previous=a.sampleAt===tick-250?a.next:wander(a,tick)
+   a.next=wander(a,tick+250);a.sampleAt=tick
+  }
+  let f=(time-tick)/250
+  point=a.previous.map((v,i)=>v+(a.next[i]-v)*f)
+ }else point=wander(a,time)
+ let [x,z]=point
  cache.set(a,point)
  let cell=Math.floor(x/2)+32*Math.floor(z/2)
  if(!grid.has(cell))grid.set(cell,[]);grid.get(cell).push(a)
@@ -250,12 +317,15 @@ function fauna(g,time,map){
  }else if(zone!=='land')continue
  }
  if(!map&&type==='fish'&&Math.hypot(x-pos[0],z-pos[2])>3.6)continue
- if(!map&&!canSee(x,Math.max(0,h)+y+.08,z))continue
+
  let p=project(x,Math.max(0,h)+y,z)
  if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
+ if(!map&&!canSee(x,Math.max(0,h)+y+.08,z))continue
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
  if(a.born&&time<a.born)continue
  let birth=a.born?clamp((time-a.born)/1100,.06,1):1,birthScale=birth*birth*(3-2*birth)*animalCutScale(a,performance.now())
+ if(type==='deer'&&familyRows(a)===fawnRows)birthScale*=.64
+ if(type==='bear'&&!a.wild&&a.ordinal%5===4)birthScale*=.58
  let r=(map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2]))*birthScale
  if(a.born&&time-a.born<2100){let f=clamp((time-a.born)/2100,0,1);g.save();g.globalAlpha=(1-f)*.8;g.strokeStyle='#d8ffb4';g.lineWidth=1.4;g.beginPath();g.ellipse(p[0],p[1],Math.max(3,r*(.7+1.4*f)),Math.max(1.5,r*(.3+.5*f)),0,0,tau);g.stroke();if(!reduce)for(let j=0;j<7;j++){let q=j*2.399+f*3,rr=(.5+f)*Math.max(5,r);disk(g,p[0]+cos(q)*rr,p[1]+sin(q)*rr*.45-r*f*.8,1.3*(1-f)+.5,j%2?'#c8ffa8':'#fff1a4')}g.restore()}
  let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
@@ -282,6 +352,17 @@ function fauna(g,time,map){
  }
  if(old){slope=old.slope+(slope-old.slope)*(1-Math.exp(-dt*11));bank=old.bank+(bank-old.bank)*(1-Math.exp(-dt*6))}
  let sprite=null
+ if(type==='worm'||type==='flea'){
+  const stroke=Math.floor(time*(type==='worm'?.004:.011)+a.seed)%6
+  const frame=microFrames[type][stroke<4?stroke:6-stroke]
+  sprite={frame,row:0,facing:cos(heading+(map?angle:yaw))>=0?1:-1}
+  Y=p[1]-(type==='worm'?.42*r:0)
+ }
+ if(type==='bird'&&Math.abs(cos(heading+(map?angle:yaw)))<.26){
+  const flap=Math.floor(time*.009+a.seed)%5
+  sprite={frame:swallowRows[1][flap],row:1,facing:1}
+  Y=p[1]
+ }
  if(wildlifeFrames[type]){
  let speed=Math.hypot(dx,dz)*8
  sprite=fieldPose(a,time,speed,activity,gait,old?.sprite,cos(heading+(map?angle:yaw)),r)
