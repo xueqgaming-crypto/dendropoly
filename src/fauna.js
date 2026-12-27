@@ -4,6 +4,7 @@ const wildlifeFrames={"rabbit":[[[28,18,43,50],[129,18,41,50],[230,18,40,50],[33
 const wildlifeSheet=document.createElement('canvas')
 wildlifeSheet.width=wildlifeSheet.height=2048
 wildlifeSheet.naturalWidth=0
+let wildlifeAtlasVersion=0
 function paintOrganism(g,type,row,phase){
  const t=phase*Math.PI*2,move=row===1||row===2||type==='cougar'&&row===3,run=row===2,feed=row===3,rest=row===4
  const colors={rabbit:['#795034','#bb8e60','#ead7b4'],deer:['#714021','#b8783f','#f2d5a0'],bear:['#35231c','#825536','#bd8953'],cougar:['#85512d','#c8935e','#f3d9af'],heron:['#324557','#829eb1','#e8edf0'],fish:['#355b54','#789b83','#e7cf91']}
@@ -192,23 +193,24 @@ function sheetPainter(gl,ext){
  gl.linkProgram(program)
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  let screen=gl.getUniformLocation(program,'screen'),sampler=gl.getUniformLocation(program,'sheet')
- let quad=gl.createBuffer(),data=new Float32Array(1024*12),loaded=false
+ let quad=gl.createBuffer(),data=new Float32Array(1024*12),loaded=-1
  gl.bindBuffer(gl.ARRAY_BUFFER,quad)
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-.5,0,.5,0,-.5,1,.5,1]),gl.STATIC_DRAW)
  return (sprites,map)=>{
  if(!sprites.length)return
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texture)
- if(!loaded){
+ if(loaded!==wildlifeAtlasVersion){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,wildlifeSheet)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
  gl.generateMipmap(gl.TEXTURE_2D)
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
- loaded=true
+ loaded=wildlifeAtlasVersion
  }
  gl.activeTexture(gl.TEXTURE0)
  let n=0
  for(let a of sprites){
+ if(n+12>data.length)break;
  let {frame,row,facing}=a.sprite,[w,h,anchor]=spriteMetrics(a.type,frame,a.r,row)
  let d=map?-((a.x-cx)*sin(angle)+(a.z-cz)*cos(angle))*.01002-a.y*.0066:1.001-.012/Math.max(.12,a.depth-(a.type==='fish'?.055:.003))
  data.set([a.X,a.foot,d,map?0:Math.min(.65,a.depth*a.depth*.01),w*facing,h,-a.slope*facing,anchor,...frame],n)
