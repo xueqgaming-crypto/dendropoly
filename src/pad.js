@@ -277,6 +277,10 @@ function animalCutScale(a,now){
 function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
+ if(kind==='harvest'){
+  let target=P.mode==='map'?(mapPointerMode&&mapPointer&&!mapPointer.hidden&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas?termiteHit(mapPointerX,mapPointerY):null):termiteHit(W/2,H/2);
+  if(target){clearCut();stewardshipBeam={kind,point:target,at:now};if(!busy&&now>=beamNext){beamNext=now+500;send('termiteLaser',{i:target.j,owner:target.owner,swarm:target.swarm,beam:'harvest'})}return}
+ }
  if(queuedDemolition)return
  if(kind==='harvest'&&P.mode==='map'&&point){
  let tree=treeHits.findLast(t=>Math.abs(mapPointerX-t.A)<t.Ht*.24&&mapPointerY<t.B&&mapPointerY>t.B-t.Ht*.94)

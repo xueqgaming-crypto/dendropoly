@@ -19,6 +19,11 @@ function foundry(kind,box,spire,face,detail){
  if(detail)face([x,y,z],[a,y,b],[u,y,v],[x,y,z],wood)
  }
  }
+ if(kind==='barracks'){
+  box(0,0,0,.39,.08,.39,steel);box(0,.08,0,.26,.22,.25,[.31,.37,.32,13]);box(0,.30,0,.29,.045,.28,rim);
+  for(const a of [-1,1]){box(a*.35,.08,0,.035,.18,.39,steel);box(0,.08,a*.35,.39,.18,.035,steel);for(const b of [-1,1])box(a*.32,.08,b*.32,.07,.31,.07,steel)}
+  box(0,.08,-.256,.08,.13,.014,wood);box(0,.35,0,.024,.18,.024,steel);box(.065,.47,0,.075,.045,.015,lit);return
+ }
  if(kind==='trail'){
  for(let a of [-1,1])for(let x of [-.38,0,.38]){
  box(x,.105,a*.113,.018,.024,.018,lit)

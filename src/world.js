@@ -16,7 +16,8 @@ const plans={
  relay:['Trade relay',7,{tech:3},'Exports to your fleet'],
  ark:['Gene vault',8,{sample:3},'Protects native species'],
  cloud:['Climate sail',9,{tech:5},'Prevents drought'],
- nexus:['Living nexus',10,{sample:5,tech:6},'Regenerates all soil']
+ nexus:['Living nexus',10,{sample:5,tech:6},'Regenerates all soil'],
+ barracks:['Defense barracks',1,{wood:10,ore:5},'Protect nearby parcels from termites; fortify in Land']
 }
 const parts=['Drive','Battery','Cargo','Navigator','Laboratory','Cabin','Oxygen','Seed bank']
 const shipSteps=[['Cut frame',{alloy:1}],['Fit casing',{alloy:1}],['Wire controls',{tech:1}],['Seal joints',{alloy:1}],['Run diagnostics',{data:2}],['Commission',{power:1}]]
@@ -349,4 +350,16 @@ function keptFace(t,points){
  if(!t?.stripped)return true
  let limit=t.stripped===1?.245:.078
  return points.every(p=>p[1]<limit)
+}
+
+function termiteTarget(w,id,origin){
+ return Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===id&&(w.tiles[i].kind!=='plot'||Object.keys(w.houses?.[i]?.cells||{}).length)).sort((a,b)=>Math.hypot(tx(a)-tx(origin),tz(a)-tz(origin))-Math.hypot(tx(b)-tx(origin),tz(b)-tz(origin))||a-b)[0]
+}
+function termiteDefense(w,i,id){
+ return Object.entries(w.tiles).filter(([j,t])=>t.id===id&&t.kind==='barracks'&&Math.hypot(tx(+j)-tx(i),tz(+j)-tz(i))<=2+(t.fort||0)).sort((a,b)=>(b[1].fort||0)-(a[1].fort||0))[0]?.[1]
+}
+function termitePosition(a,j,time,w){
+ const f=clamp((time-a.start)/Math.max(1,a.due-a.start),0,1),angle=j*2.399+a.site,dist=.24+(1-f)*2.1+.12*Math.sin(time/270+j);
+ const x=clamp(tx(a.site)+.5+Math.cos(angle)*dist,MIN+.02,MAX-.02),z=clamp(tz(a.site)+.5+Math.sin(angle)*dist,MIN+.02,MAX-.02);
+ return [x,Math.max(0,elevation(x,z,a.k,w.tiles))+.07,z]
 }

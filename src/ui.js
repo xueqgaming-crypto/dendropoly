@@ -138,6 +138,7 @@ async function send(op='sync',opts={}){
  history.replaceState(null,'','?world='+code)
  }
  let changed=P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew)!==JSON.stringify(data.crew)
+ if(data.w?.termites?.[data.p.id]&&!S?.w?.termites?.[data.p.id])tell('Termite invasion! Use LT or aim and press G.');
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
@@ -276,6 +277,8 @@ function render(){
  }
  if(field&&['Land','Terrain','Life','Build','Yuzu'].includes(tab))body=fieldSelect()+body
  if((map&&['Land','Build','Life','Orbit'].includes(tab)||!map&&tab==='Explore'&&!buildMode&&!P.weapon&&(!field||P.era>=7))&&guide)body=agenda()+body
+ if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
+ if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
@@ -367,13 +370,14 @@ canvas.onpointerup=e=>{lookDrag=null;
  cx=clamp(drag[2]-dx*cos(angle)-dz*sin(angle),MIN,MAX);cz=clamp(drag[3]+dx*sin(angle)-dz*cos(angle),MIN,MAX);dirty=true
  let target=surveyPoint(W>740?(W-245)*.5:W*.5,H*(W>740?.5:.37));if(target){selectPoint(target);if(tab==='Land')render()}
  }
- if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Yuzu';render();drag=null;return}
+ if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){let pest=termiteHit(e.clientX,e.clientY);if(pest&&!cinema){drag=null;fireTermite(pest);return}if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Yuzu';render();drag=null;return}
  let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
 function attack(){if(P?.mode==='surface'&&P.weapon&&aim>=0&&!busy){flash=performance.now()+180;send('hit',{i:aim,yaw,pitch})}}
 onkeydown=e=>{
  if(menu.open||fieldGuide.open)return
  if(padActive){padWalk=false;padActive=false;padKeys={};$('pad').hidden=true;focusPad()}
  if(P?.mode==='surface'&&!e.repeat){
+ if(e.code==='KeyG'&&!P.weapon){let pest=termiteHit(W/2,H/2);if(pest){e.preventDefault();fireTermite(pest);return}}
  if(e.code==='Tab'&&e.target.tagName!=='SELECT'){
  e.preventDefault()
  if(!document.pointerLockElement&&tab!=='Explore'){
@@ -416,4 +420,9 @@ function previewValley(){
  choosing=false;P=S=null;document.body.className='';panel.textContent='Opening your valley…'
  send('join',{seed:valleySeed})
  }
+}
+
+function fireTermite(pest){
+ if(busy||menu.open||choosing)return;
+ const at=performance.now();stewardshipBeam={kind:'harvest',point:pest,at};beamNext=at+500;send('termiteLaser',{i:pest.j,owner:pest.owner,swarm:pest.swarm,beam:'harvest'})
 }

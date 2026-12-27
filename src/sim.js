@@ -21,6 +21,7 @@ function advance(s,steps){
  }
  stepGuardian(s,w,k)
  galeStep(w,k,s.day,cycle)
+ termiteDay(s,w,k,(s.time||Date.now())+(j+1)*5000)
  if(!Object.keys(w.tiles).length){w.event=w.storm?'Thunderstorm':'Clear skies';continue}
  let drought=!w.storm&&!n.cloud&&summer&&rand(s.day+k)<.32,blight=s.day%27===0
  w.event=w.twister&&w.twister.end==null?'Tornado':w.storm?'Thunderstorm':drought?'Drought':blight?'Invasive vines':summer?'Dry season':'Clear skies'
@@ -105,6 +106,12 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='fortify'){
+  check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
+ }
+ if(op==='termiteLaser'){
+  check(w&&['map','surface'].includes(m)&&a.beam==='harvest','Use harvest laser');let swarm=w.termites?.[a.owner];check(swarm&&swarm.id===a.swarm&&Number.isInteger(i)&&swarm.hp[i]>0,'Termite target gone');check(now-(p.termiteShot||0)>=350,'Laser recharging');p.termiteShot=now;swarm.hp[i]=0;if(!swarm.hp.some(Boolean)){delete w.termites[a.owner];p.coins=Math.min(500,p.coins+4);p.notice='Termites eliminated · +4 credits'}return
+ }
  if(op==='spaceChoice'){check(w&&p.era>=5&&['accepted','later'].includes(v),'Reach the technological frontier first');if(v==='later')p.groundPromptAt=Math.min(terrestrialStages.length+1,terrestrialTier(p)+3);p.spaceChoice=v;return}
  if(w?.houses?.[i]&&['earth','land','build'].includes(op))check(false,'Remove the building plot first')
  if(op==='homestead'){
@@ -355,7 +362,7 @@ function actCore(s,p,a,now){
  pay({[r]:price})
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;if(v==='grove'&&w.felled)delete w.felled[i];t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];t.kind=v;t.built=s.day;break}
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
@@ -474,5 +481,42 @@ function releaseLife(w,p,a,v,i,old,end,now){
  }
  if(!point&&acceptsAnimal(v,x,z,p.k,landscape))point={x,z}
  if(point)w.moves[v+j]={...point,at:now,born:now+n*85}
+ }
+}
+
+function termiteDay(s,w,k,time){
+ w.termites??={};w.termiteNext??={};
+ // No attacks during old offline catch-up ticks or against absent players.
+ if(time<Date.now()-15000)return;
+ for(const p of s.players){
+  if(p.k!==k||p.mode==='flight'||!p.seen||Math.abs(time-p.seen)>18000)continue;
+  const id=p.id,sites=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===id);
+  if(!sites.length)continue;
+  if(w.termiteNext[id]==null)w.termiteNext[id]=s.day+7;
+  let a=w.termites[id];
+  if(a&&time>=a.due){
+   const site=termiteTarget(w,id,a.site);
+   if(site===undefined){delete w.termites[id];w.termiteNext[id]=s.day+7;continue}
+   const t=w.tiles[site],def=termiteDefense(w,site,id);
+   if(def){
+    // Reinforced defenses intercept progressively more swarm members each attack.
+    let shots=1+(def.fort||0);
+    for(let j=0;j<a.hp.length&&shots;j++)if(a.hp[j]){a.hp[j]=0;shots--}
+   }
+   if(a.hp.some(Boolean)&&(!def||(def.fort||0)<2)){
+    if(w.houses?.[site]&&Object.keys(w.houses[site].cells).length){
+     const cells=w.houses[site].cells;for(const key of Object.keys(cells).slice(0,Math.ceil(Object.keys(cells).length/2)))delete cells[key]
+    }else{t.kind='plot';delete t.fort;delete t.built;delete t.pond;delete t.stripped;delete t.rebuildKind}
+    p.alerts.push('Termites consumed a project in sector '+site);
+   }
+   if(!a.hp.some(Boolean)||--a.waves<=0){delete w.termites[id];w.termiteNext[id]=s.day+7;continue}
+   a.site=termiteTarget(w,id,site)??site;a.start=time;a.due=time+20000;
+  }
+  if(!w.termites[id]&&s.day>=w.termiteNext[id]){
+   const site=termiteTarget(w,id,sites[0]);
+   if(site===undefined){w.termiteNext[id]=s.day+2;continue}
+   w.termites[id]={id:s.day+'-'+id,k,site,start:time,due:time+25000,hp:Array(Math.min(12,5+Math.floor(p.era/2))).fill(1),waves:3};
+   w.termiteNext[id]=s.day+7;p.alerts.push('Termite invasion! Aim the harvest laser at the swarm.')
+  }
  }
 }

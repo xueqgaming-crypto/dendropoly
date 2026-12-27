@@ -269,7 +269,7 @@ function draw(now){
  if(P.mode!=='flight'){
  for(let q of S.crew)if(q.id!==P.id&&q.k===P.k&&q.mode==='surface'){let b=project(...q.pos);if(b)disk(ctx,b[0],b[1],7,owners[q.id])}
  }
- if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);if(map)drawHeld(ctx)}
+ if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
  if(surface){
  highlightParcel();gridOverlay(ctx)
  if(breeze>.05){
@@ -320,4 +320,29 @@ function invaders(g){
 }
 function metrics(){
  return (P.mode==='surface'?(failedGL?'Canvas · ':'WebGL · '):'')+fps+' FPS · terrain '+groundMs.toFixed(1)+' ms · last draw '+drawMs.toFixed(2)+' ms'+(baseline?' · browser only '+baseline+' FPS':'')
+}
+
+function termiteHit(X,Y){
+ let best=null,distance=Infinity;
+ for(const [owner,a] of Object.entries(S.w?.termites||{}))for(let j=0;j<a.hp.length;j++)if(a.hp[j]){
+  const v=termitePosition(a,j,Date.now()+offset,S.w),q=project(...v);if(!q)continue;
+  const d=Math.hypot(X-q[0],Y-q[1]),r=P.mode==='map'?Math.max(13,scale()*.16):clamp(W*.035/q[2],15,42);
+  if(d<r&&d<distance){distance=d;best={owner:+owner,swarm:a.id,j,i:indexAt(v[0],v[2]),x:v[0],y:v[1],z:v[2]}}
+ }return best
+}
+function drawTermites(g){
+ const time=Date.now()+offset;let total=0,seconds=Infinity;
+ for(const a of Object.values(S.w?.termites||{})){
+  seconds=Math.min(seconds,Math.max(0,Math.ceil((a.due-time)/1000)));
+  for(let j=0;j<a.hp.length;j++)if(a.hp[j]){
+   total++;const q=project(...termitePosition(a,j,time,S.w));if(!q)continue;
+   const [x,y]=q,r=P.mode==='map'?clamp(scale()*.1,5,16):clamp(W*.023/q[2],4,35);
+   g.save();g.translate(x,y);g.scale(r,r);g.rotate(Math.sin(time*.003+j)*.45);
+   for(const side of [-1,1])for(let k=0;k<3;k++){g.strokeStyle='#5a3825';g.lineWidth=.085;g.beginPath();g.moveTo((k-1)*.28,side*.13);g.lineTo((k-1)*.37+.10*Math.sin(time*.025+k),side*.57);g.stroke()}
+   disk(g,-.40,0,.38,'#e1bd86',.24);disk(g,.02,0,.23,'#bd8f53',.19);disk(g,.35,0,.23,'#815331',.21);
+   g.strokeStyle='#603b22';g.lineWidth=.07;for(const side of [-1,1]){g.beginPath();g.moveTo(.48,side*.08);g.lineTo(.83,side*.25);g.stroke()}
+   g.restore();disk(g,x,y-r*1.3,3,'#ff9257')
+  }
+ }
+ if(total){g.save();g.textAlign='center';g.font='bold 13px system-ui';g.fillStyle='#512d20';g.fillRect(W/2-125,121,250,27);g.fillStyle='#fff0d0';g.fillText('TERMITES · '+total+' left · '+seconds+'s to damage',W/2,139);g.restore()}
 }
