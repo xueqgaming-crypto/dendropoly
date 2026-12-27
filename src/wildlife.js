@@ -379,7 +379,7 @@ function fauna(g,time,map){
  }
  list.sort((a,b)=>map?a.foot-b.foot:b.depth-a.depth)
  for(let {x,z,r,lift,type,sprite} of list){
- if(!map&&!sprite)continue
+ if(!map&&(!sprite||surfaceZoo))continue
  if(['bird','fish','flea','bee'].includes(type))continue
  let q=project(x,type==='heron'?waterLevel(indexAt(x,z),P.k,terrainTiles[indexAt(x,z)]||{pond:true}):surfaceY(x,z,P.k),z)
  if(q)disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)

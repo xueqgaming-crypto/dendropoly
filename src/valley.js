@@ -196,10 +196,13 @@ function makeValley(){
  c+=vec3(.98,.84,.53)*pow(max(0.,dot(ref,normalize(vec3(-.48,.4,.79)))),120.);
  c+=vec3(.32)*smoothstep(.88,1.,ripple);
  }else if(kind>1.5&&kind<2.5){
- vec4 pixel=texture2D(foliage,(clamp(vec2(uv.x+.5,1.-uv.y),vec2(.006),vec2(.994))+vec2(mod(tint.y,4.),floor(tint.y/4.)))/vec2(4.,3.));
+ // Interpolated integer IDs can land just below a row boundary.
+ // Round before modulo so one crown cannot sample a different row.
+ float crown=floor(tint.y+.5);
+ vec4 pixel=texture2D(foliage,(clamp(vec2(uv.x+.5,1.-uv.y),vec2(.006),vec2(.994))+vec2(mod(crown,4.),floor(crown/4.)))/vec2(4.,3.));
  if(pixel.a<.45||depth<.14)discard;
  c=pixel.rgb*(.72+.42*uv.y)*tint.z+vec3(.065,.047,.013)*uv.y;
- if(tint.y>=5.)c=mix(c,c*vec3(1.72,.78,.37),autumn);
+ if(crown>=5.)c=mix(c,c*vec3(1.72,.78,.37),autumn);
  c=mix(c,vec3(.88,.92,.94),snow*smoothstep(.17,.7,uv.y)*.77);
  c*=.94+.14*mottling(world.xz*11.+uv*2.);
  }else if(kind>3.5){
