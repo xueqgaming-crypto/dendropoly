@@ -50,6 +50,26 @@ function beamRay(){
  return null
 }
 function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotice=msg;beamNoticeAt=now;tell(msg)}}
+function introduceAtBeam(kind,now){
+ if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
+ let point=beamRay();stewardshipBeam={kind,point,at:now}
+ if(busy||now<beamNext)return
+ beamNext=now+500
+ if(!point){beamHint('Aim at nearby habitat',now);return}
+ let i=point.i,t=S.w.tiles[i]
+ if(!t||!(t.id===P.id||S.crew[t.id]?.shared)){beamHint('Aim at owned or shared habitat',now);return}
+ let species=kind==='flora'?['fungus','oak','clover','algae']:['worm','bee','rabbit','deer','flea','fish','heron','cat','cougar','bear']
+ let local=species.filter(v=>!web[v][1]||web[v][1]===t.kind)
+ let eligible=local.filter(v=>(S.w.life[v]||0)<1&&!missing(S.w,v))
+ let v=eligible.find(v=>P.bag[web[v][4]]>=web[v][3])
+ if(!v){
+ let reinforce=local.find(v=>S.w.life[v]>=1&&S.w.life[v]<3&&!missing(S.w,v)&&P.bag.food>=2)
+ if(reinforce){send('nursery',{i,v:reinforce,beam:kind});return}
+ let next=eligible[0]||local.find(v=>(S.w.life[v]||0)<1)
+ beamHint(next?(missing(S.w,next)||'Need '+web[next][3]+' '+web[next][4]+' for '+web[next][0]):'All available '+(kind==='flora'?'plant and fungal':'animal')+' species established here',now);return
+ }
+ send('stock',{i,v,beam:kind})
+}
 function operateBeam(kind,now){
  if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05){stewardshipBeam=null;return}
  let point=beamRay()
@@ -87,7 +107,7 @@ function drawStewardshipBeam(g,now){
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
  if(active){
- let grow=b.kind==='grow',color=grow?'#9bffaf':'#ffc27b',bright=grow?'#e5ffe0':'#fff0cd'
+ let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
  let sx=W*(grow?.72:.28),sy=H*.98,phase=now*.008
  g.globalCompositeOperation='screen'
@@ -97,11 +117,11 @@ function drawStewardshipBeam(g,now){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),0,tau);g.stroke()
  if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
  }
- g.globalCompositeOperation='source-over';g.globalAlpha=.92;g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle=bright;g.fillText((grow?'DEVELOP':'HARVEST')+(b.point?' · '+sector(b.point.i):' · AIM AT TERRAIN'),W/2,H/2+28)
+ g.globalCompositeOperation='source-over';g.globalAlpha=.92;g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle=bright;g.fillText(({grow:'DEVELOP',harvest:'HARVEST',flora:'INTRODUCE PLANTS / FUNGI',fauna:'INTRODUCE ANIMALS'})[b.kind]+(b.point?' · '+sector(b.point.i):' · AIM AT TERRAIN'),W/2,H/2+28)
  }
  beamBursts=beamBursts.filter(a=>now-a.at<850&&a.k===P.k)
  if(!reduce)for(let a of beamBursts){
- let f=clamp((now-a.at)/850,0,1),color=a.kind==='grow'?'#baff8e':'#eac18a',x=a.x,z=a.z
+ let f=clamp((now-a.at)/850,0,1),color=({grow:'#baff8e',harvest:'#eac18a',flora:'#a5ef61',fauna:'#92dfff'})[a.kind],x=a.x,z=a.z
  g.globalAlpha=(1-f)*.85;g.strokeStyle=color;g.lineWidth=2
  let prev=null;for(let j=0;j<=40;j++){let angle=j*tau/40,r=.07+.55*f,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz)){prev=null;continue}let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.018,zz);if(p&&prev){g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(p[0],p[1]);g.stroke()}prev=p}
  for(let j=0;j<16;j++){let angle=j*2.399,r=.06+f*.35,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz))continue;let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.015+sin(f*Math.PI)*(.12+(j%5)*.045),zz);if(p)disk(g,p[0],p[1],clamp(2.2/p[2],1,5)*(1-f),color)}
@@ -148,7 +168,8 @@ function gamepad(dt,now,device){
  if(!padWalk)padMenu('Explore')
  padDown=buttons;return
  }
- if(padWalk&&(press(4)||press(5)||press(8)))padWalk=false
+ let lifeShoulders=P.mode==='surface'&&!buildMode&&!P.weapon
+ if(padWalk&&(press(8)||!lifeShoulders&&(press(4)||press(5))))padWalk=false
  if(padWalk){
  if(press(12))padMenu('Life')
  if(press(13))padMenu('Land')
@@ -157,7 +178,7 @@ function gamepad(dt,now,device){
  if(press(0))padMenu('Explore')
  }else{
  if(press(8)){mapPointerMode=false;hideMapPointer();padArea=padArea==='header'?'panel':'header';padIndex=0;focusPad()}
- if(press(4)||press(5)){
+ if(!lifeShoulders&&(press(4)||press(5))){
  mapPointerMode=false;hideMapPointer();
  let tabs=[...nav.querySelectorAll('button')],j=tabs.findIndex(a=>a.dataset.v===tab)
  padIndex=0;padArea='panel';tabs[(j+(press(5)?1:-1)+tabs.length)%tabs.length].click();focusPad()
@@ -189,13 +210,13 @@ function gamepad(dt,now,device){
  if(press(6))editBlock(true)
  if(press(11))selectMaterial(chosen+1)
  }else{
- if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7])operateBeam(buttons[6]?'harvest':'grow',now);else stewardshipBeam=null}else if(press(7))attack()
+ if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7])operateBeam(buttons[6]?'harvest':'grow',now);else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stewardshipBeam=null}else if(press(7))attack()
  if(press(11)&&P.mode==='surface')takeOffer()
  }
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT develop · LT harvest · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT develop · LT harvest · LB flora · RB fauna · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB flora · RB fauna · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
