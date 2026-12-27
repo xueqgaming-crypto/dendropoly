@@ -242,6 +242,7 @@ function milestones(p,w,num,e=p.era){
  if(e===6)result.unshift(goal);else result.push(goal)
  }
  if(e===1&&p.ecoOpening)result.unshift(['soilStart',!!p.ecoRestored,'Enrich depleted soil'],['fungus',u.fungus>=1,'Establish decomposers'],['worm',u.worm>=1,'Introduce earthworms']);
+ if(e<10){let gate=ecologyGate(p,w,e);if(gate)result.unshift(['ecologyWitness',false,gate.label]);}
  if(e<10)result.push(['health',w.health>=45,'45% health'],['data',b.data>=e*3,e*3+' data'])
  return result
 }
@@ -395,3 +396,13 @@ function termitePosition(a,j,time,w){
  return best}
  function unityCost(n){return n===0?{ore:8,data:4}:{ore:2,wood:2}}
  function unityNext(w){let u=w.unity;if(!u)return null;return unitySites(u.center).find(j=>!u.nodes.includes(j))}
+
+function ecologyGate(p,w,e=p.era){
+ if(!w||p.k!==0||p.launched&&e>=7)return null;
+ let required=e===1?['oak','rabbit']:e===2?['clover','deer','fish']:e===3?['bee','heron']:e===4?['oak','rabbit','fish']:['deer','fish','bee'];
+ let missingSpecies=required.find(v=>(w.life[v]||0)<2);
+ if(missingSpecies)return {species:missingSpecies,label:'Establish visible '+web[missingSpecies][0]+' populations'};
+ let witness=p.ecologyWitness?.[e];
+ if(!witness||witness.tier!==terrestrialTier(p))return {species:required.find(v=>['rabbit','deer','fish','heron','bee'].includes(v)),label:'Observe and confirm living habitats before advancing'};
+ return null
+}
