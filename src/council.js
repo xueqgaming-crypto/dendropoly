@@ -70,7 +70,7 @@ function recommend({p,w,colonies,day,selected}){
  }
  if(i==null)return wait('No free land · repurpose a parcel in Build')
  let r=['seed','wood','food'].sort((x,y)=>b[y]-b[x])[0],price=Math.ceil(lot(i,k).cost*({seed:1.25,wood:1,food:.65})[r])
- return need({[r]:price})||step('Claim land'+' · −'+price+' '+r,'buy',{i,r},'For '+name+(w.marks[i]?' · Miso planted it here':''))
+ return need({[r]:price})||step('Claim land'+' · −'+price+' '+r,'buy',{i,r},'For '+name+(w.marks[i]?' · Yuzu planted it here':''))
  }
  function introduce(v,min=1){
  let [name,hab,deps,n,r]=web[v]
