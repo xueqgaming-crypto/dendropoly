@@ -297,7 +297,7 @@ function draw(now){
  if(P.mode!=='flight'){
  for(let q of S.crew)if(q.id!==P.id&&q.k===P.k&&q.mode==='surface'){let b=project(...q.pos);if(b)disk(ctx,b[0],b[1],7,owners[q.id])}
  }
- if(P.mode!=='flight'){village(ctx,map,now);if(gravity<.85)fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
+ if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
  if(surface){
  highlightParcel();gridOverlay(ctx)
  if(breeze>.05){
@@ -308,6 +308,7 @@ function draw(now){
  }
  if(surface||map)drawStewardshipBeam(ctx,now)
  drawUnityEvent(ctx,now)
+ drawHorizonDistortion(ctx,now,gravity,gpu)
  if(!map){ctx.fillStyle='#fff';ctx.fillRect(W/2-8,H/2,16,1);ctx.fillRect(W/2,H/2-8,1,16)}
  if(cinema)voyage(ctx,now)
  directions(ctx)
@@ -427,6 +428,74 @@ function blackHoleHeight(a,x,z){
 }
 // Follow the actual lost parcels. Lift fragments out of world space before
 // curling them into the projected disk, even when the observer moves.
+// Consumed animals continue from their world-space capture locations.
+// Use intact silhouettes, then non-graphic glowing particles and dust.
+function drawGravityAnimals(g,a,day,e){
+ const map=P.mode==='map',time=Date.now()+offset
+ const budget=canvasResolution<.8?32:60
+ for(const b of (a.animalInfall||[]).slice(-budget)){
+  const t=clamp((day-b.day+.12)/1.9,0,1);if(t>=1||!b.type)continue
+  const dx=b.x-e.x,dz=b.z-e.z,d=Math.hypot(dx,dz),q=Math.atan2(dz,dx)+t*t*5.4
+  const radius=Math.max(e.horizon*.15,d*(1-t*t)*.58),x=e.x+cos(q)*radius,z=e.z+sin(q)*radius
+  const y=Math.max(0,surfaceY(x,z,P.k))+.10+sin(t*Math.PI)*(.30+Math.min(d,3)*.23)
+  if(!map&&!canSee(x,y+.1,z))continue
+  const p=project(x,y,z);if(!p||p[0]<-120||p[0]>W+120||p[1]<-150||p[1]>H+150)continue
+  const size=animalSize[b.type]||.10,r=clamp((map?scale():W*.66/Math.max(.15,p[2]))*size*.65,2,115)
+  const dissolve=easeTravel(clamp((t-.38)/.57,0,1)),stretch=1+.52*t,shrink=Math.max(.035,1-t*.93)
+  const target=project(e.x,blackHoleHeight(a,e.x,e.z),e.z)
+  const heading=target?Math.atan2(target[1]-p[1],target[0]-p[0]):q
+  g.save();g.translate(p[0],p[1]);g.rotate(heading+t*1.8);g.scale(stretch*shrink,shrink)
+  g.globalAlpha=1-dissolve
+  const rows=wildlifeFrames[b.type]
+  // Use the actual illustrated wildlife atlas during the final visual
+  // dissolution; live skeletal models remain in use before capture.
+  if(rows&&wildlifeSheet.naturalWidth){
+   const row=rows[Math.min(2,rows.length-1)],frame=row[Math.floor(time*.006+b.seed)%row.length]
+   drawWildFrame(g,b.type,frame,r,2)
+  }else{g.scale(r,r);creature(g,b.type,r,time*.001+b.seed,1)}
+  g.restore()
+  if(!reduce){
+   g.save();g.globalCompositeOperation='screen'
+   for(let j=0;j<12;j++){
+    const v=rand(b.seed+j*19+7),u=(t*.82+v*.42)%1,aa=q+v*5+t*4
+    const px=p[0]+cos(aa)*r*(.4+u)*(1-t),py=p[1]+sin(aa)*r*(.3+u)*(1-t)
+    g.globalAlpha=(1-t)*(.25+.7*dissolve)
+    g.fillStyle=j%3?'#eeb183':'#fff2bd';const k=Math.max(.6,r*.07*(1-t));g.fillRect(px,py,k*1.8,k)
+    if(target){g.strokeStyle='#fbb268';g.lineWidth=.65;g.beginPath();g.moveTo(px,py);g.lineTo(px+(target[0]-px)*(.05+.08*t),py+(target[1]-py)*(.05+.08*t));g.stroke()}
+   }g.restore()
+  }
+ }
+}
+// Fracture the approaching ring in world space. Small faceted pieces
+// lift, rotate and feed into the same accretion flow as captured wildlife.
+function drawGravityParcels(g,a,day,e){
+ if(reduce)return
+ const map=P.mode==='map',cx0=Math.floor(e.x),cz0=Math.floor(e.z),range=Math.min(42,Math.ceil(e.radius+2.1))
+ const ox=map?cx:pos[0],oz=map?cz:pos[2],limit=canvasResolution<.8?56:100
+ let drawn=0
+ for(let Z=Math.max(cz0-range,Math.floor(oz-12));Z<=Math.min(cz0+range,Math.ceil(oz+12));Z++)for(let X=Math.max(cx0-range,Math.floor(ox-12));X<=Math.min(cx0+range,Math.ceil(ox+12));X++){
+  if(drawn>=limit||!inBounds(X,Z))continue
+  const i=indexAt(X,Z),dx=X+.5-e.x,dz=Z+.5-e.z,d=Math.hypot(dx,dz)
+  const t=easeTravel(clamp((e.radius+2-d)/2,0,1))
+  if(t<.04||S.w?.erased?.[i])continue
+  const p=project(X+.5,Math.max(0,surfaceY(X+.5,Z+.5,P.k))+.02,Z+.5)
+  if(!p||p[0]<-100||p[0]>W+100||p[1]<-80||p[1]>H+80)continue
+  if(!map&&!canSee(X+.5,Math.max(0,surfaceY(X+.5,Z+.5,P.k))+.08,Z+.5))continue
+  drawn++
+  const points=rim(i);if(points.some(q=>!q))continue
+  g.save();g.globalAlpha=t*.34;poly(g,points,'#291d24','#bc7755',Math.max(.6,t*1.6))
+  const unit=map?scale():W*.66/Math.max(.35,p[2])
+  for(let j=0;j<3;j++){
+   const k=i*17+j,phase=(day*.8+rand(k))%1,q=Math.atan2(dz,dx)+t*phase*2.8
+   const rad=d*(1-t*phase*.32),x=e.x+cos(q)*rad,z=e.z+sin(q)*rad
+   const lift=sin(phase*Math.PI)*t*.42
+   const v=project(x,Math.max(0,surfaceY(x,z,P.k))+.02+lift,z);if(!v)continue
+   const r=clamp(unit*(.035+.06*rand(k+4))*(1-phase*.55),1,22)
+   g.save();g.translate(v[0],v[1]);g.rotate(q+phase*4);g.globalAlpha=t*(.3+.5*sin(phase*Math.PI))
+   poly(g,[[-r,-r*.35],[r*.8,-r*.65],[r*.55,r*.5],[-r*.7,r*.7]],'#98765b','#e4b37c',.8);g.restore()
+  }g.restore()
+ }
+}
 function drawInfall(g,X,Y,r,age,clock,a,day){
  const map=P.mode==='map',roll=map?mapRoll:0
  const flatten=Math.max(.12,Math.abs(sin(map?mapTilt:pitch)))
@@ -552,9 +621,11 @@ function drawUnityEvent(g,now){
  let c=w.compression;if(c&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
  let a=w.singularity;
  if(a&&!a.done){
- let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5,p=project(x,blackHoleHeight(a,x,z),z);
+ const worldDay=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1),envelope=gravityEnvelope(a,worldDay)
+ const {x,z}=envelope,p=project(x,blackHoleHeight(a,x,z),z)
+ if(a.choice!=='rebirth'&&a.choice!=='tundra'){drawGravityParcels(g,a,worldDay,envelope);drawGravityAnimals(g,a,worldDay,envelope)}
  if(p){
- const [X,Y]=p,day=S.day-a.start+clamp((Date.now()+offset-S.tick)/5000,0,1)
+ const [X,Y]=p,day=worldDay-a.start
  const age=clamp(day/(a.duration||36),0,1),clock=reduce?0:day*5
  const unit=P.mode==='map'?scale():W*.66/p[2]
  const r=clamp(unit*(.14+.87*age+.014*Math.sqrt(a.consumed||0)),12+32*age,Math.min(W,H)*.19)
@@ -616,14 +687,42 @@ function drawKerrSingularity(g,X,Y,r,now){
 }
 
 let lastGravityPaint=0,lastGravityBuzz=0;
+let horizonStrength=0,horizonLast=0,horizonCopy=null
+function drawHorizonDistortion(g,now,target,gpu){
+ const dt=Math.min(.15,Math.max(0,(now-(horizonLast||now))/1000));horizonLast=now
+ horizonStrength+=(target-horizonStrength)*(1-Math.exp(-dt*5.5))
+ if(horizonStrength<.008){horizonStrength=0;return}
+ if(reduce||wide||P.mode==='flight')return
+ const strength=horizonStrength*horizonStrength,source=gpu?valley:cache
+ if(!horizonCopy)horizonCopy=document.createElement('canvas')
+ const w=Math.max(1,Math.round(W*.50)),h=Math.max(1,Math.round(H*.50))
+ if(horizonCopy.width!==w||horizonCopy.height!==h){horizonCopy.width=w;horizonCopy.height=h}
+ const c=horizonCopy.getContext('2d');c.clearRect(0,0,w,h)
+ try{c.drawImage(source,0,0,w,h);c.drawImage(canvas,0,0,w,h)}catch{return}
+ const p=singularityHit||{x:W*.5,y:H*.5,r:Math.min(W,H)*.13}
+ const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=canvasResolution<.8?16:28
+ g.save();g.beginPath();g.arc(p.x,p.y,reach,0,tau);g.clip();g.globalAlpha=.68*strength
+ for(let j=0;j<bands;j++){
+  const y=j*H/bands,bh=H/bands+1,dy=y+bh*.5-p.y
+  const f=Math.exp(-dy*dy/(reach*reach*.72)),shift=sin(now*.0027+j*.61)*strength*f*W*.032
+  const magnify=1+strength*f*.09
+  g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,bh*h/H),p.x+(0-p.x)*magnify+shift,y,W*magnify,bh)
+ }
+ g.restore()
+ g.save();const vignette=g.createRadialGradient(W*.5,H*.5,Math.min(W,H)*.15,W*.5,H*.5,Math.hypot(W,H)*.56)
+ vignette.addColorStop(0,'#120b2200');vignette.addColorStop(1,'rgba(19,8,36,'+strength*.58+')');g.fillStyle=vignette;g.fillRect(0,0,W,H)
+ // Sparse, restrained tearing that recovers continuously as the player leaves.
+ if(strength>.23){g.globalAlpha=strength*.22;for(let j=0;j<7;j++){let y=(rand(j+55)*H+now*.018)%H,dx=sin(now*.004+j)*W*.028*strength;g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,3),dx,y,W,4+strength*6)}}
+ g.restore()
+}
 function singularityProximity(){
  let a=S?.w?.singularity;if(!a||a.done||wide||a.choice==='rebirth')return 0;
  let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],d=Math.hypot(x-(a.x??tx(a.center)+.5),z-(a.z??tz(a.center)+.5));
- let horizon=Math.max(.25,Math.sqrt(a.mass||1)*.035);return clamp(1-(d-horizon)/8,0,1);
+ let horizon=gravityEnvelope(a,S.day).horizon;return easeTravel(clamp(1-(d-horizon)/7,0,1));
 }
 function singularityRumble(now,f){
- if(f<=.05||now-lastGravityBuzz<240)return;lastGravityBuzz=now;
- try{let pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);pad?.vibrationActuator?.playEffect('dual-rumble',{duration:210,strongMagnitude:f*f*.9,weakMagnitude:f*.65})?.catch(()=>{})}catch{}
+ if(f<=.08||now-lastGravityBuzz<700)return;lastGravityBuzz=now;
+ try{let pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);pad?.vibrationActuator?.playEffect('dual-rumble',{duration:110,strongMagnitude:f*f*.32,weakMagnitude:f*.22})?.catch(()=>{})}catch{}
 }
 let rebirthSending=false;
 function drawRebirth(now){
