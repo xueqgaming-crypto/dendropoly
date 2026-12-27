@@ -36,7 +36,7 @@ async function send(op='sync',opts={}){
  dirty=true;worldRevision++;terrainTiles={...data.w?.marks,...data.w?.tiles}
  }
  if(JSON.stringify(S?.w?.miso)!==JSON.stringify(data.w?.miso))refresh=true
- if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Miso created '+gifts[h.effect]+' · '+sector(h.i))}
+ if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Yuzu created '+gifts[h.effect]+' · '+sector(h.i))}
  if(landChanged||JSON.stringify(S?.w?.life)!==JSON.stringify(data.w?.life))refresh=true
  let before=S?.now
  if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
@@ -52,7 +52,7 @@ async function send(op='sync',opts={}){
  $('live').textContent='● Live'
  if(['claim','buy'].includes(op)&&!data.error&&validPlot(opts.i))selected=opts.i
  if(op==='claim'&&!data.error)tell('Claimed '+sector(opts.i)+' • '+regions[biome(opts.i,P.k)][0])
- if(op==='feed'&&!data.error){watching=null;tell('♥ Miso ate '+(names[opts.v]||web[opts.v]?.[0])+' • +1 blessing strength')}
+ if(op==='feed'&&!data.error){watching=null;tell('♥ Yuzu ate '+(names[opts.v]||web[opts.v]?.[0])+' • +1 blessing strength')}
  if(op==='earth'&&!data.error)tell('Terrain saved • '+opts.v)
  if(op==='defend'&&!data.error){pos=P.pos.slice();yaw=pitch=0;tab='Rivalry'}
  if(data.error){if(op==='walk')releasePointer();tell(data.error)}
@@ -93,20 +93,20 @@ function render(){
  if(cinema)return watchUI()
  let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
  $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data'
- let tabs=map?['Land','Build','Life','Miso','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
+ let tabs=map?['Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
  let field=m==='surface'&&w&&c.land
- if(field)tabs=['Explore','Land','Build','Life','Miso','Trade','Era','Orbit','Crew','Rivalry','Settings']
+ if(field)tabs=['Explore','Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']
  if(e<6){tabs=tabs.filter(x=>x!=='Orbit');if(tab==='Orbit')tab=map?'Land':'Explore'}
  nav.innerHTML=tabs.map(x=>btn(x==='Trade'?'Economy':x==='Era'?'Tech tree':x,'tab',x,tab===x?'active':'')).join('')
  let title=(a,x)=>'<small>'+a+'</small><h1>'+x+'</h1>',body='',bag='<hr><small>Inventory</small><p>'+resources.map(r=>r+' <b>'+b[r]+'</b>').join(' · ')+'</p>'
- if(tab==='Miso'){body=guardianMenu()}else if(tab==='Terrain'){
+ if(tab==='Yuzu'){body=guardianMenu()}else if(tab==='Terrain'){
  let y=surfaceY(l.x,l.z,k),can=t&&(t.id===id||S.crew[t.id]?.shared)
  body=title('Earthworks  /  '+sector(selected),'Shape the land')+'<p>Elevation '+(y*10).toFixed(1)+' m · '+b.wood+' wood</p>'
  if(!can)body+='<p>Choose a parcel you own or a teammate has shared.</p>'+btn('Land exchange','tab','Land','main')
  else body+='<p>Each change is saved for everyone. Work on open land, groves, meadows, wetlands or corridors.</p>'+btn('Raise hill · 1 wood','earth','raise','main')+btn('Lower ground · 1 wood','earth','lower')+btn('Level center · 1 wood','earth','level')+btn('Dig wetland pond · 4 wood','earth','pond')+btn('Restore natural elevation','earth','restore')+'<p>Digging a pond requires an empty parcel or wetland. Restoring elevation keeps the habitat.</p>'
  body+=btn('Back to land','tab','Land')
  }else if(tab==='Life'){
- body=btn('3D wildlife guide','guidebook','','main')+fieldPlate()+btn(labels?'Hide wildlife labels':'Show wildlife labels','wild')+btn('Find wildlife','find')+'<p>Drag animals to Miso or the feeding circle. A resident meal removes one population unit. Wild visitors return after 12 days. Resident deer wear trails into groves and rabbits scratch hollows in meadows.</p>'+title('Restoration  /  '+Object.values(w.life).filter(x=>x>=1).length+' of 13','Food web')+'<p>Stock the soil first. Build a grove and wetland, then introduce oak and algae. All stewards share these populations.</p><p>Litter '+~~w.litter+' · Soil '+~~w.soil+'% · Water '+~~w.clean+'%</p>'
+ body=btn('3D wildlife guide','guidebook','','main')+fieldPlate()+btn(labels?'Hide wildlife labels':'Show wildlife labels','wild')+btn('Find wildlife','find')+'<p>Drag animals to Yuzu or the feeding circle. A resident meal removes one population unit. Wild visitors return after 12 days. Resident deer wear trails into groves and rabbits scratch hollows in meadows.</p>'+title('Restoration  /  '+Object.values(w.life).filter(x=>x>=1).length+' of 13','Food web')+'<p>Stock the soil first. Build a grove and wetland, then introduce oak and algae. All stewards share these populations.</p><p>Litter '+~~w.litter+' · Soil '+~~w.soil+'% · Water '+~~w.clean+'%</p>'
  if(field)body=title('Field ecology · '+sector(selected),'Introduce life')+'<p>Release species in a suitable habitat. If this parcel is unsuitable, the nearest matching site is used. Each species needs a food source.</p>'+bag
  for(let [group,...arr] of lines){
  body+='<hr><small>'+group+'</small>'
@@ -114,7 +114,7 @@ function render(){
  let [name,,,cost,res,desc]=web[v],x=w.life[v],need=missing(w,v)
  body+=x>=1?'<h2>'+name+' · '+Math.floor(x)+'</h2><progress max="45" value="'+x+'"></progress><p>'+desc+(need?' · Declining • '+need:'')+'</p>':need?'<p><b>'+name+'</b><br>'+need+'</p>':btn(name+'<span>'+desc+' · '+cost+' '+res+'</span>','stock',v,'main')
  if(field&&x>=1&&names[v])body+=btn('Look toward '+name,'observe',v)
- if(x>=1)body+=btn('Feed Miso · −1 '+name,'feed',v)
+ if(x>=1)body+=btn('Feed Yuzu · −1 '+name,'feed',v)
  }
  }
  body+='<p>Values are population or biomass indices. Food shortages and lost habitat can cause local extinction. Reintroduce a species once its support recovers.</p>'+bag
@@ -129,7 +129,7 @@ function render(){
  }else if(tab==='Land'){
  body=title('Sector '+sector(selected)+'  /  '+(t?'Steward '+(t.id+1):'Open survey'),t?plans[t.kind]?.[0]||'Chartered land':l.h<0?'River basin':w.bareStart&&succession(w)<.3?'Dry scrubland':l.scar?'Degraded upland':l.wet>62?'Riparian woods':'Highland meadow')
  body+='<p><b>'+regions[biome(selected,k)][0]+'</b> · '+regions[biome(selected,k)][1]+'</p><p>Soil '+l.soil+'%　 Water '+l.wet+'%　 Ore '+l.ore+'/5</p>'
- if(!t&&w.marks[selected])body+='<p>✦ Miso’s '+plans[w.marks[selected].kind][0]+' · Included with this parcel</p>'
+ if(!t&&w.marks[selected])body+='<p>✦ Yuzu’s '+plans[w.marks[selected].kind][0]+' · Included with this parcel</p>'
 
  if(!t&&!core(l.x,l.z)&&!canExpand(w,selected,k))body+='<p>Expand from an adjacent parcel on dry land.</p>';else if(!t)body+=l.h<0?'<p>Choose dry land.</p>':'<hr><small>Land exchange</small><p>'+(c.land?'Expand your territory.':'Settle your first parcel. Choose a payment below.')+'</p>'+['wood','seed','food'].map((r,i)=>btn('Claim land · −'+Math.ceil(l.cost*[1,1.25,.65][i])+' '+r+'<b>→</b>','buy',r,i?'':'main')).join('')
  else if(w.houses?.[selected])body+='<p>Building plot · '+Object.keys(w.houses[selected].cells).length+' blocks</p>'+(t.id===id?btn('Enter workshop','homestead','','main')+btn('Release empty plot','releaseLot'):'')
@@ -154,9 +154,9 @@ function render(){
  }else if(m==='flight'){
  body=title('Cockpit  /  '+b.power+' power','In transit')+(P.ride!=null?btn('Exit to surface','leave'):'<select id="dest">'+Array.from({length:e>=8?32:4},(_,j)=>'<option value="'+j+'" '+(P.dest===j?'selected':'')+'>'+planet(j).name+(S.colonies.includes(j)?' • Home':'')+'</option>').join('')+'</select><p>Move mouse to steer. W thrusts toward the crosshair. Esc releases.</p>'+btn('Assisted approach · 2 power','auto')+btn('Land within 12 km','land','','main'))
  }else{
- if(buildMode)body=buildingMenu();else body=title(P.k?'Surface  /  O₂ '+~~P.air+'%':'Surface  /  '+regions[biome(indexAt(pos[0],pos[2]),k)][0],world.name)+'<p>'+world.g.toFixed(2)+' g · '+world.species+' · '+b.sample+' samples<br>Move mouse to look · Scroll out for valley and planets · WASD to move · G to harvest · M to track Miso · Esc releases</p>'+ (field?btn('Manage in first person · Tab','field','Land','main')+btn('Introduce life · L','field','Life'):'')+btn('Scan & collect','scan')+(w?btn('Harvest · G','gatherHere'):'')+(field?btn('Expand territory','claimHere'):'')+(myPlot()?btn('Build mode · B','builder'):'')+(w?.miso?btn(trackCat?'Stop tracking Miso':'Track Miso · M','trackCat'):'')+(c?.land||!P.k?btn('Return to map','return'):btn('Found colony · scan first','settle'))+(e>=6?btn('Return to orbit','fly'):'')+(P.k&&!S.w?.raids[id]?btn('Emergency return home','rescue'):'')
+ if(buildMode)body=buildingMenu();else body=title(P.k?'Surface  /  O₂ '+~~P.air+'%':'Surface  /  '+regions[biome(indexAt(pos[0],pos[2]),k)][0],world.name)+'<p>'+world.g.toFixed(2)+' g · '+world.species+' · '+b.sample+' samples<br>Move mouse to look · Scroll out for valley and planets · WASD to move · G to harvest · M to track Yuzu · Esc releases</p>'+ (field?btn('Manage in first person · Tab','field','Land','main')+btn('Introduce life · L','field','Life'):'')+btn('Scan & collect','scan')+(w?btn('Harvest · G','gatherHere'):'')+(field?btn('Expand territory','claimHere'):'')+(myPlot()?btn('Build mode · B','builder'):'')+(w?.miso?btn(trackCat?'Stop tracking Yuzu':'Track Yuzu · M','trackCat'):'')+(c?.land||!P.k?btn('Return to map','return'):btn('Found colony · scan first','settle'))+(e>=6?btn('Return to orbit','fly'):'')+(P.k&&!S.w?.raids[id]?btn('Emergency return home','rescue'):'')
  }
- if(field&&['Land','Terrain','Life','Build','Miso'].includes(tab))body=fieldSelect()+body
+ if(field&&['Land','Terrain','Life','Build','Yuzu'].includes(tab))body=fieldSelect()+body
  if((map&&['Land','Build','Life','Orbit'].includes(tab)||!map&&tab==='Explore'&&!buildMode&&!P.weapon&&(!field||P.era>=7))&&guide)body=agenda()+body
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
@@ -202,7 +202,7 @@ document.onclick=e=>{
  ;[cx,cz]=pose(lookAt,watchTime);zoom=1.65
  let size=scale(),Y=surfaceY(cx,cz,P.k),dz=(Y*.835+.1)/.55
  cx-=dz*sin(angle);cz-=dz*cos(angle)
- dirty=true;tell(names[lookAt.type]+' • Drag to Miso or the feeding circle');return
+ dirty=true;tell(names[lookAt.type]+' • Drag to Yuzu or the feeding circle');return
  }
  if(op==='trackCat'){trackCat=!trackCat;let a=catLocation();if(trackCat&&a)facePoint(a.x,a.y+.38,a.z);render();return}
  if(op==='builder')return toggleBuild()
@@ -248,7 +248,7 @@ canvas.onpointerup=e=>{lookDrag=null;
  cx=clamp(drag[2]-dx*cos(angle)-dz*sin(angle),MIN,MAX);cz=clamp(drag[3]+dx*sin(angle)-dz*cos(angle),MIN,MAX);dirty=true
  let target=surveyPoint(W>740?(W-245)*.5:W*.5,H*(W>740?.5:.37));if(target){selectPoint(target);if(tab==='Land')render()}
  }
- if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Miso';render();drag=null;return}
+ if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Yuzu';render();drag=null;return}
  let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
 function attack(){if(P?.mode==='surface'&&P.weapon&&aim>=0&&!busy){flash=performance.now()+180;send('hit',{i:aim,yaw,pitch})}}
 onkeydown=e=>{
