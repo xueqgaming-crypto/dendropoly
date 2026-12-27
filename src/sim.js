@@ -92,7 +92,7 @@ function act(s,p,a,now){
  const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','part','renew'].includes(a.op)?1:0
  if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')
  if(a.beam==='grow'&&!a.quickGuide&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
- const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
+ const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(!!a.animal||strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
  actCore(s,p,a,now)
  if(cost)p.beamReserve=charge-cost
  if(productive&&(p.harvest?.n||0)!==oldHarvest){
@@ -168,6 +168,32 @@ function actCore(s,p,a,now){
  check(w&&(m==='map'||m==='surface')&&validPlot(i),'Select a patch of land')
  if(m==='surface'&&a.beam!=='harvest')check(Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Walk a little closer')
  check(!t||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this patch')
+ if(a.animal){
+ check(a.beam==='harvest','Use the harvest beam')
+ let {type,ordinal,wildId}=a.animal,rewards={deer:4,bear:6,rabbit:2,fish:2,heron:2,cat:2,cougar:4,bird:1,bee:1,worm:1,flea:1}
+ check(Object.hasOwn(rewards,type),'Unknown animal')
+ if(wildId!=null){
+ check(p.k===0&&visitorType(wildId)===type&&visiting(w,wildId)&&!w.miso?.away?.[wildId],'Animal is no longer available')
+ w.miso??={};w.miso.away??={};w.miso.away[wildId]=s.day+12
+ }else{
+ let old=Math.floor(w.life[type]||0),last=Math.min(old,72)-1
+ check(Number.isInteger(ordinal)&&ordinal>=0&&ordinal<=last,'Animal is no longer available')
+ // Remove precisely this tracked animal. Compact the simulated slots without leaving its former position occupied.
+ for(let table of [w.moves,w.migration?.[type]]){
+ if(!table)continue
+ let movement=table===w.moves,key=movement?type+ordinal:ordinal,end=movement?type+last:last
+ if(key!==end&&table[end])table[key]=table[end];else delete table[key]
+ delete table[end]
+ }
+ w.life[type]=Math.max(0,(w.life[type]||0)-1)
+ w.herd=w.life.deer;w.cats=w.life.cat;w.bees=w.life.bee
+ }
+ let cap=500+500*Number(p.parts.includes('Cargo')),resource=['worm','flea','bee'].includes(type)?'seed':'food',n=Math.min(rewards[type],Math.max(0,cap-b[resource]))
+ if(n)b[resource]+=n
+ p.harvest={i,n:(p.harvest?.n||0)+1,yieldBag:n?{[resource]:n}:{},animal:type,salvage:'Wildlife harvested · '+(web[type]?.[0]||'Swallow')}
+ w.litter=Math.min(60,w.litter+.1)
+ return
+ }
  let site=salvageSite(w,i,p.id)
  if(site){
  check(a.salvage===site,'Ground depleted. Harvest again to dismantle your structure.')
