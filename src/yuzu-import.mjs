@@ -71,7 +71,7 @@ function makeActor(renderer,asset=source){
  for(const clip of asset.animations)actions.set(clip.name.toLowerCase(),mixer.clipAction(clip))
  let action,last=0
  function animate(mode,time){
-  const wanted=({walk:'walk',rest:'sit',eat:'meow',jump:'jump',idle:'idle'})[mode]||'idle'
+  const wanted=({walk:'walk',rest:actions.has('rest')?'rest':'sit',eat:actions.has('eat')?'eat':'meow',jump:'jump',idle:'idle'})[mode]||'idle'
   const next=actions.get(wanted)||[...actions].find(([n])=>n.includes(wanted))?.[1]||actions.get('idle')||actions.values().next().value
   if(!next)return
   if(next!==action){next.reset().play();if(action)action.crossFadeTo(next,.18,false);action=next}
@@ -127,17 +127,60 @@ export function preview(mode,heading,tilt,roll,time){
 }
 export function preload(){requestModel()}
 
+// This rig is deliberately limited to seated animation. The source mesh
+// and all three original material textures are retained.
+function rigSeated(gltf){
+ let original;gltf.scene.traverse(o=>{if(o.isMesh&&!original)original=o})
+ if(!original||original.geometry.attributes.position.count!==13378)throw Error('Unexpected Siberian mesh topology')
+ const geo=original.geometry.clone(),p=geo.attributes.position,n=p.count
+ const joints=new Uint16Array(n*4),weights=new Float32Array(n*4)
+ const smooth=(a,b,x)=>{let t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
+ for(let i=0;i<n;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const tail=Math.max(smooth(.36,.62,-z),smooth(.37,.61,x)*smooth(.10,.52,-y)*smooth(.25,.02,z))
+  const head=smooth(.15,.47,y)*smooth(.13,.38,z)*(1-tail)
+  const chest=smooth(-.55,-.12,y)*smooth(-.13,.38,z)*(1-tail)*(1-head)
+  const w=[Math.max(0,1-tail-head-chest),chest,head,tail],sum=w.reduce((a,b)=>a+b,0)
+  for(let k=0;k<4;k++){joints[i*4+k]=k;weights[i*4+k]=w[k]/sum}
+ }
+ geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(joints,4))
+ geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4))
+ const bones=[[0,0,0],[0,-.25,.20],[0,.28,.48],[.12,-.66,-.34]].map((p,i)=>{
+  const b=new THREE.Bone();b.name=['YuzuRoot','YuzuChest','YuzuHead','YuzuTail'][i];b.position.set(...p);return b
+ })
+ for(let i=1;i<4;i++)bones[0].add(bones[i])
+ const mesh=new THREE.SkinnedMesh(geo,original.material)
+ mesh.name='SiberianGuardian';mesh.add(bones[0]);mesh.updateMatrixWorld(true)
+ mesh.bind(new THREE.Skeleton(bones));mesh.normalizeSkinWeights()
+ const scene=new THREE.Group();scene.add(mesh)
+ const clip=(name,duration,tracks)=>{
+  const times=[0,duration/4,duration/2,3*duration/4,duration]
+  return new THREE.AnimationClip(name,duration,tracks.map(([id,path,axis,values])=>{
+   if(path==='scale')return new THREE.VectorKeyframeTrack(bones[id].name+'.scale',times,values.flat())
+   const v=new THREE.Vector3(...axis)
+   return new THREE.QuaternionKeyframeTrack(bones[id].name+'.quaternion',times,values.flatMap(d=>new THREE.Quaternion().setFromAxisAngle(v,d*Math.PI/180).toArray()))
+  }))
+ }
+ const breath=[[1,1,1],[1.008,1.004,1.008],[1.015,1.008,1.015],[1.008,1.004,1.008],[1,1,1]]
+ return {scene,animations:[
+  clip('idle',4,[[1,'scale',null,breath],[2,'rotation',[0,1,0],[0,4,0,-4,0]],[3,'rotation',[0,1,0],[0,3,0,-3,0]]]),
+  clip('rest',6,[[1,'scale',null,breath],[2,'rotation',[1,0,0],[0,2,3,2,0]]]),
+  clip('eat',2,[[2,'rotation',[1,0,0],[0,9,14,9,0]]]),
+  clip('look',3,[[2,'rotation',[0,1,0],[0,9,0,-9,0]]])
+ ]}
+}
+
  // The CC0 Siberian is a static sitting scan. Display the actual mesh for
  // visual approval, but never pass it to the walking guardian until rigged.
  let siberianAsset,siberianActor,siberianLoading,siberianError,siberianRetry=0
- export function siberianStatus(){return siberianError|| (siberianAsset?'Static source · rigging required':'Loading Siberian source…')}
- export function siberianPreview(heading,tilt){
+ export function siberianStatus(){return siberianError|| (siberianAsset?'Seated rig · walking topology required':'Loading Siberian source…')}
+ export function siberianPreview(heading,tilt,mode='idle',time=performance.now()){
   if(!siberianAsset){
    if(!siberianLoading&&performance.now()>=siberianRetry){
     siberianLoading=new GLTFLoader().loadAsync('/yuzu-siberian.glb').then(gltf=>{
      let meshes=0;gltf.scene.traverse(o=>{if(o.isMesh)meshes++})
      if(!meshes)throw Error('No mesh in source')
-     siberianAsset=gltf;siberianError=''
+     siberianAsset=rigSeated(gltf);siberianError=''
     }).catch(e=>{siberianError='Siberian asset unavailable · '+e.message;siberianRetry=performance.now()+30000}).finally(()=>{siberianLoading=null})
    }
    return null
@@ -156,7 +199,7 @@ export function preload(){requestModel()}
    camera.rotation.set(tilt,0,0,'XYZ')
    camera.position.set(0,0,3).applyQuaternion(camera.quaternion)
    camera.updateMatrixWorld(true)
-   renderer.render(scene,camera)
+   siberianActor.animate(mode,time);renderer.render(scene,camera)
    return renderer.domElement
   }catch(e){siberianError='Siberian preview unavailable · '+e.message;return null}
  }
