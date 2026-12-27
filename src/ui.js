@@ -356,26 +356,29 @@ $('invite').onclick=()=>{if(cinema){location.href='/';return}if(P){tab='Crew';re
 $('center').onclick=()=>{walkPoint=null;selected=spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true;tab='Land';render()}
 $('soil').onclick=()=>{overlay=!overlay;dirty=true;tell(overlay?'Soil fertility • green is richer':'Natural colors')}
 canvas.onwheel=changeView
-canvas.onpointerdown=e=>{if(!P)return;if(wide>0)return selectStar(e);if(e.button===2)return plotCourse(e);if(P.mode!=='map'){enterLook(e);return}if(!cinema&&pickAnimal(e))return;drag=[e.clientX,e.clientY,cx,cz];canvas.setPointerCapture(e.pointerId)}
+let rotateDrag=null;
+canvas.onpointerdown=e=>{if(!P)return;if(P.mode==='map'&&(wide>0||e.altKey&&e.button===0)){rotateDrag={x:e.clientX,y:e.clientY,id:e.pointerId,wide:wide>0,moved:false};canvas.setPointerCapture(e.pointerId);e.preventDefault();return}if(e.button===2)return plotCourse(e);if(P.mode!=='map'){enterLook(e);return}if(!cinema&&pickAnimal(e))return;drag=[e.clientX,e.clientY,cx,cz];canvas.setPointerCapture(e.pointerId)}
 function pick(x,y){for(let j=hit.length-1;j>=0;j--){let [i,b]=hit[j];poly(ctx,b);if(ctx.isPointInPath(x*canvas.width/W,y*canvas.height/H))return i}return -1}
 canvas.onpointermove=e=>{
  if(!P)return
+ if(rotateDrag&&rotateDrag.id===e.pointerId){let dx=e.clientX-rotateDrag.x,dy=e.clientY-rotateDrag.y;rotateDrag.x=e.clientX;rotateDrag.y=e.clientY;rotateDrag.moved ||= Math.abs(dx)+Math.abs(dy)>1;if(rotateDrag.wide){orbitYaw+=dx*.008;orbitTilt=clamp(orbitTilt+dy*.008,-Math.PI/2,Math.PI/2)}else{angle+=dx*.008;mapTilt=clamp(mapTilt+dy*.006,.22,Math.PI/2)}dirty=true;return}
  if(P.mode!=='map')return
  if(held){held.x=e.clientX;held.y=e.clientY;return}
  if(!drag){pointerX=e.clientX;pointerY=e.clientY;hover=pick(e.clientX,e.clientY);return}
- let dx=(e.clientX-drag[0])/scale(),dz=(e.clientY-drag[1])/scale()/.55
+ let U=(e.clientX-drag[0])/scale(),V=(e.clientY-drag[1])/scale(),dx=U*cos(mapRoll)+V*sin(mapRoll),dz=(-U*sin(mapRoll)+V*cos(mapRoll))/sin(mapTilt)
  if(P.mode==='map'){
  let transform='translate3d('+clamp(e.clientX-drag[0],-W,W)+'px,'+clamp(e.clientY-drag[1],-H,H)+'px,0)'
  canvas.style.transform=cache.style.transform=transform
  }
 }
 document.onmousemove=turnMouse
-canvas.onpointercancel=()=>{lookDrag=null;held=null;canvas.style.cursor='';canvas.style.transform=cache.style.transform='';drag=null}
+canvas.onpointercancel=()=>{rotateDrag=null;lookDrag=null;held=null;canvas.style.cursor='';canvas.style.transform=cache.style.transform='';drag=null}
 canvas.onpointerup=e=>{lookDrag=null;
+ if(rotateDrag){let r=rotateDrag;rotateDrag=null;if(r.wide&&!r.moved)selectStar(e);return}
  if(held){dropAnimal(e);return}
  canvas.style.transform=cache.style.transform=''
  if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>=6){
- let dx=(e.clientX-drag[0])/scale(),dz=(e.clientY-drag[1])/scale()/.55
+ let U=(e.clientX-drag[0])/scale(),V=(e.clientY-drag[1])/scale(),dx=U*cos(mapRoll)+V*sin(mapRoll),dz=(-U*sin(mapRoll)+V*cos(mapRoll))/sin(mapTilt)
  cx=clamp(drag[2]-dx*cos(angle)-dz*sin(angle),MIN,MAX);cz=clamp(drag[3]+dx*sin(angle)-dz*cos(angle),MIN,MAX);dirty=true
  let target=surveyPoint(W>740?(W-245)*.5:W*.5,H*(W>740?.5:.37));if(target){selectPoint(target);if(tab==='Land')render()}
  }
@@ -421,7 +424,7 @@ function previewValley(){
  document.body.className='choosing'
  $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
  $('live').textContent='Preview'
- panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Left-click to develop · Hold left-click for development beam<br>Hold right-click to harvest · Q plants · E wildlife · V excavate<br>Middle-drag to pan · Shift-click to select land · Shift-right-click clears waypoint<br>Scroll to zoom · WASD to move · Esc for menu</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Left-click to develop · Hold left-click for development beam<br>Hold right-click to harvest · Q plants · E wildlife · V excavate<br>Middle-drag to pan · Alt+left-drag to rotate/tilt · Alt+scroll to roll · Shift-click to select land · Shift-right-click clears waypoint<br>Scroll to zoom · Drag globe to spin · WASD to move · Esc for menu</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
  controlsRevealTimer=setTimeout(()=>{let option=$('controllerOption');if(!choosing||!option)return;option.innerHTML='<details><summary style="cursor:pointer;font-weight:600">Controller controls (optional)</summary>'+controllerPlate()+'</details>';option.hidden=false},3000)
  $('reroll').onclick=previewValley
  $('begin').onclick=()=>{
