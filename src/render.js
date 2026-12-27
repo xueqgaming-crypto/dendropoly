@@ -122,13 +122,14 @@ function ground(g){
  let details=!motion&&(map?zoom>.7:Math.hypot(x-pos[0],z-pos[2])<5)
  let n=water?7:forest?trees:kind==='bloom'?12+7*(t.growth||0):Math.ceil((details?74:6)*(.085+.915*cover))
  if(!water&&!forest)n=Math.floor(n*(1-.25*stress))
+ if(S.w?.erased?.[i]&&!water)n=0
  if(map&&stress&&!water){
  let [A,B]=project(x+.5,h,z+.5)
  // Keep the scar visible with a fixed draw cost even on fully cleared land.
  let radius=s*(.136+.024*stress)
  for(let j=0;j<5;j++)disk(g,A+(R(j+100)-.5)*s*.51,B+(R(j+111)-.5)*s*.27,radius,['','#603c1829','#603c1838','#603c1845','#603c1850'][stress],radius*.444)
  }
- if(map&&!S.w?.picked?.[i]&&!water&&cover<.65&&R(66)>.72&&h<2){
+ if(map&&!S.w?.erased?.[i]&&!S.w?.picked?.[i]&&!water&&cover<.65&&R(66)>.72&&h<2){
  for(let j=0;j<3;j++){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k)
  if(Y<.045)continue
@@ -161,7 +162,7 @@ function ground(g){
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
  tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
  if(loss>0){
- if(progress)disk(g,A,B-Ht*(1-loss),Ht*.12,'#ffce7499',1.3)
+ if(progress){g.strokeStyle='#ffe4b3';g.lineWidth=1;g.beginPath();g.moveTo(A-w*.8,B-Ht*(1-loss));g.lineTo(A+w*.8,B-Ht*(1-loss));g.stroke();disk(g,A,B-Ht*(1-loss),Ht*.12,'#ffce7499',1.3)}
  g.restore()
  }
  }else {
