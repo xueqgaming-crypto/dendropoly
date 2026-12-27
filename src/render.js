@@ -41,7 +41,7 @@ function rim(i){if(terrainTiles[i]?.kind==='pool')return poolPoints(i);let x=tx(
 function ground(g){
  let start=performance.now()
  terrainScale(motion&&groundMs>0?(P.mode==='map'?.8:.7):1)
- let map=P.mode==='map',s=scale(),list=[],k=P.k,growth=succession(S.w),cut=cutField(performance.now())
+ let map=P.mode==='map',s=scale(),list=[],k=P.k,growth=succession(S.w),cut=cutField(performance.now()),form=formationField(performance.now())
  let sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,map?'#93b5ae':'#649fbc');sky.addColorStop(.51,'#f3ecd0');sky.addColorStop(1,'#537e62');g.fillStyle=sky;g.fillRect(0,0,W,H)
  if(!map)skyline(g)
  let centerX=Math.floor(map?cx:pos[0]),centerZ=Math.floor(map?cz:pos[2]),radius=map?Math.ceil(13/zoom):10
@@ -59,7 +59,7 @@ function ground(g){
  for(let {x,z,i,h,inside,d} of list){
  let t=inside&&terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j),water=h<0||kind==='pool',cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,a=motion?(map||-d>3?1:2):map?(Math.abs(h)<.52&&zoom>.68?4:2):Math.hypot(x-pos[0],z-pos[2])<2?4:2
  let stress=strain(S.w,i);cover*=1-.25*stress
- let cutting=cut?.i===i?cut:null
+ let cutting=cut?.i===i?cut:null,forming=form?.i===i?form:null
  if(t&&(t.grade||t.flat!=null||t.pond||t.track||t.burrow))a=8
  let wetland=kind==='pool'&&map
  let groundY=wetland?height:surfaceY
@@ -108,6 +108,7 @@ function ground(g){
  }
  }
  if(wetland)basinMap(g,i,k,t,s)
+ if(forming&&!water){let p=project(forming.x,Math.max(0,surfaceY(forming.x,forming.z,k))+.012,forming.z);if(p){let rr=(map?s:W*.66/p[2])*.62;disk(g,p[0],p[1],rr,'rgba(107,68,46,'+(.48*(1-forming.f))+')',rr*.46)}}
  if(cutting&&!water){let p=project(cutting.x,Math.max(0,surfaceY(cutting.x,cutting.z,k))+.012,cutting.z);if(p){let rr=(map?s:W*.66/p[2])*(.06+.34*cutting.f);disk(g,p[0],p[1],rr,'#6b442e66',rr*.46)}}
  if(t?.burrow){
  let X=x+.65,Z=z+.35,p=project(X,surfaceY(X,Z,k),Z)
@@ -146,13 +147,13 @@ function ground(g){
  disk(g,w*1.14,0,w*2.1,'#1b1a0d60',w*.66)
  disk(g,w*.46,0,w*.91,'#0b2b3342',w*.4);g.restore()
  }
- let loss=cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):0
+ let loss=cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):forming?1-clamp(forming.f*1.6-Math.hypot(X-forming.x,Z-forming.z)*.45,0,1):0
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
  tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
  if(loss>0)g.restore()
  }else {
  let color=cover<.3?(j%2?'#957043':'#dfc484'):kind==='bloom'?['#fff9ca','#ffac70','#faf6ff'][j%3]:R(j)>.91?'#ffda7e':j%3?'#35461999':'#c9bc578c'
- if(cutting&&Math.hypot(X-cutting.x,Z-cutting.z)<cutting.f*.52)continue
+ if(cutting&&Math.hypot(X-cutting.x,Z-cutting.z)<cutting.f*.52||forming&&forming.f<.14+.62*R(j+109))continue
  let d=r*(.009+R(j)*.024)
  poly(g,[[A,B],[A-d*.48,B-d],[A+d*.22,B-d*.24],[A+d*.62,B-d*.88],[A+d*.42,B]],color)
  }
@@ -161,19 +162,20 @@ function ground(g){
  let p=project(x+.5,h,z+.5);if(!p)continue
  let [A,B]=p,r=map?s:Math.min(W*.66/p[2],W),floors=1+Object.keys(plans).indexOf(kind)%4
  if(map){
- if(cutting){g.save();g.beginPath();g.rect(A-r*1.5,B-r*(1.7-.8*cutting.f),r*3,r*(2.1-.8*cutting.f));g.clip()}
+ if(cutting||forming){g.save();g.beginPath();let rise=forming?Math.max(.03,1.7*forming.f):1.7-.8*cutting.f;g.rect(A-r*1.5,B-r*rise,r*3,r*(rise+.4));g.clip()}
  surveyHouse(g,x+.5,h,z+.5,kind,r)
- if(cutting)g.restore()
+ if(cutting||forming)g.restore()
  if(i===selected||i===hover){g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle='#fff6d9';g.lineWidth=3;g.strokeStyle='#392913';g.strokeText(plans[kind][0],A,B-r*.77-10);g.fillText(plans[kind][0],A,B-r*.77-10)}
  continue
  }
+ if(forming){g.save();g.beginPath();g.rect(A-r*1.5,B-r*1.7*forming.f,r*3,r*(1.7*forming.f+.4));g.clip()}
  disk(g,A,B,r*.39,'#28454077',r*.2)
  for(let j=0;j<floors;j++){
  let y=B-j*r*.16,b=r*(.29-.023*j)
  g.fillStyle='#28585a';g.fillRect(A-b,y-r*.15,b*2,r*.15)
  disk(g,A,y,b,'#386760',b*.35);disk(g,A,y-r*.13,b*1.13,'#fff7d7',b*.47);disk(g,A,y-r*.15,b*.83,kind==='port'?'#30464d':'#80a659',b*.31)
  }
- roofDetail(g,A,B,r,kind,floors);if(map&&(i===selected||i===hover)){g.font='bold 11px system-ui';g.textAlign='center';g.fillStyle='#102b25';g.fillText(plans[kind][0],A,B-r*(floors*.16+.38)-6)}
+ roofDetail(g,A,B,r,kind,floors);if(forming)g.restore();if(map&&(i===selected||i===hover)){g.font='bold 11px system-ui';g.textAlign='center';g.fillStyle='#102b25';g.fillText(plans[kind][0],A,B-r*(floors*.16+.38)-6)}
  }
  }
  drawHouses(g,map);if(map&&!motion)speckle(g);sunWash(g,map);groundMs=performance.now()-start
@@ -215,6 +217,7 @@ function draw(now){
  }
  updateFrontier(surface)
  if(map||surface)updatePaws(Date.now()+offset)
+ formationField(now)
  let gpu=surface&&perspective(now)
  if(valley.hidden===gpu)valley.hidden=!gpu
  if(cache.hidden!==gpu)cache.hidden=gpu
