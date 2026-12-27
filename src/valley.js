@@ -223,16 +223,16 @@ function makeValley(){
  if(cutting.w>0.&&all(greaterThanEqual(original.xz,cutBounds.xy))&&all(lessThan(original.xz,cutBounds.xy+vec2(1.)))){
  if(dismantle.x>1.5){
  if(m==2.&&distance(original.xz,cutting.xz)<.0001){
- float edge=1.-cutting.w-uv.y+.04*(texture2D(grain,uv*3.).r-.5);
+ float edge=1.-cutting.w-uv.y+.075*(texture2D(grain,floor(uv*36.)/36.).r-.5);
  if(edge<0.||cutting.w>=1.)discard;
  c+=vec3(1.4,.64,.09)*exp(-edge*72.);
  }
  }else if(dismantle.x>.5){
  if(m>4.5){
- float dust=texture2D(grain,original.xz*6.+original.y*13.).r;
+ float dust=texture2D(grain,floor(original.xz*65.)/10.+floor(original.y*65.)/5.).r;
  float line=dismantle.y-original.y+(dust-.5)*.029;
  if(line<0.||cutting.w>=1.)discard;
- c+=vec3(1.5,.62,.11)*exp(-line*110.);
+ c+=mix(vec3(1.5,.62,.11),vec3(.32,1.1,.95),step(.78,dust))*exp(-line*85.);
  }
  }else{
  float d=length((world-cutting.xyz)*vec3(1.,.55,1.));
@@ -298,7 +298,7 @@ function makeValley(){
  let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[pos[0],pos[2]]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
  let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
- !!S.w?.aftermath,pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
+ !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
  changed=true
@@ -329,7 +329,7 @@ function makeValley(){
  }
  return
  }
- let a=t?8:4
+ let a=S.w?.erased?.[i]&&!t?.excavation&&!t?.pond&&Math.abs(h)>.25?2:t?8:4
  cover*=1-.25*stress
  function point(u,v){
  let X=x+u/a,Z=z+v/a,Y=surfaceY(x+clamp(u/a,.0001,.9999),z+clamp(v/a,.0001,.9999),k)
@@ -365,7 +365,7 @@ function makeValley(){
  }
  return
  }
- if(stress>=4)return
+ if(S.w?.erased?.[i]||stress>=4)return
  if(!S.w?.picked?.[i]&&cover<.65&&R(66)>.72&&h<2)for(let j=0;j<3;j++){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
  if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
