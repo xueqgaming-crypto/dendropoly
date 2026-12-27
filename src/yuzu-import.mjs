@@ -16,18 +16,91 @@ function requestModel(){
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
+// Approved reference sheet: sampled high-frequency fur and burgundy weave.
+// Keep all original UVs, alpha, anatomy and normal maps intact.
+const furRef=Uint8Array.from(atob('1JJNXOOkR3qzdCCz/+96WZVHpP+kUKS/ejib+55iTTuJ1/JcieCng1Z00YMpVkRTv6cUvOxid3RKhnQaTURlZVMAnuBEjJJHU4wjR1B0j30AgPJlj61WMnRBPlOhqmuVfd19gLBoMlliREqksIObqsWPd6SAUDtrREqkyH2nmKp3gJKbUFBTZUeDsKTOg32Pp3eMYkdrTU13kq3Cs3d6iXqAjzhigDhucZW/sHeYfX2Sp1xHp3FKa4aVrZuqgHeDlYM+pLNrR4+nhqShtmiYboxfa7+Da1PFa3qqs4yDmzWDWaePj2J3nkGPvJhloXEmboOwlYNZgGJQnq1xfYxTMg=='),c=>c.charCodeAt(0))
+const weaveRef=Uint8Array.from(atob('YomMboBxyGh9X4aVZU1ujGh0mIZ9dMJxa4ySj4xZWXp6ZYx9mGjCpHqVkomYgFZihmV0dIZ9rZVlp4mVjJtfYoxxYoB0boyzboawj3d9dFNxdF93dICPpF9rZY+wm5JNknRfaINfj7x3aKGJeneGa5iMcWJxcVzaX3qSpImGpGuYhoBrVn10y5hlgH2wnnGAm4yAfVlxXLOzd1lxen2PfXeSnn1fX2WVzph9WapxcZuGjIODcVZlerCMiWhxqnR3g4OGg4ZiX3e8eoZ0X2uhp3SYiYl6cWJonpJ3koyDiXF3j4x9dHRiXKqqaG5ljKF9Yn2Sg4yDcVaGsGVrfWhroQ=='),c=>c.charCodeAt(0))
+const coatCache=new WeakMap()
+const limit=x=>Math.min(1,Math.max(0,x))
+function yuzuRole(m,o){
+ const n=(m.name+' '+o.name).toLowerCase()
+ return /pupil|cornea|iris|eye|ocul/.test(n)?'eye':/nose|mouth|tongue|teeth|tooth|gum|claw|pawpad|whisker|innerear/.test(n)?'feature':'fur'
+}
+function yuzuPixel(r,g,b,detail,role){
+ const l=.299*r+.587*g+.114*b,spread=Math.max(r,g,b)-Math.min(r,g,b)
+ if(role==='eye'){
+  const iris=limit((spread-12)/40)*limit((l-28)/50)*limit((235-l)/40)
+  return [r+14*iris,g+8*iris,b-9*iris]
+ }
+ if(role!=='fur')return [r,g,b]
+ const cream=limit((l-125)/95)*limit((70-spread)/50),d=(l-108)*.075+detail*.13
+ return [r+d+5+cream*3,g+d+cream*2,b+d-3+cream*6]
+}
+function coatTexture(map,role){
+ if(!map?.image||role==='feature')return map
+ let cache=coatCache.get(map);if(cache?.[role])return cache[role]
+ try{
+  const im=map.image,w=im.width||im.naturalWidth,h=im.height||im.naturalHeight
+  if(!w||!h||w*h>16777216)return map
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,w,h)
+  const pixels=ctx.getImageData(0,0,w,h),p=pixels.data,original=new Uint8ClampedArray(p)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=4*(y*w+x);if(original[i+3]<10)continue
+   const a=4*(y*w+Math.max(0,x-1)),b=4*(y*w+Math.min(w-1,x+1))
+   const c=4*(Math.max(0,y-1)*w+x),d=4*(Math.min(h-1,y+1)*w+x)
+   const edge=original[a+3]>200&&original[b+3]>200&&original[c+3]>200&&original[d+3]>200
+   const sharp=k=>original[i+k]+(edge?Math.max(-10,Math.min(10,(original[i+k]-(original[a+k]+original[b+k]+original[c+k]+original[d+k])*.25)*.46)):0)
+   const grain=furRef[(Math.floor(y*.24)&15)*16+(Math.floor(x*.28)&15)]-128
+   const rgb=yuzuPixel(sharp(0),sharp(1),sharp(2),grain,role)
+   p[i]=rgb[0];p[i+1]=rgb[1];p[i+2]=rgb[2]
+  }
+  ctx.putImageData(pixels,0,0)
+  // Separate Source: cloning a Three texture alone shares its image.
+  const tex=map.clone();tex.source=new THREE.Source(canvas);tex.anisotropy=8;tex.needsUpdate=true
+  if(!cache){cache={};coatCache.set(map,cache)}cache[role]=tex;return tex
+ }catch(e){console.warn('Yuzu original texture retained:',e.message);return map}
+}
 function materialize(model){
  model.traverse(o=>{
   if(!o.isMesh)return
   o.frustumCulled=false
   const change=m=>{
-   m=m.clone()
-   if(m.transparent&&m.map){m.alphaTest=Math.max(.30,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
-   if(/fur|coat/i.test(m.name)&&m.roughness!==undefined){m.roughness=.92;m.metalness=0}
+   m=m.clone();const role=yuzuRole(m,o);m.userData={...m.userData,yuzuRole:role}
+   if(m.map)m.map=coatTexture(m.map,role)
+   if(m.transparent&&m.map){m.alphaTest=Math.max(.20,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
+   if(role==='fur'&&m.roughness!==undefined){m.roughness=.88;m.metalness=0}
+   if(role==='eye'&&m.roughness!==undefined){m.roughness=.27;m.metalness=0}
+   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(1.12)
    return m
   }
   o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)
  })
+}
+const scarfMaps={}
+function scarfTexture(embroider=false){
+ if(scarfMaps[embroider])return scarfMaps[embroider]
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512
+ const ctx=canvas.getContext('2d'),im=ctx.createImageData(256,512)
+ for(let y=0;y<512;y++)for(let x=0;x<256;x++){
+  const i=(y*256+x)*4,q=(weaveRef[(y&15)*16+(x&15)]-128)*.22
+  const fold=8*Math.sin(x*.095+Math.sin(y*.018)*.7)+4*Math.cos(y*.043+x*.016)
+  im.data[i]=96+q+fold;im.data[i+1]=33+q*.55+fold*.5;im.data[i+2]=44+q*.65+fold*.6;im.data[i+3]=255
+ }
+ ctx.putImageData(im,0,0);ctx.strokeStyle='#bd9360';ctx.lineWidth=2
+ for(const x of [15,241]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke()}
+ if(embroider){
+  ctx.save();ctx.translate(128,330);ctx.lineCap='round';ctx.lineWidth=3;ctx.strokeStyle='#d5ae70';ctx.fillStyle='#d5ae70'
+  ctx.beginPath();ctx.moveTo(0,66);ctx.quadraticCurveTo(-5,12,0,-62);ctx.stroke()
+  for(let j=0;j<5;j++)for(const side of [-1,1]){
+   const y=45-j*23,x=side*(31-j*3)
+   ctx.beginPath();ctx.moveTo(0,y+8);ctx.quadraticCurveTo(x*.45,y-10,x,y-14);ctx.stroke()
+   ctx.beginPath();ctx.moveTo(x,y-14);ctx.quadraticCurveTo(x+side*17,y-35,x+side*5,y-38);ctx.quadraticCurveTo(x-side*10,y-26,x,y-14);ctx.fill()
+  }
+  ctx.restore()
+ }
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8
+ scarfMaps[embroider]=tex;return tex
 }
 // Determine the imported asset's forward axis from its authored skeleton.
 // glTF does not prescribe a forward direction for a quadruped.
@@ -51,17 +124,23 @@ function addScarf(model,box,forward){
  const width=Math.min(box.max.x-box.min.x,box.max.z-box.min.z),r=width*.32,center=neck.getWorldPosition(new THREE.Vector3())
  const group=new THREE.Group()
  group.position.copy(model.worldToLocal(center.clone()));group.position.y-=r*.14;group.rotation.y=forward
- const cloth=new THREE.MeshStandardMaterial({color:0x742a35,roughness:.96,side:THREE.DoubleSide})
+ const cloth=new THREE.MeshStandardMaterial({map:scarfTexture(),color:0xffffff,roughness:.96,side:THREE.DoubleSide})
+ const embroidered=cloth.clone();embroidered.map=scarfTexture(true)
  const gold=new THREE.MeshStandardMaterial({color:0xdca43b,metalness:.75,roughness:.35})
- const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*.23,10,32),cloth)
- group.add(ring)
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*.19,16,64),cloth)
+ ring.scale.set(1,.92,1.13);group.add(ring)
+ const fold=new THREE.Mesh(new THREE.TorusGeometry(r*.96,r*.085,10,48),cloth);fold.position.z=r*.13;fold.rotation.z=.16;group.add(fold)
  const knot=new THREE.Mesh(new THREE.SphereGeometry(r*.38,16,12),cloth)
  knot.scale.set(1,.78,.65);knot.position.set(0,-r*.73,r*.87);group.add(knot)
  for(const side of [-1,1]){
-  const shape=new THREE.Shape()
-  shape.moveTo(0,0);shape.lineTo(side*r*.53,-r*.2);shape.lineTo(side*r*.82,-r*1.3);shape.lineTo(side*r*.17,-r*1.05);shape.closePath()
-  const tie=new THREE.Mesh(new THREE.ShapeGeometry(shape),cloth)
-  tie.position.set(0,-r*.73,r*.93);group.add(tie)
+  const geo=new THREE.PlaneGeometry(r*.56,r*1.16,10,20),p=geo.attributes.position
+  for(let i=0;i<p.count;i++){
+   const u=p.getX(i)/(r*.56)+.5,v=.5-p.getY(i)/(r*1.16)
+   p.setXYZ(i,side*r*.34*v+(u-.5)*r*(.44+.15*v),-v*r*1.16,r*(.06*Math.sin(u*6.28+v*2.2)+.17*v*v))
+  }
+  geo.computeVertexNormals()
+  const tie=new THREE.Mesh(geo,side===1?embroidered:cloth)
+  tie.position.set(side*r*.07,-r*.70,r*.92);group.add(tie)
  }
  const bell=new THREE.Mesh(new THREE.SphereGeometry(r*.25,16,12),gold)
  bell.position.set(0,-r*1.16,r*1.03);group.add(bell)
@@ -104,6 +183,7 @@ const surfaces=new WeakMap(),surfaceErrors=new WeakMap()
 function nativeSurface(gl){
  if(!gl.getExtension('OES_texture_float')||!gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS))throw Error('GPU skinning unavailable')
  const uint=gl.getExtension('OES_element_index_uint'),derivatives=gl.getExtension('OES_standard_derivatives')
+ const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
  const instancing=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
  const pr=gl.createProgram()
  function compile(type,code){
@@ -127,7 +207,7 @@ function nativeSurface(gl){
  }`)
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap;uniform mat3 uvMatrix,normalUV;uniform vec4 tint;
- uniform float cutoff,hasNormal,storm,roughness;uniform vec2 normalScale;
+ uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
  varying mediump vec3 N,V;varying mediump vec2 uv;varying mediump float depth;
  void main(){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;if(c.a<cutoff)discard;
@@ -142,14 +222,15 @@ function nativeSurface(gl){
   vec3 light=normalize(vec3(-.45,.74,-.48)),eye=-normalize(V);
   float lambert=max(0.,dot(n,light)),rim=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
   float spec=pow(max(0.,dot(n,normalize(light+eye))),mix(42.,7.,roughness));
-  vec3 rgb=c.rgb*(.78+.32*lambert+.07*max(0.,n.y))+vec3(1.,.92,.78)*(.075*rim+.18*(1.-roughness)*spec);
+  vec3 rgb=c.rgb*(.83+.35*lambert+.075*max(0.,n.y))+vec3(1.,.92,.78)*(.10*rim+.21*(1.-roughness)*spec);
+  rgb+=vec3(.95,.92,.84)*eyeDetail*.13*pow(max(0.,dot(n,normalize(light+eye))),32.);
   rgb*=1.-storm*.15;
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
   gl_FragColor=vec4(mix(rgb,vec3(.62,.70,.65),haze),1.);
  }`)
  const attrs=['point','normal','coord','joints','weights'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -165,6 +246,7 @@ function nativeSurface(gl){
   const w=image?.width||1,h=image?.height||1,pot=x=>x>0&&(x&(x-1))===0
   if(pot(w)&&pot(h)){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
   else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  if(anisotropy)gl.texParameterf(gl.TEXTURE_2D,anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
   if(key)textures.set(key,t);return t
  }
  gl.activeTexture(gl.TEXTURE6);const white=imageTexture(null)
@@ -230,7 +312,7 @@ function nativeSurface(gl){
      gl.uniformMatrix3fv(loc.uvMatrix,false,(m.map?.matrix||identityUV).elements);gl.uniformMatrix3fv(loc.normalUV,false,(m.normalMap?.matrix||identityUV).elements)
      const c=m.color||{r:1,g:1,b:1};gl.uniform4f(loc.tint,Math.pow(Math.max(0,c.r),1/2.2),Math.pow(Math.max(0,c.g),1/2.2),Math.pow(Math.max(0,c.b),1/2.2),m.opacity??1)
      gl.uniform1f(loc.cutoff,m.alphaTest|| (m.transparent?.25:.005));gl.uniform1f(loc.hasNormal,m.normalMap?1:0)
-     gl.uniform2f(loc.normalScale,m.normalScale?.x??1,m.normalScale?.y??1);gl.uniform1f(loc.roughness,m.roughness??.85)
+     gl.uniform2f(loc.normalScale,m.normalScale?.x??1,m.normalScale?.y??1);gl.uniform1f(loc.roughness,m.roughness??.85);gl.uniform1f(loc.eyeDetail,m.userData?.yuzuRole==='eye'?1:0)
      if(g.index)gl.drawElements(gl.TRIANGLES,group.count,g.type,group.start*g.stride)
      else gl.drawArrays(gl.TRIANGLES,group.start,group.count)
      draws++
