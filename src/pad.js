@@ -562,6 +562,7 @@ function drawStewardshipBeam(g,now){
  mapPointerMode=true;updateMapPointer(0,0,dt);mapPointerX=desktopPoint[0];mapPointerY=desktopPoint[1];updateMapPointer(0,0,dt)
  }
  if(desktopButton==='harvest')operateBeam('harvest',now)
+ else if(desktopLife==='excavate'){let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);stewardshipBeam={kind:'harvest',point,at:now};if(point&&!busy&&now>=beamNext){beamNext=now+600;send('excavate',{i:point.i})}}
  else if(desktopLife)introduceAtBeam(desktopLife,now)
  else if(desktopButton==='grow'&&now-desktopAt>=280)operateBeam('grow',now)
  else if(!desktopButton){if(stewardshipBeam)stopBeam();drainRT(now);if(!rtQueue&&!rtGuideBusy&&(!rtPulse||now-rtPulse.at>=450)){desktopOwn=false;hideMapPointer();return false}}
@@ -580,10 +581,10 @@ function drawStewardshipBeam(g,now){
  desktopButton=null;stopBeam();hideMapPointer();if(tap)queueRT(now);
  },true)
  window.addEventListener('keydown',e=>{
- if(!desktopEligible()||!['KeyQ','KeyR'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ if(!desktopEligible()||!['KeyQ','KeyE','KeyV'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':e.code==='KeyE'?'fauna':'excavate';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  },true)
- window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyR'&&desktopLife==='fauna')){desktopLife=null;stopBeam();hideMapPointer()}},true)
+ window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyE'&&desktopLife==='fauna')||(e.code==='KeyV'&&desktopLife==='excavate')){desktopLife=null;stopBeam();hideMapPointer()}},true)
  window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
  document.addEventListener('visibilitychange',()=>{if(document.hidden){desktopStop();rtQueue=0}})
  canvas.addEventListener('pointercancel',desktopStop)
