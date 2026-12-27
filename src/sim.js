@@ -610,7 +610,7 @@ function stepSingularity(s,w,k){
  for(let key of Object.keys(w.wildGrowth||{})){let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)<=a.radius)delete w.wildGrowth[i]}
  for(let type of Object.keys(w.life))w.life[type]*=.86;
  w.soil=Math.max(8,w.soil-3);w.clean=Math.max(12,w.clean-2);
- if(age>=36){a.done=true;w.aftermath={day:s.day,fireUntil:0};w.bareStart=true;w.soil=Math.min(18,w.soil);w.clean=Math.min(32,w.clean);for(let p of s.players){if(p.k!==k)continue;p.bag.wood=Math.max(12,p.bag.wood);p.bag.seed=Math.max(8,p.bag.seed);p.bag.food=Math.max(8,p.bag.food)}}
+ if(age>=36){a.done=true;w.aftermath={day:s.day,fireUntil:s.day+3};w.bareStart=true;w.soil=Math.min(18,w.soil);w.clean=Math.min(32,w.clean);for(let p of s.players){if(p.k!==k)continue;p.bag.wood=Math.max(12,p.bag.wood);p.bag.seed=Math.max(8,p.bag.seed);p.bag.food=Math.max(8,p.bag.food)}}
  }
  if(w.aftermath){
  let n=s.day-w.aftermath.day;
