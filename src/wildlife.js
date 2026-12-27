@@ -262,7 +262,7 @@ function drawHeld(g){
  g.save()
  disk(g,W/2,135,46,hot?'#ddfcaa':'#133931ed')
  g.fillStyle=hot?'#193d2e':'#fff4bd';g.textAlign='center';g.font='bold 13px system-ui'
- g.fillText(hot?'Release':'Feed Miso',W/2,139)
+ g.fillText(hot?'Release':'Feed Yuzu',W/2,139)
  if(catRect){let [X,Y,R]=catRect;g.lineWidth=3;g.strokeStyle=hot?'#e0ff86':'#ffe195';g.beginPath();g.arc(X,Y-R*.45,R*.62,0,tau);g.stroke()}
  let target=surveyPoint(x,y)
  if(!hot&&target){let ok=acceptsAnimal(a.type,target.x,target.z,P.k,terrainTiles)
