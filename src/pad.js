@@ -148,7 +148,7 @@ function introduceAtBeam(kind,now){
  let point=P.mode==='map'?mapBeamPoint():beamRay();stewardshipBeam={kind,point,at:now}
  if(busy||now<beamNext)return
  beamNext=now+500
- if(!point){beamHint('Aim at nearby habitat',now);return}
+ if(!point){beamHint('Aim at suitable habitat',now);return}
  let i=point.i,t=S.w.tiles[i]
  if(!t||!(t.id===P.id||S.crew[t.id]?.shared)){beamHint('Aim at owned or shared habitat',now);return}
  let species=kind==='flora'?['fungus','worm','oak','clover','bee','algae','flea']:['rabbit','deer','fish','heron','cat','cougar','bear']
@@ -576,7 +576,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT claim/develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT/LT claim/cut · LB/RB life · RS zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT cut · LB/RB life · RS zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
