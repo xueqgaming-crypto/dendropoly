@@ -37,3 +37,16 @@ for(const yaw of [-2,-.5,0,.5,2])for(const pitch of [-.8,0,.8])for(const h of [-
  assert(Math.abs(Math.cos(mapYaw)-Math.sin(h+yaw))<1e-9)
 }
 console.log('Imported guardian integration: loader, animation, shared depth, credit, route and projection checks passed.')
+
+const furStart=model.indexOf('function furRegion('),furEnd=model.indexOf('// Generate a limited',furStart)
+const region=new Function(model.slice(furStart,furEnd)+'\nreturn furRegion')()
+assert.equal(region('head',.86,.35,.9,.1),null)
+assert.equal(region('head',.86,.35,.1,.12).tile,1)
+assert.equal(region('neck',.55,.3,.5,.1).tile,0)
+assert.equal(region('tail',.5,-.4,.1,.1).tile,2)
+assert.equal(region('ear',.94,.35,.1,.1).tile,3)
+assert.equal(region('paw',.05,.2,.1,.1),null)
+assert(model.includes('fur.bind(mesh.skeleton,mesh.bindMatrix)'))
+assert(model.includes('let budget=1400'))
+assert(model.includes('pixel[3]<245'))
+assert(model.includes('Math.hypot(o.dx,o.dz)>5.8'))
