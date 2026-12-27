@@ -20,6 +20,7 @@ function routeMiso(w,m,k,day,focus){
 }
 function stepGuardian(s,w,k){
  let day=s.day,m=w.miso
+ guardianHarvest(s,w,k,day);
  for(let id of Object.keys(m.away||{}))if(m.away[id]<=day)delete m.away[id]
  m.power=Math.max(1,...s.players.filter(p=>counts(w,p.id).land).map(p=>p.era))
  if(day<m.arrive)return
@@ -90,4 +91,32 @@ function galeStep(w,k,day,cycle){
  if(a?.kind==='grove'){w.life.oak=Math.max(Math.min(1,w.life.oak),w.life.oak-loss);w.litter=Math.min(60,w.litter+loss)}
  }
  if(day>=t.start+4&&t.end==null)t.end=t.start+4
+}
+
+ // Shared authoritative paw contacts. Only natural material is reclaimed; settlements remain safe.
+function guardianHarvest(s,w,k,day){
+ let m=w.miso;if(!m||w.singularity&&!w.singularity.done)return;
+ let players=s.players.filter(p=>p.k===k&&p.mode!=='flight'&&counts(w,p.id).land>0);
+ if(!players.length)return;
+ let landscape={...w.wildGrowth,...w.marks,...w.tiles};
+ for(let j=0;j<6;j++){
+ let t=day-1+(j+1)/6,at=guardianAt(m,k,t),before=guardianAt(m,k,t-.045);
+ if(w.twister&&w.twister.end==null){at={...chaseAt(w.twister,t),u:.5};before=chaseAt(w.twister,t-.045)}
+ let travel=Math.hypot(at.x-before.x,at.z-before.z);
+ if(travel<.002)continue;
+ let heading=Math.atan2(at.z-before.z,at.x-before.x),side=j%2?1:-1,r=(1.02+.05*m.power)*.41;
+ let x=at.x+r*(.48*Math.cos(heading)-side*.292*Math.sin(heading)),z=at.z+r*(.48*Math.sin(heading)+side*.292*Math.cos(heading));
+ if(!inBounds(x,z)||elevation(x,z,k,landscape)<=.025)continue;
+ let i=indexAt(x,z),tile=w.tiles[i],natural=landscape[i];
+ if(spawn.includes(i)||tile?.yard||w.houses?.[i]||tile&&!['plot','grove','bloom'].includes(tile.kind)||natural?.kind==='pool'||w.erased?.[i])continue;
+ let slots=treeSlots(w,i,k,landscape);
+ if(!slots.length&&(!natural||!['grove','bloom'].includes(natural.kind)))continue;
+ let p=tile?players.find(p=>p.id===tile.id):players[j%players.length];if(!p)continue;
+ let resource=slots.length?'wood':'seed',gain=Math.max(0,Math.min(slots.length?2:1,500+500*Number(p.parts.includes('Cargo'))-(p.bag[resource]||0)));
+ if(!gain)continue;
+ if(slots.length){w.felled??={};w.felled[i]=(w.felled[i]||0)|(1<<slots[0])}
+ if(!treeSlots(w,i,k,landscape).length){w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i];if(w.marks)delete w.marks[i];if(tile&&['grove','bloom'].includes(tile.kind)){tile.kind='plot';delete tile.growth;delete tile.track;delete tile.burrow}}
+ p.bag[resource]+=gain;p.harvestPoints=(p.harvestPoints||0)+gain;p.yuzuHarvest=(p.yuzuHarvest||0)+gain;
+ m.pawHarvest??=[];m.pawHarvest.push({i,x,z,day,resource,gain,owner:p.id,n:(m.pawSerial||0)+1});m.pawSerial=(m.pawSerial||0)+1;m.pawHarvest=m.pawHarvest.slice(-12);
+ }
 }
