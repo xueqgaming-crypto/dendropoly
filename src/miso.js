@@ -127,7 +127,7 @@ function guardianView(g,time,map){
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
  let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)-(map?angle:yaw),tile=yuzuModelTile(mode,step,heading,map?mapTilt:.1,map?mapRoll:0)
- if(tile){let span=map?size*scale()*1.46:r*1.46;g.drawImage(tile,-span*.5,-span*(.5+.45/1.46*Math.cos(map?mapTilt:.1))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ if(tile){let span=map?size*scale()*1.46:r*1.46,tilt=map?mapTilt:.1,roll=map?mapRoll:0;g.drawImage(tile,-span*(.5-.45/1.46*cos(tilt)*sin(roll)),-span*(.5+.45/1.46*cos(tilt)*cos(roll))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -375,7 +375,7 @@ function yuzuModelPass(gl,program){
  N=n;C=albedo;P=position;F=fur;D=v.z;
  if(settings.w>0.5){
   vec2 xy=mat2(cos(roll),-sin(roll),sin(roll),cos(roll))*v.xy;
-  gl_Position=vec4(xy.x*settings.x,xy.y*settings.y,-v.z*.32,1.);
+  gl_Position=vec4(xy.x*settings.x,xy.y*settings.y,v.z*.32,1.);
  }else gl_Position=vec4(v.x*1.32,v.y*settings.x*1.32,v.z*1.001-.012,v.z);
  }`,`varying vec3 N,C,P;varying float F,D;
  uniform vec4 settings;
