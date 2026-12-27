@@ -161,7 +161,9 @@ async function send(op='sync',opts={}){
  const completed=(data.p.harvest?.n||0)>(P?.harvest?.n||0)
  if(!S?.w?.singularity&&data.w?.singularity)tell('Gravitational instability detected');
  if(!S?.w?.aftermath&&data.w?.aftermath){dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
+ let newlyCleared=op==='harvest'&&!data.error&&data.w?.erased?.[opts.i]&&!S?.w?.erased?.[opts.i];
  S=data;P=data.p
+ if(newlyCleared&&data.w.tiles?.[opts.i]?.id===P.id)offerTerrainTool(opts.i);
  if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
  updateSingularityPrompt();
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
@@ -295,6 +297,7 @@ function render(){
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
  if(enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
  let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
+ if(w&&c?.land)body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
@@ -306,6 +309,8 @@ document.onclick=e=>{
  if(turn){angle+=turn*Math.PI/4;dirty=true}
  if(z){zoom=clamp(zoom*z,.5,2.5);dirty=true}
  if(!op)return
+ if(op==='terrainTool'){document.getElementById('terrainOffer')?.remove();return equipTerrainTool(v)}
+ if(op==='dismissTerrain'){document.getElementById('terrainOffer')?.remove();return}
  if(op==='enterInterior')return openInterior(+v)
  if(op==='exitInterior')return closeInterior()
  if(op==='recenterInterior')return recenterInterior()
@@ -523,4 +528,11 @@ function drawCabinStation(g){
  g.strokeStyle='#c39662';g.lineWidth=2;g.strokeRect(w,h,W-w*2,H-h*2);
  g.fillStyle='#f8e1b7';g.textAlign='center';g.font='600 13px system-ui';g.fillText((plans[room.kind]?.[0]||'Cabin')+' · Observation station',W/2,h*.62);
  g.restore()
+}
+
+function offerTerrainTool(i){
+ if(terrainTool==='excavate'||document.getElementById('terrainOffer'))return;
+ let el=document.createElement('div');el.id='terrainOffer';el.style.cssText='position:fixed;z-index:9500;left:50%;bottom:12%;transform:translateX(-50%);width:min(360px,90vw);padding:14px;background:#142b35ef;color:#d9f6ff;border:1px solid #69c8e0;border-radius:10px';
+ el.innerHTML='<h2>Terrain fully harvested</h2><p>Switch to the terrain dematerializer to carve canals, pits and foundations. Hold right mouse or LT to dig.</p>'+btn('Equip terrain dematerializer','terrainTool','excavate','main')+btn('Keep harvesting','dismissTerrain');
+ document.body.append(el);
 }
