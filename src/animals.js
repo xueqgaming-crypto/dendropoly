@@ -441,8 +441,7 @@ function animalLayer(canvas){
 }
 function wildModels(g,list,time,map){
  if(!map&&!surfaceZoo)return false
- let models=list.slice(),c=catLocation()
- if(c)models.unshift({type:'miso',x:c.x,y:c.y-.06,z:c.z,heading:Math.atan2(c.dz,c.dx),size:map?clamp(scale()*(.98+.037*c.m.power),60,220)/scale()*.39:(1.02+.05*c.m.power)*.41,seed:0,r:80,moving:c.u>0&&c.u<1?1:0,activity:c.m.meal&&time-c.m.meal.at<1900?'Eating':'Roaming'})
+ let models=list.slice()
  let raid=S.w?.raids[P.id]
  if(raid)raid.hp.forEach((hp,j)=>{
  if(!hp)return
