@@ -1,19 +1,27 @@
 let lastMoves
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
-// Original looping woodland score: soft bowed viola and cello.
+// Original bright woodland exploration score: warm plucks, airy strings and a lilting pulse.
 function woodlandScore(){
- const rate=22050,beat=60/72,n=Math.round(rate*beat*32),mix=new Float32Array(n);
- let seed=127351;function rand(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
+ const rate=22050,beat=60/108,n=Math.round(rate*beat*64),mix=new Float32Array(n);
  const hz=m=>440*Math.pow(2,(m-69)/12),add=(i,v)=>{mix[(i+n)%n]+=v};
- function bow(note,at,len,vol){
- let f=hz(note),dur=len*beat,phase=rand()*Math.PI*2,start=Math.round(at*beat*rate),vib=rand()*6.28,breath=0;
- for(let i=0;i<rate*dur;i++){let t=i/rate,env=Math.min(1,t/.48,(dur-t)/.65);env=Math.max(0,env);phase+=2*Math.PI*f/rate*(1+.0027*Math.sin(2*Math.PI*4.7*t+vib)*Math.min(1,t/.7));breath=.85*breath+.15*(rand()*2-1);
- let wave=Math.sin(phase)+.33*Math.sin(2*phase+.3)+.17*Math.sin(3*phase+.9)+.07*Math.sin(4*phase)+.045*Math.sin(5*phase+.7);
- add(start+i,vol*env*env*(wave*.7+breath*.045)*(1+.08*Math.sin(t*3.2+vib)))}
+ function voice(note,at,len,vol,kind){
+  const f=hz(note),dur=len*beat,start=Math.round(at*beat*rate);
+  for(let i=0;i<Math.floor(rate*dur);i++){
+   const t=i/rate,p=2*Math.PI*f*t;
+   const env=Math.max(0,Math.min(1,t/(kind==='pad'?.18:.012),(dur-t)/(kind==='pad'?.24:.065)));
+   const wave=kind==='pad'?.76*Math.sin(p+.13*Math.sin(t*25))+.17*Math.sin(2*p)+.07*Math.sin(3*p):kind==='bass'?.86*Math.sin(p)+.14*Math.sin(2*p):(.72*Math.sin(p)+.20*Math.sin(2*p)*Math.exp(-t*5)+.08*Math.sin(3*p)*Math.exp(-t*9))*Math.exp(-t*2.5);
+   add(start+i,vol*env*wave);
+  }
  }
- const chords=[[50,57,62,65],[46,53,58,62],[48,55,60,64],[45,52,57,60],[50,57,62,65],[53,60,65,69],[48,55,60,64],[45,52,57,64]];
- const tune=[69,67,65,62,65,67,69,72,67,65,64,60,62,64,65,64];
- chords.forEach((c,j)=>{let b=j*4;bow(c[0]-12,b,4.1,.065);bow(c[2],b+.12,3.7,.027);bow(c[1],b+.25,3.45,.022);bow(c[3],b+.5,3.2,.018);bow(tune[j*2],b+.35,1.9,.036);bow(tune[j*2+1],b+2.2,1.7,.033)});
+ const chords=[[60,64,67,71],[55,59,62,69],[57,60,64,67],[53,57,60,67],[60,64,67,74],[52,55,60,64],[53,57,60,69],[55,59,62,67],[60,64,67,72],[53,57,60,64],[57,60,64,69],[55,59,62,67],[53,57,60,65],[60,64,67,72],[55,59,62,69],[60,64,67,72]];
+ const melody=[[72,76,79,76],[74,79,81,79],[76,72,69,72],[77,76,72,69],[72,76,79,86],[84,79,76,74],[77,81,79,76],[74,71,74,79],[84,79,76,79],[81,77,76,72],[76,81,84,81],[79,74,71,74],[77,81,84,81],[79,76,72,76],[74,79,81,74],[76,74,72,72]];
+ chords.forEach((c,j)=>{
+  const b=j*4;
+  voice(c[0]-12,b,1.7,.065,'bass');voice(c[0]-12,b+2,1.3,.046,'bass');
+  c.slice(1).forEach((m,k)=>voice(m,b+k*.045,3.95,.013,'pad'));
+  [0,2,1,3,0,2,1,3].forEach((k,i)=>voice(c[k]+12,b+i*.5,.47,i%2?.018:.027,'pluck'));
+  melody[j].forEach((m,i)=>voice(m,b+[0,1,2.5,3.25][i],[.85,1.25,.65,.65][i],.047,'pluck'));
+ });
  // Circular room reflections keep tails continuous across the loop.
  const dry=mix.slice();for(let i=0;i<n;i++){mix[i]+=.20*dry[(i+n-Math.round(rate*.079))%n]+.13*dry[(i+n-Math.round(rate*.153))%n]+.075*dry[(i+n-Math.round(rate*.277))%n]}
  const ab=new ArrayBuffer(44+n*2),d=new DataView(ab);let str=(p,s)=>{for(let j=0;j<s.length;j++)d.setUint8(p+j,s.charCodeAt(j))};
@@ -155,7 +163,7 @@ async function send(op='sync',opts={}){
  if(op==='defend'&&!data.error){pos=P.pos.slice();yaw=pitch=0;tab='Rivalry'}
  if(data.error){if(op==='walk')releasePointer();tell(data.error)}
  if(changed||P.ride!=null||op==='auto'||data.error||Math.hypot(...pos.map((v,j)=>v-P.pos[j]))>12)pos=P.pos.slice()
- if(changed){wide=lift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=P.mode==='flight'?.82:1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
+ if(changed){wide=lift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=P.mode==='flight'?.98:1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
 
  if(changed&&opts.wheel){
  zoom=3.19;lift=P.mode==='surface'?.78:0
