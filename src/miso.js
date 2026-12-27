@@ -29,6 +29,7 @@ function updatePaws(time){
  prints.unshift({x,z,a,at:time})
  }
  }
+ if(c&&beat!==lastBeat&&!S.paused&&(c.u>0&&c.u<1||c.f>.97))yuzuImpact(c,time);
  lastBeat=beat
  prints=prints.filter(p=>time-p.at<12500).slice(0,10)
  pawUniforms.fill(0)
@@ -64,6 +65,7 @@ function pawDust(g,map){
 }
 function guardianView(g,time,map){
  pawDust(g,map)
+ drawYuzuHarvest(g,time,map);
  catRect=null
  let state=catLocation()
  if(!state||!catImage.naturalWidth)return
@@ -183,4 +185,31 @@ function welcomeMiso(){
  const dismiss=()=>card.remove()
  card.querySelector('button').onclick=dismiss
  setTimeout(dismiss,13000)
+}
+
+let yuzuPulseAt=0,yuzuPulseStrength=0,yuzuLastHarvest=0,yuzuHarvestWorld='',yuzuEffects=[];
+function yuzuImpact(c,time){
+ let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],distance=Math.hypot(x-c.x,z-c.z),strength=clamp(1-distance/7,0,1);
+ if(c.f>.97)strength=Math.min(1,strength*1.35);
+ yuzuPulseAt=performance.now();yuzuPulseStrength=strength;
+ if(strength>.06&&!reduce)try{let pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);pad?.vibrationActuator?.playEffect('dual-rumble',{duration:Math.round(85+strength*130),strongMagnitude:strength*.85,weakMagnitude:strength*.45})?.catch(()=>{})}catch{}
+}
+function yuzuCameraPulse(now){
+ if(reduce)return 0;
+ let t=(now-yuzuPulseAt)/1000;
+ return t<.45?yuzuPulseStrength*Math.exp(-t*10)*Math.sin(t*42):0;
+}
+function drawYuzuHarvest(g,time,map){
+ let key=S.code+'-'+P.k+'-'+valleySeed,m=S.w?.miso;
+ if(key!==yuzuHarvestWorld){yuzuHarvestWorld=key;yuzuLastHarvest=Math.max(0,(m?.pawSerial||0)-1);yuzuEffects=[]}
+ for(let e of m?.pawHarvest||[])if(e.n>yuzuLastHarvest){yuzuEffects.push({...e,at:time});yuzuLastHarvest=e.n}
+ yuzuEffects=yuzuEffects.filter(e=>time-e.at<1250).slice(-12);
+ for(let e of yuzuEffects){
+ let u=clamp((time-e.at)/1250,0,1),p=project(e.x,Math.max(0,surfaceY(e.x,e.z,P.k))+.025,e.z);if(!p)continue;
+ let r=clamp((map?scale():W*.66/Math.max(.15,p[2]))*.18,4,60);
+ g.save();g.globalAlpha=1-u;g.strokeStyle='#ffc16d';g.lineWidth=1.5;g.beginPath();g.ellipse(p[0],p[1],r*(.4+u*1.6),r*(.2+u*.7),0,0,tau);g.stroke();
+ if(!reduce)for(let j=0;j<9;j++){let a=j*2.399,rr=r*u*(.6+rand(j)),x=p[0]+cos(a)*rr,y=p[1]+sin(a)*rr*.4-r*Math.sin(u*Math.PI)*rand(j+19);g.fillStyle=u<.4?'#fff0a5':u<.75?'#ff8e38':'#a04928';g.fillRect(x,y,Math.max(1,r*.09*(1-u)),Math.max(1,r*.09*(1-u)))}
+ if(e.owner===P.id){g.textAlign='center';g.font='bold 12px system-ui';g.fillStyle='#ffe2a0';g.fillText('+'+e.gain+' '+e.resource,p[0],p[1]-r*(.8+u))}
+ g.restore()
+ }
 }
