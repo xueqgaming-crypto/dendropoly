@@ -166,7 +166,7 @@ function actCore(s,p,a,now){
  }
  if(op==='harvest'){
  check(w&&(m==='map'||m==='surface')&&validPlot(i),'Select a patch of land')
- if(m==='surface')check(Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Walk a little closer')
+ if(m==='surface'&&a.beam!=='harvest')check(Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Walk a little closer')
  check(!t||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this patch')
  let site=salvageSite(w,i,p.id)
  if(site){
