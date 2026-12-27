@@ -33,7 +33,7 @@ function economy(){
  '<p>At home, growers add food to clover meadows and scholars add lab data. Every three smiths add a forge batch.</p><p>Reactor → 3 power<br>Forge → 1 ore + 1 power → 2 alloy<br>Spire → 1 power → 1 tech<br>Lab → 2 data daily and 1 sample every fourth day. The forge conserves power below 12 when you have 16 alloy.</p>'+btn('Restore watershed · 4 credits ('+P.coins+')','restore')+'<hr>'
 }
 function follow(){
- guideQueued=Math.min(guideQueued+1,20)
+ if(busy)return;guideQueued=1
  drainGuide()
 }
 function drainGuide(){
@@ -44,6 +44,8 @@ function drainGuide(){
  if(!a||['wait','done'].includes(a.op)){guideQueued=0;return}
  guideQueued--
  if(tab==='Era'&&a.op!=='tab')tab=P.mode==='map'?'Land':'Explore'
+ if(['ecologyPrompt','genesisPrompt'].includes(a.op)){guideQueued=0;openProgressPrompt(a.op);return}
+ if(a.op==='next'&&frontierDue(P,S.w,S.colonies.length)){guideQueued=0;openSpaceDecision();return}
  if(a.op==='tab'){tab=a.opts.v;render();guideQueued=0;return}
  if(['build','buy','mine'].includes(a.op)){
  selected=a.opts.i;dirty=true;watching=null
