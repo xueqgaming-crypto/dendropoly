@@ -129,7 +129,7 @@ function introduceAtBeam(kind,now){
  }
  let eligible=local.filter(v=>(S.w.life[v]||0)<1&&!missing(S.w,v))
  let v=eligible.find(v=>P.bag[web[v][4]]>=web[v][3])
- if(!v){let repeat=local.filter(v=>names[v]&&(S.w.life[v]||0)>=1&&S.w.life[v]<15&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
+ if(!v){let repeat=local.filter(v=>names[v]&&(S.w.life[v]||0)>=1&&S.w.life[v]<5000&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
  if(!v){
  let reinforce=local.find(v=>S.w.life[v]>=1&&S.w.life[v]<3&&!missing(S.w,v)&&P.bag.food>=2)
  if(reinforce){send('nursery',{i,v:reinforce,beam:kind});return}
