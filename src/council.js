@@ -96,6 +96,7 @@ function recommend({p,w,colonies,day,selected}){
  if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
  if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
  let v=todo.includes('worlds')?'worlds':todo[0]
+ if(v==='ecologyWitness'){let gate=ecologyGate(p,w);if(gate&&!gate.label.startsWith('Observe'))return step('Restore living habitats','tab',{v:'Life'},gate.label);return step('Observe living habitats','tab',{v:'Life'},gate?.label||'Review wildlife');}
  if(v==='districts'){
  let district=developedDistrict(w,p),target=regionalTarget(p,e),pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
  let mix={grove:4,pool:3,bloom:4,trail:2,den:1,home:4,lab:2,sun:2,mill:1,tower:1}
