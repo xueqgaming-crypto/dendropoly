@@ -224,7 +224,7 @@ function act(s,p,a,now){
  case 'nursery':check(Object.hasOwn(web,v)&&w.life[v]>=1&&w.life[v]<3&&!missing(w,v),'Restore habitat and food first');pay({food:2});w.life[v]=6;break
  case 'feed':{
  let spirit=w.miso
- check((spirit.fed||0)<3,'Miso is full until the next blessing')
+ check((spirit.fed||0)<3,'Yuzu is full until the next blessing')
  if(a.wildId!=null){
  check(p.k===0&&typeof v==='string'&&visitorType(a.wildId)===v&&visiting(w,a.wildId),'Unknown visitor')
  spirit.away??={}
