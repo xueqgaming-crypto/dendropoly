@@ -377,11 +377,11 @@ function drawUnityEvent(g,now){
  singularityHit=null;
  let w=S.w;if(!w||wide||P.mode==='flight')return;
  g.save();
- if(w.unity&&!w.singularity&&P.mode==='map'){
+ if(w.unity&&!w.singularity&&P.mode==='map'&&(w.unity.owner!==P.id||!unityCollapsed())){
  let next=unityNext(w);
  for(let i of unitySites(w.unity.center)){let b=rim(i);if(b.some(p=>!p))continue;let active=i===next,done=w.unity.nodes.includes(i);poly(g,b,done?'#92f9ed44':active?'#fff9bb66':'#a9cfff18',active?'#fff9bb':'#a9e9ff',active?3:1)}
  }
- let c=w.compression;if(c){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
+ let c=w.compression;if(c&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
  let a=w.singularity;
  if(a&&!a.done){
  let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
@@ -469,16 +469,16 @@ function drawRebirth(now){
 let tundraSending=false;
 function drawTundraTransition(now){
  let a=S?.w?.singularity;if(!a||a.done||a.choice!=='tundra'){tundraSending=false;return false}
- let f=clamp(1-(a.tundraAt-Date.now()-offset)/8000,0,1),g=ctx,x=W*.5,y=H*.45;
+ let f=clamp(1-(a.tundraAt-Date.now()-offset)/(a.automatic?5000:8000),0,1),g=ctx,x=W*.5,y=H*.45;
  g.save();g.fillStyle='#080c14';g.fillRect(0,0,W,H);
  if(f<.62){
  let t=f/.62;globe(g,x,y,Math.max(5,H*.23*(1-t*.86)),P.k,true);
- drawKerrSingularity(g,x,y,14+10*t,now);
+ drawKerrSingularity(g,x,y,Math.min(W,H)*(.045+.085*t),now);
  for(let j=0;j<80;j++){let ang=rand(j+12)*tau+t*3,r=rand(j+57)*H*.28*(1-t);g.globalAlpha=1-t;disk(g,x+cos(ang)*r,y+sin(ang)*r,1.6,'#ffd4a2')}
  }else{
  let t=(f-.62)/.38;g.globalAlpha=1;g.fillStyle='#adc3d4';g.fillRect(0,0,W,H);g.fillStyle='#e2eaf0';g.beginPath();g.moveTo(0,H*.62);for(let j=0;j<=20;j++)g.lineTo(W*j/20,H*(.55-.08*rand(j+91)));g.lineTo(W,H);g.lineTo(0,H);g.fill();
  for(let j=0;j<70;j++){let xx=(rand(j+71)*W+now*.06)%W,yy=(rand(j+9)*H+now*.045)%H;disk(g,xx,yy,1.4,'#ffffffaa')}
  }
- g.globalAlpha=1;g.textAlign='center';g.fillStyle=f<.62?'#ffe7c8':'#263e51';g.font='bold 18px system-ui';g.fillText(f<.62?'Fast-forwarding gravitational collapse…':'Age of Ash and Ice',x,H*.83);g.restore();
- if(f>=1&&!busy&&!tundraSending){tundraSending=true;Promise.resolve(send('completeTundra')).finally(()=>{tundraSending=false})}return true
+ g.globalAlpha=1;g.textAlign='center';g.fillStyle=f<.62?'#ffe7c8':'#263e51';g.font='bold 18px system-ui';g.fillText(f<.62?'Black hole formed · Gravitational collapse':'Age of Ash and Ice',x,H*.83);g.restore();
+ if(f>=1&&!busy&&!tundraSending){tundraSending=true;Promise.resolve(send(a.automatic?'sync':'completeTundra')).finally(()=>{tundraSending=false})}return true
 }

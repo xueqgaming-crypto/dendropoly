@@ -160,9 +160,22 @@ async function send(op='sync',opts={}){
  const laser=op==='harvest'&&opts.beam==='harvest'
  const completed=(data.p.harvest?.n||0)>(P?.harvest?.n||0)
  if(!S?.w?.singularity&&data.w?.singularity)tell('Gravitational instability detected');
- if(!S?.w?.aftermath&&data.w?.aftermath){dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
+ let collapsing=data.w?.singularity?.choice==='tundra'&&!data.w.singularity.done
+ if(collapsing){
+  desktopStop();stopBeam();rtQueue=guideQueued=0
+  for(let id of ['progressPrompt','terrainOffer','fieldChat','interiorOffer'])$(id)?.remove()
+  if(frontierDialog){frontierDialog.close();frontierDialog.remove();frontierDialog=null}
+ }
+ if(!S?.w?.aftermath&&data.w?.aftermath){desktopTool='grow';terrainTool='harvest';refresh=true;dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
  let newlyCleared=op==='harvest'&&!data.error&&data.w?.erased?.[opts.i]&&!S?.w?.erased?.[opts.i];
+ if(JSON.stringify(S?.w?.unity)!==JSON.stringify(data.w?.unity)||!!S?.w?.singularity!==!!data.w?.singularity)refresh=true
  S=data;P=data.p
+ if(op==='unityCancel'&&!data.error){setUnityCollapsed(true);tell('Blueprint abandoned · Available in Build')}
+ if(op==='unityStart'&&!data.error)setUnityCollapsed(false)
+ if(['unityNode','unityStart','unityCancel'].includes(op)&&data.error){
+  const reasons=['No suitable site for the blueprint','Site belongs to another steward','Site obstructed','State refreshed']
+  unityNotice={key:unityKey(),message:reasons.includes(data.error)?data.error:'Project changed. Review the current node and supplies.'}
+ }
  if(newlyCleared&&data.w.tiles?.[opts.i]?.id===P.id)offerTerrainTool(opts.i);
  if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
  updateCompressionWarning();let anomaly=data.w?.singularity,anomalyKey=anomaly?.source==='dematerializer'?code+':'+P.k+':'+anomaly.start+':'+anomaly.center:'';let newAnomaly=!!anomalyKey&&anomalyKey!==dematOutcomeSeen;if(newAnomaly)dematOutcomeSeen=anomalyKey;updateSingularityPrompt(newAnomaly);
@@ -186,6 +199,7 @@ async function send(op='sync',opts={}){
  if(changed||P.ride!=null||op==='auto'||data.error||Math.hypot(...pos.map((v,j)=>v-P.pos[j]))>12)pos=P.pos.slice()
  if(changed){wide=lift=desiredLift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
 
+ document.body.classList.toggle('collapsing',!!collapsing)
  if(changed&&opts.wheel){
  zoom=3.0;lift=P.mode==='surface'?.22:0;desiredLift=0;wheelLockUntil=performance.now()+650
  if(P.mode==="surface"){yaw=angle+Math.PI;pitch=-.085}
@@ -209,14 +223,69 @@ async function send(op='sync',opts={}){
  if(op==='scan'&&!data.error)tell(planet(P.k).species+' catalogued • +5 data')
  if(buildMode&&refresh)updateBelt()
  if(refresh)render()
- if(spaceInvitationDue()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
+ if(!collapsing&&spaceInvitationDue()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
- finally{busy=false;if(pendingInterior){let target=pendingInterior;pendingInterior=null;if(P?.k===target.k&&performance.now()-target.at<10000)queueMicrotask(()=>openInterior(target.i));}if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
+ finally{busy=false;flushUnity();if(pendingInterior){let target=pendingInterior;pendingInterior=null;if(P?.k===target.k&&performance.now()-target.at<10000)queueMicrotask(()=>openInterior(target.i));}if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
 }
 function btn(label,op,v='',cls=''){return '<button class="'+cls+'" data-op="'+op+'" data-v="'+v+'">'+label+'</button>'}
 function options(arr,sel){return arr.map(r=>'<option '+(r===sel?'selected':'')+'>'+r+'</option>').join('')}
+// A local panel preference never changes the shared blueprint or progression.
+const unityHidden=new Map()
+let pendingUnity=null,unityNotice=null
+function unityKey(){return ['unity',code,P.id,P.k,P.rebirths||0].join(':')}
+function unityCollapsed(){
+ let key=unityKey()
+ if(!unityHidden.has(key)){
+  try{unityHidden.set(key,localStorage.getItem(key)==='hidden')}catch{return false}
+ }
+ return unityHidden.get(key)
+}
+function setUnityCollapsed(hidden){
+ let key=unityKey()
+ unityHidden.set(key,hidden)
+ try{if(hidden)localStorage.setItem(key,'hidden');else localStorage.removeItem(key)}catch{}
+ unityNotice=null
+}
+function unityPanel(w){
+ if(w.singularity||!['map','surface'].includes(P.mode))return ''
+ let u=w.unity
+ if(u?u.owner!==P.id:!unityAvailable(w,P))return ''
+ if(unityCollapsed())return tab==='Build'?btn(u?'Resume Geometric Unity · '+u.nodes.length+'/13':'Review Geometric Unity','unityShow'):''
+ let n=u?.nodes.length||0,next=u?unityNext(w):null,cost=unityCost(n)
+ let missing=Object.entries(cost).filter(([r,q])=>P.bag[r]<q).map(([r,q])=>(q-P.bag[r])+' '+r)
+ let body='<h2>Geometric Unity'+(u?' · '+n+'/13':'')+'</h2>'
+ if(!u){
+  body+='<p>Optional experiment · The 13 nodes can replace buildings. Completing the array triggers an irreversible collapse.</p><p>First node · '+costText(cost)+'</p>'
+  body+=btn('Plan array','unityStart')+btn('Not now','unityHide')
+ }else{
+  body+='<progress max="13" value="'+n+'"></progress><p>Next · '+sector(next)+' · '+costText(cost)+'</p>'
+  if(missing.length)body+='<p role="status">Still needed · '+missing.join(' · ')+'</p>'+btn('Open economy','tab','Trade')
+  else body+=btn(n===12?'Build final node and trigger collapse':'Assemble node '+(n+1),'unityNode',next,'main')
+  body+=btn('Hide blueprint','unityHide')+btn('Abandon blueprint','unityCancel')
+ }
+ if(unityNotice?.key===unityKey())body+='<p role="status">'+unityNotice.message+'</p>'
+ return '<div class="agenda" id="unityPanel">'+body+'</div>'
+}
+function requestUnity(op,i){
+ if(busy){
+  // Preserve a single click across background sync. Never apply it to a
+  // different save, planet or newly advanced node.
+  pendingUnity??={op,i,key:unityKey(),center:S.w.unity?.center,count:S.w.unity?.nodes.length,at:performance.now()}
+  return
+ }
+ unityNotice=null
+ return send(op,op==='unityNode'?{i}:{})
+}
+function flushUnity(){
+ let job=pendingUnity
+ pendingUnity=null
+ if(!job||!P||!S?.w||job.key!==unityKey()||menu.open||unityCollapsed()||
+    S.w.singularity||job.center!==S.w.unity?.center||job.count!==S.w.unity?.nodes.length||
+    performance.now()-job.at>10000)return
+ requestUnity(job.op,job.i)
+}
 function render(){
  if(cinema)return watchUI()
  let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
@@ -289,9 +358,9 @@ function render(){
  if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
  if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
- if(unityAvailable(w,P))body='<div class="agenda"><h2>Geometric Unity</h2><p>Researchers propose a symmetrical, thirteen-node mass array. Follow the guided blueprint. Construction may replace existing parcels and the experiment is irreversible once completed.</p>'+btn('Build Geometric Unity (optional)','unityStart','','main')+'<p>Ignore this experiment to continue normal development and discover space travel.</p>'+'</div>'+body;
- if(w.unity?.owner===id&&!w.singularity)body='<div class="agenda"><h2>Geometric Unity · '+w.unity.nodes.length+'/13</h2><progress max="13" value="'+w.unity.nodes.length+'"></progress><p>Mass '+w.unity.mass+' · Next: '+sector(unityNext(w))+'</p>'+btn('Assemble next node','unityNode',unityNext(w),'main')+btn('Abandon blueprint','unityCancel')+'</div>'+body;
- if(w.singularity&&!w.singularity.done)body='<div class="agenda"><h2>Gravitational anomaly</h2><p>Event horizon expanding · '+w.singularity.consumed+' parcels consumed.</p></div>'+body;
+ // Leave the normal guided action first, including on small screens.
+ body+=unityPanel(w)
+ if(w.singularity&&!w.singularity.done)body='<div class="agenda"><h2>Gravitational anomaly</h2><p>Event horizon expanding · '+w.singularity.consumed+' parcels consumed.</p>'+((w.singularity.owner??w.unity?.owner)===id&&!w.singularity.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body;
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
@@ -326,9 +395,18 @@ document.onclick=e=>{
  }
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
+ if(op==='showSingularity')return updateSingularityPrompt(true)
  if(op==='closeSingularity'){document.getElementById('singularityPrompt')?.remove();return}
- if(op==='unityNode')return send(op,{i:+v})
- if(['unityStart','unityCancel','singularityObserve','singularityRebirth','singularityTundra'].includes(op))return send(op,{})
+ if(op==='unityHide'||op==='unityShow'){
+  pendingUnity=null
+  setUnityCollapsed(op==='unityHide')
+  render()
+  if(op==='unityHide'){panel.scrollTop=0;tell('Geometric Unity hidden · Resume in Build')}
+  else $('unityPanel')?.scrollIntoView({block:'nearest'})
+  return
+ }
+ if(['unityStart','unityNode','unityCancel'].includes(op))return requestUnity(op,+v)
+ if(['singularityObserve','singularityRebirth','singularityTundra'].includes(op))return send(op,{})
  if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
  if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
@@ -562,10 +640,12 @@ function openProgressPrompt(kind){
  el.innerHTML+=btn('Not yet','closeProgressPrompt');document.body.append(el);
 }
 
-let compressionWarningKey='',dematOutcomeSeen='';
+let compressionTimer,dematOutcomeSeen='';
 function updateCompressionWarning(){
  let a=S?.w?.compression,el=document.getElementById('compressionWarning');
- if(!a||a.mass<60){el?.remove();compressionWarningKey='';return}
+ clearTimeout(compressionTimer)
+ if(!a||a.mass<50||S.w.singularity||Date.now()+offset-a.last>3000){el?.remove();return}
  if(!el){el=document.createElement('div');el.id='compressionWarning';el.style.cssText='position:fixed;z-index:9501;top:12%;left:50%;transform:translateX(-50%);width:min(420px,90vw);padding:13px;background:#301c20ef;color:#ffe2bd;border:1px solid #ec8058;border-radius:9px;pointer-events:none';document.body.append(el)}
- el.innerHTML='<strong>Dematerializer mass reaching critical weight</strong><p>Local gravitational compression · '+Math.round(a.mass)+'% critical mass. Release the beam to stabilize or continue to trigger a singularity.</p><progress max="100" value="'+a.mass+'" style="width:100%"></progress>';
+ compressionTimer=setTimeout(()=>el.remove(),Math.max(0,a.last+3000-Date.now()-offset))
+ el.innerHTML='<strong>Dematerializer mass reaching critical weight</strong><p>Local gravitational compression · '+Math.round(a.mass)+'% critical mass. Stop for 3 seconds to cool down. Keep firing here to trigger a black hole and the Age of Ash and Ice.</p><progress max="100" value="'+a.mass+'" style="width:100%"></progress>';
 }

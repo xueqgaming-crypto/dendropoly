@@ -870,7 +870,7 @@ function animalSliceProgress(a,now){let key=a.wild?'wild'+a.seed:a.type+':'+a.or
 
 let terrainTool='harvest',desktopTool='grow',desktopMouseButton=-1;
 function operateTerrainBeam(now){
- if(!S?.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
+ if(!S?.w||S.w.singularity&&!S.w.singularity.done||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);
  clearCut();stewardshipBeam={kind:'excavate',point,at:now};
  if(!point||busy||now<beamNext)return;

@@ -7,7 +7,7 @@ function advance(s,steps){
  for(let [key,w] of Object.entries(s.worlds)){
  let k=+key,c={}
  stepSingularity(s,w,k)
- if(w.compression&&!w.singularity&&s.time+(j+1)*5000-w.compression.last>10000){w.compression.mass=Math.max(0,w.compression.mass-12);if(!w.compression.mass)delete w.compression}
+ if(w.compression&&!w.singularity&&s.time+(j+1)*5000-w.compression.last>3000){w.compression.mass=Math.max(0,w.compression.mass-12);if(!w.compression.mass)delete w.compression}
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
  let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
  let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
@@ -118,6 +118,7 @@ function actCore(s,p,a,now){
  p.genesis={day:s.day};p.pop=Math.max(2,p.pop||0);return
  }
  if(op==='singularityTundra'){
+ check(!w?.singularity?.automatic,'Collapse already in progress')
  check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id&&w.singularity.choice!=='rebirth','No active gravitational anomaly');
  w.singularity.choice='tundra';w.singularity.tundraAt=now+8000;return
  }
@@ -163,6 +164,7 @@ function actCore(s,p,a,now){
  credit(p,{wood:12,food:8,seed:10,water:4});return
  }
  if(op==='excavate'){
+ check(!w?.singularity||w.singularity.done,'Collapse already in progress')
  check(w&&['map','surface'].includes(m)&&validPlot(i),'Aim within the world');
  check(now-(p.excavateAt||0)>=450,'Excavator recharging');
  check(!t||t.id==null||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this parcel');
@@ -594,7 +596,7 @@ function termiteDay(s,w,k,time){
 
 function stepSingularity(s,w,k){
  let a=w.singularity;
- if(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<36)return;
+ if(!a?.done&&(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<36))return;
  if(a&&!a.done){
  let age=s.day-a.start;if(age<2)return;
  a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
@@ -631,8 +633,8 @@ function clearHarvestParcel(w,i){
 function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.singularity)return;
  let a=w.compression;
- if(!a||a.owner!==p.id||Math.hypot(x-a.x,z-a.z)>.65||now-a.last>10000)a=w.compression={owner:p.id,center:i,x,z,mass:0,last:now};
- a.last=now;a.mass=Math.min(100,a.mass+2);
+ if(!a||a.owner!==p.id||Math.hypot(x-a.x,z-a.z)>.65||now-a.last>3000)a=w.compression={owner:p.id,center:i,x,z,mass:0,last:now};
+ a.last=now;a.mass=Math.min(100,a.mass+10);
  if(a.mass>=60){
  let radius=.45+(a.mass-60)*.045;
  for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
@@ -643,5 +645,5 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
  }
  }
- if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',center:a.center,start:s.day,radius:1.5,mass:100,consumed:0};delete w.compression}
+ if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',automatic:true,choice:'tundra',tundraAt:now+5000,center:a.center,start:s.day,radius:1.5,mass:100,consumed:0};delete w.compression}
 }
