@@ -46,7 +46,7 @@ function materialize(model){
    // Preserve original alpha cutoff for authored fur cards.
    if(m.transparent&&m.map){m.alphaTest=Math.max(.30,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
    if(role==='fur'&&m.roughness!==undefined){m.roughness=.91;m.metalness=0}
-   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(.18)
+   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(.11)
    if(role==='eye'&&m.roughness!==undefined){m.roughness=.36;m.metalness=0}
    return m
   }
@@ -96,9 +96,70 @@ function nativeForward(model,box){
 function faceSmooth(a,b,v){let t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 function faceCoordinates(x,y,z,n,b){
  const u=(x-b[0])/(b[1]-b[0]),v=(b[3]-y)/(b[3]-b[2]),d=(z-b[4])/(b[5]-b[4])
- const w=.88*faceSmooth(.30,.76,d)*faceSmooth(.08,.70,n)*faceSmooth(0,.10,u)*faceSmooth(0,.10,1-u)*faceSmooth(0,.10,v)*faceSmooth(0,.10,1-v)
+ const w=.76*faceSmooth(.30,.76,d)*faceSmooth(.08,.70,n)*faceSmooth(0,.10,u)*faceSmooth(0,.10,1-u)*faceSmooth(0,.10,v)*faceSmooth(0,.10,1-v)
  return [Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)),w]
 }
+// Rest-pose proportional correction. The same continuous deformation is
+// applied to the coat, muzzle, eyes and accessories before skinning, so the
+// original animation weights, UVs and all face parts stay aligned.
+function yuzuHeadShape(x,y,z,H){
+ const side=Math.abs(x)/H,up=y/H,forward=z/H
+ const cheek=Math.exp(-Math.pow((up+.035)/.095,2))*Math.exp(-Math.pow((forward-.105)/.12,2))
+ const forehead=Math.exp(-Math.pow((up-.085)/.12,2))*Math.exp(-Math.pow((forward-.025)/.16,2))
+ const nose=faceSmooth(.04,.20,forward)*Math.exp(-Math.pow((up+.045)/.14,2))
+ const ear=faceSmooth(.12,.29,up)*(1-faceSmooth(.04,.15,forward))
+ const central=Math.exp(-Math.pow(side/.17,2))
+ return [x*(1+.11*cheek-.055*forehead-.07*ear),y+H*(.018*forehead-.009*nose*central+.012*ear),z-H*.027*nose+.009*H*cheek]
+}
+function sculptGuardianHead(model,box,forward){
+ const H=box.max.y-box.min.y
+ if(!Number.isFinite(H)||H<=0)return
+ const F=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward)),R=new THREE.Vector3(F.z,0,-F.x)
+ let head;model.traverse(o=>{if(!head&&o.isBone&&/head|skull/i.test(o.name)&&!/tip|end|nub/i.test(o.name))head=o})
+ if(!head)return
+ const origin=head.getWorldPosition(new THREE.Vector3()),v=new THREE.Vector3(),local=new THREE.Vector3()
+ const belongs=b=>{for(let p=b;p;p=p.parent)if(p===head)return true;return false}
+ const component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
+ model.traverse(o=>{
+  if(!o.isMesh||!o.geometry?.attributes.position)return
+  const old=o.geometry,ps=old.attributes.position,si=old.attributes.skinIndex,sw=old.attributes.skinWeight
+  const rigid=belongs(o),selected=o.isSkinnedMesh?o.skeleton.bones.map(belongs):null
+  if(!rigid&&!selected?.some(Boolean))return
+  const g=old.clone(),p=g.attributes.position,n=g.attributes.normal,inv=o.matrixWorld.clone().invert()
+  const toWorldNormal=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),toLocalNormal=new THREE.Matrix3().getNormalMatrix(inv)
+  const normal=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),N=new THREE.Vector3()
+  const q=(x,y,z,w)=>{
+   const t=yuzuHeadShape(x,y,z,H)
+   return [x+(t[0]-x)*w,y+(t[1]-y)*w,z+(t[2]-z)*w]
+  }
+  for(let i=0;i<p.count;i++){
+   let weight=rigid?1:0
+   if(!rigid&&si&&sw)for(let k=0;k<4;k++)if(selected[component(si,i,k)])weight+=component(sw,i,k)
+   if(weight<.01)continue
+   v.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld).sub(origin)
+   const x=v.dot(R),y=v.y,z=v.dot(F)
+   if(Math.abs(x)>H*.42||Math.abs(y)>H*.50||Math.abs(z)>H*.46)continue
+   const w=faceSmooth(.05,.85,weight),t=q(x,y,z,w)
+   local.copy(origin).addScaledVector(R,t[0]).addScaledVector(F,t[2]);local.y+=t[1];local.applyMatrix4(inv)
+   p.setXYZ(i,local.x,local.y,local.z)
+   // Transform the authored smooth normal using the local deformation
+   // Jacobian. Do not regenerate split normals at UV seams.
+   if(n){
+    const step=H*.0007,tx=q(x+step,y,z,w),ty=q(x,y+step,z,w),tz=q(x,y,z+step,w)
+    a.set((tx[0]-t[0])/step,(tx[1]-t[1])/step,(tx[2]-t[2])/step)
+    b.set((ty[0]-t[0])/step,(ty[1]-t[1])/step,(ty[2]-t[2])/step)
+    c.set((tz[0]-t[0])/step,(tz[1]-t[1])/step,(tz[2]-t[2])/step)
+    normal.fromBufferAttribute(old.attributes.normal,i).applyMatrix3(toWorldNormal).normalize()
+    const nx=normal.dot(R),ny=normal.y,nz=normal.dot(F)
+    N.crossVectors(b,c).multiplyScalar(nx).addScaledVector(new THREE.Vector3().crossVectors(c,a),ny).addScaledVector(new THREE.Vector3().crossVectors(a,b),nz).normalize()
+    normal.copy(R).multiplyScalar(N.x).addScaledVector(F,N.z);normal.y=N.y;normal.applyMatrix3(toLocalNormal).normalize()
+    n.setXYZ(i,normal.x,normal.y,normal.z)
+   }
+  }
+  p.needsUpdate=true;if(n)n.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g
+ })
+}
+
 function referenceFaceFit(model,box,forward){
  if(!referenceFace)return
  const H=box.max.y-box.min.y,F=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward)),R=new THREE.Vector3(F.z,0,-F.x)
@@ -154,7 +215,7 @@ function addScarf(model,box,forward){
  if(!neck)model.traverse(o=>{if(!neck&&o.isBone&&/neck/i.test(o.name))neck=o})
  if(!neck)return
  model.updateMatrixWorld(true)
- const width=Math.min(box.max.x-box.min.x,box.max.z-box.min.z),r=width*.245,center=neck.getWorldPosition(new THREE.Vector3())
+ const width=Math.min(box.max.x-box.min.x,box.max.z-box.min.z),r=width*.225,center=neck.getWorldPosition(new THREE.Vector3())
  const group=new THREE.Group()
  group.position.copy(model.worldToLocal(center.clone()));group.position.y-=r*.28;group.rotation.y=forward
  const neckAxis=new THREE.Vector3(0,.75,.66).normalize()
@@ -163,13 +224,13 @@ function addScarf(model,box,forward){
  const cloth=new THREE.MeshStandardMaterial({map:scarfTexture(),color:0xffffff,roughness:.96,side:THREE.DoubleSide})
  const embroidered=cloth.clone();embroidered.map=scarfTexture(true)
  const gold=new THREE.MeshStandardMaterial({color:0xdca43b,metalness:.75,roughness:.35})
- const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*.19,16,64),cloth)
- ring.scale.set(1,.92,1.13);ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),neckAxis);group.add(ring)
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*.14,16,64),cloth)
+ ring.scale.set(1,.84,1.12);ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),neckAxis);group.add(ring)
  const fold=new THREE.Mesh(new THREE.TorusGeometry(r*.96,r*.085,10,48),cloth);fold.position.copy(neckAxis).multiplyScalar(r*.13);fold.quaternion.copy(ring.quaternion);group.add(fold)
  const knot=new THREE.Mesh(new THREE.SphereGeometry(r*.38,16,12),cloth)
  knot.scale.set(.80,.50,.45);knot.position.set(0,-r*.40,r*.89);group.add(knot)
  for(const side of [-1,1]){
-  const geo=new THREE.PlaneGeometry(r*.56,r*1.16,10,20),p=geo.attributes.position
+  const geo=new THREE.PlaneGeometry(r*.51,r*1.16,10,20),p=geo.attributes.position
   for(let i=0;i<p.count;i++){
    const u=p.getX(i)/(r*.56)+.5,v=.5-p.getY(i)/(r*1.16)
    p.setXYZ(i,side*r*.34*v+(u-.5)*r*(.44+.15*v),-v*r*1.16,r*(.06*Math.sin(u*6.28+v*2.2)+.17*v*v))
@@ -178,7 +239,7 @@ function addScarf(model,box,forward){
   const tie=new THREE.Mesh(geo,side===1?embroidered:cloth)
   tie.position.set(side*r*.07,-r*.39,r*.92);group.add(tie)
  }
- const bell=new THREE.Mesh(new THREE.SphereGeometry(r*.14,20,16),gold)
+ const bell=new THREE.Mesh(new THREE.SphereGeometry(r*.115,20,16),gold)
  bell.position.set(0,-r*.73,r*1.03);group.add(bell)
  model.add(group);model.updateMatrixWorld(true);neck.attach(group)
 }
@@ -189,13 +250,14 @@ function makeActor(renderer){
  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3())
  if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid guardian model bounds')
  const forward=nativeForward(model,box)
+ try{sculptGuardianHead(model,box,forward)}catch(e){console.warn('Yuzu anatomical fit:',e.message)}
  try{referenceFaceFit(model,box,forward)}catch(e){console.warn('Reference face fit:',e.message)}
  addScarf(model,box,forward)
  const factor=.96/size.y,center=box.getCenter(new THREE.Vector3())
  model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z))
  const normalized=new THREE.Group();normalized.scale.setScalar(factor);normalized.add(model);root.add(normalized);scene.add(root)
- scene.add(new THREE.HemisphereLight(0xfff1df,0x748391,2.05))
- const key=new THREE.DirectionalLight(0xfff1db,2.1);key.position.set(-3,5,4);scene.add(key)
+ scene.add(new THREE.HemisphereLight(0xfff0df,0x8b8073,1.65))
+ const key=new THREE.DirectionalLight(0xfff1db,1.75);key.position.set(-3,5,4);scene.add(key)
  const rim=new THREE.DirectionalLight(0xcddfff,.9);rim.position.set(3,2,-4);scene.add(rim)
  const mixer=new THREE.AnimationMixer(model),actions=new Map()
  for(const clip of source.animations)actions.set(clip.name.toLowerCase(),mixer.clipAction(clip))
@@ -264,7 +326,7 @@ function nativeSurface(gl){
   vec3 light=normalize(vec3(-.45,.74,-.48)),eye=-normalize(V);
   float lambert=max(0.,dot(n,light)),rim=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
   float spec=pow(max(0.,dot(n,normalize(light+eye))),mix(42.,7.,roughness));
-  vec3 rgb=c.rgb*(.78+.32*lambert+.07*max(0.,n.y))+vec3(1.,.92,.78)*(.075*rim+.18*(1.-roughness)*spec);
+  vec3 rgb=c.rgb*(.74+.38*lambert+.08*max(0.,n.y))+vec3(1.,.92,.78)*(.045*rim+.18*(1.-roughness)*spec);
   rgb+=vec3(.95,.92,.84)*eyeDetail*.13*pow(max(0.,dot(n,normalize(light+eye))),32.);
   rgb*=1.-storm*.15;
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
