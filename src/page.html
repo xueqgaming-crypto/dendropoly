@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dendropoly</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#5a816d;color:#183e35;font:14px/1.45 system-ui;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}button,select{font:inherit;font-weight:550;border:0;cursor:pointer;border-radius:9px;padding:10px 13px;color:inherit;background:#e6ebde}button:hover,button.active{background:#cfeaa1;color:#143b31}button:active{transform:translateY(1px)}button:focus-visible{outline:3px solid #edaa45}
+header,nav,aside,#tools,#feed{position:fixed;border:1px solid #ffffff4a;box-shadow:0 6px 22px #12372a22;border-radius:16px}
+header,nav,#tools{background:#102f29f5;color:#fffef3;padding:7px;display:flex;align-items:center;gap:4px}
+header{left:20px;right:20px;top:18px;padding-left:16px}
+strong{font:24px Georgia;letter-spacing:-.6px}svg{vertical-align:middle}header span{margin:0 auto 0 12px;white-space:nowrap;overflow:auto;color:#dfead4;font-variant-numeric:tabular-nums}header button,nav button,#tools button{background:transparent;white-space:nowrap}#invite{background:#def3ac;color:#183c32}
+aside{top:94px;right:20px;width:287px;max-height:calc(100% - 122px);overflow:auto;background:#fcfcf2f7;padding:20px}
+h1{font:28px/1.05 Georgia;margin:8px 0 13px}h2{font-size:15px;margin:16px 0 6px}small{font-size:11px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase;color:#477562}p{margin:8px 0;color:#50665a;font-size:13px}
+aside button{margin:4px 0;width:100%;text-align:left}aside button b{float:right;font-size:12px}aside button span{display:block;font-size:12px;font-weight:400}
+hr{border:none;border-top:1px solid #d6dbcb;margin:16px 0}.main{background:#174e41;color:white;text-align:center}progress{accent-color:#38805d;width:100%;height:10px}nav{bottom:20px;left:calc(50% - 145px);transform:translateX(-50%);max-width:calc(100% - 320px);overflow:auto}#tools{left:20px;top:94px;flex-direction:column}#tools button{font-size:18px;width:40px;padding:7px}#feed{bottom:96px;left:calc(50% - 145px);transform:translateX(-50%);background:#fffce6;color:#223e30;padding:10px 16px;max-width:70%}#feed:empty,[hidden]{display:none!important}
+body.fp aside{top:auto;bottom:18px;width:246px;max-height:58%;opacity:.94}body.fp nav{left:20px;transform:none}body.fp #tools{display:none}
+@media(max-width:1100px){header span{font-size:12px}nav button{padding:9px;font-size:12px}}
+@media(max-width:740px){header{top:6px;left:6px;right:6px;flex-wrap:wrap;padding:5px 10px}header span{order:4;width:100%;margin:0}strong{margin-right:auto;font-size:20px}header button{padding:6px}aside,body.fp aside{left:8px;right:8px;width:auto;bottom:69px;max-height:33%;top:auto;padding:12px}nav,body.fp nav{bottom:6px;left:6px;right:6px;max-width:none;transform:none}#tools{top:85px;left:7px}#feed{bottom:45%;left:50%}h1{font-size:21px}}
+.gamefocus{outline:3px solid #e8a434;outline-offset:1px}#pad{position:fixed;top:78px;left:11%;padding:5px 9px;background:#103d32db;color:white;border-radius:8px;font-size:12px;white-space:pre-wrap;max-width:60%;pointer-events:none}
+#climate{position:fixed;inset:0;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 1.8s;background:linear-gradient(155deg,#08182cc4,#233c55a1 40%,#6a89966b 73%,#1b385277)}
+#climate.active{opacity:1}#climate canvas{opacity:0}#climate .rain{position:absolute;inset:-480px -480px -480px 0;animation:fall linear infinite paused}
+#climate.active .rain{animation-play-state:running}
+#climate:before{content:"";position:absolute;inset:-20% -50%;background:radial-gradient(ellipse at 64% 24%,#0d2238ab,transparent 45%),radial-gradient(ellipse at 45% 61%,#cfedf83d,transparent 32%);animation:gust 7s ease-in-out infinite alternate paused}
+#climate.active:before{animation-play-state:running}
+#climate.reduce .rain,#climate.reduce:before{display:none}
+@keyframes fall{to{transform:translate3d(-120px,480px,0)}}
+@keyframes gust{to{transform:translate3d(-15%,4%,0)}}
+#compass,#traverse{display:none;position:fixed;left:50%;transform:translateX(-50%);background:#102c2dc2;color:#fff8da;padding:6px 20px;border-radius:30px;pointer-events:none;letter-spacing:2px;font-size:12px}#compass{top:84px}#traverse{bottom:22px;letter-spacing:.5px}
+.walking #compass,.immersive #traverse{display:block}
+.immersive #compass{top:18px}.immersive header,.immersive nav,.immersive aside{display:none}
+#belt{display:none;position:fixed;bottom:85px;left:50%;transform:translateX(-50%);color:#fff;background:#142e29eb;padding:10px;border-radius:12px;text-align:center;white-space:nowrap;font-size:12px;pointer-events:none}
+.construct #belt{display:block}.construct #traverse{display:none}
+#belt span{border-bottom:5px solid;padding:7px;display:inline-block;margin:2px;border-radius:5px}
+#belt .chosen{background:#fff9da;color:#14372b}#belt div{margin-top:7px}
+.immersive #belt{bottom:18px}
+@media(max-width:720px){#belt{font-size:10px;white-space:normal;bottom:43%;width:96%}}
+#frontier{position:fixed;left:50%;top:126px;transform:translateX(-50%);color:#faffde;background:#193d34dd;font-size:13px;padding:7px 15px;border-radius:20px;pointer-events:none;white-space:nowrap}.immersive #frontier{top:56px}.agenda{padding:12px;border-radius:10px;background:#e9f0df;font-size:13px;margin-bottom:12px}.agenda progress{display:block;margin:7px 0}
+.fieldselect{margin-bottom:15px}.fieldselect select{width:100%;margin-top:5px}.walking aside{width:280px;max-height:70%;bottom:84px}.walking nav{max-width:calc(100% - 40px)}@media(max-width:740px){.walking aside{width:auto;max-height:38%;bottom:66px}}
+#controller{font-size:12px;color:#d3fca5}
+.walking #pad{top:auto;bottom:80px;left:18px;max-width:40%}.immersive #pad{bottom:14px;max-width:95%}.immersive:has(#pad:not([hidden])) #traverse{display:none}.immersive.construct #pad{display:none}
+@media(max-width:740px){#controller{padding:3px}#live{display:none}}
+ .showtime{color:#e0f5b8;text-decoration:none;white-space:nowrap;font-weight:600;padding:8px}
+.cinema .showtime,.cinema #tools{display:none}.cinema aside{background:#fbfbef}.cinema .agenda{background:#173e35;color:#fffdf0}.cinema .agenda p,.cinema .agenda small{color:#d5eeb8}.cinema progress{accent-color:#c5eb91}
+.ledger{display:grid;grid-template-columns:2fr 1fr 1fr;border-bottom:1px solid #dee3d8;padding:4px 0;text-align:right;font-variant-numeric:tabular-nums}.ledger b{text-align:left}.ledger strong{font:600 14px system-ui}.warning{color:#994320}.branch{border-left:2px solid #a1be8a;padding:12px 0 8px 14px}.branch h2{margin:4px 0}.today{background:#edf1dd;border-color:#296744}.goal{padding:2px}.agenda button:not(.main){text-align:center;font-size:12px;padding:4px}
+@media(max-width:520px){header svg,#controller{display:none}.showtime{font-size:11px;padding:3px}header button{font-size:11px}}
+#atlas{position:fixed;bottom:94px;left:20px;pointer-events:none;background:#102f29f5;color:#dfead4;padding:12px;border-radius:16px;border:1px solid #ffffff4a;box-shadow:0 6px 22px #12372a22;font-size:13px;font-weight:600}
+#atlas svg{display:block;margin-bottom:6px}
+@media(max-width:740px){#atlas{bottom:auto;top:92px;left:7px;padding:7px;font-size:10px}#atlas svg{width:118px;height:43px}}
+.choosing #tools,.choosing nav,.choosing #invite,.choosing #controller{display:none}.choosing canvas{pointer-events:none}.choosing aside{top:50%;transform:translateY(-50%)}@media(max-width:740px){.choosing aside{top:auto;bottom:10px;max-height:52%;transform:none}}
+</style>
+<canvas aria-label="World view"></canvas>
+<div id="frontier" hidden></div><div id="belt"></div><div id="compass"></div><div id="traverse">Wheel out　Map　　 Tab　Manage　　 L　Life　　 M　Miso　　 E　Scan　　 Shift　Sprint　　 Space　Jump　　 Esc　Menu</div><header><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#cfea92" stroke-width="1.6"><path d="M16 31V13M16 27Q1 26 3 10Q17 13 16 27ZM17 22Q15 4 31 3Q32 18 17 22ZM17 22L26 10M16 27L8 17"/></svg><strong>Dendropoly</strong><span id="stats">Opening world…</span><small id="live" style="color:#d4f796;white-space:nowrap">Connecting</small><button id="controller" data-op="tab" data-v="Settings" title="Connect a gamepad and press any button">○ Pad</button><button id="sound" aria-label="Toggle sound">♫ Off</button><a class="showtime" href="?watch" target="_blank" rel="noopener">▶ Watch AI</a><button data-op="menu" aria-label="Main menu">☰</button><button id="invite">Invite +</button></header>
+<section id="tools"><button title="Find wildlife" aria-label="Find wildlife on map" data-op="find"><svg width="20" height="21" viewBox="0 0 20 21" fill="#d4f796"><ellipse cx="3" cy="8" rx="2" ry="3"/><ellipse cx="7.5" cy="4" rx="2" ry="3"/><ellipse cx="13" cy="4" rx="2" ry="3"/><ellipse cx="17" cy="8" rx="2" ry="3"/><path d="M4 16Q10 2 16 16Q18 22 10 19Q1 22 4 16"/></svg></button><button title="Shape terrain" data-op="tab" data-v="Terrain">△</button><button title="Rotate left" data-turn="-1">↶</button><button title="Rotate right" data-turn="1">↷</button><button title="Zoom in" data-zoom="1.18">+</button><button title="Zoom out" data-zoom=".85">−</button><button title="Soil fertility" id="soil">◩</button><button title="Center" id="center">⌖</button></section>
+<div id="atlas" hidden></div><div hidden id="pad"></div><aside id="panel">Opening your valley…</aside><nav id="dock"></nav><div id="feed" role="status"></div>
+<script>/*GAME*/</script></html>

@@ -1,0 +1,15 @@
+{
+  "name": "dendropoly",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node local.mjs",
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "start": "node local.mjs",
+    "test": "for f in *test.mjs; do node \"$f\" || exit 1; done"
+  },
+  "engines": {
+    "node": ">=22.13.0 <23"
+  }
+}

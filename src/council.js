@@ -1,0 +1,97 @@
+function costText(cost){return Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')}
+function recommend({p,w,colonies,day}){
+ let e=p.era,b=p.bag,k=p.k,u=w?.life,c=w&&counts(w,p.id),own=Object.keys(w?.tiles||{}).map(Number).filter(i=>w.tiles[i].id===p.id)
+ let step=(label,op,opts={},why='')=>({label,op,opts,why}),wait=label=>step(label,'wait')
+ if(p.ride!=null)return wait('Your pilot controls the ship')
+ if(p.mode==='flight'){
+ let i=Array.from({length:e>=8?32:4},(_,i)=>i).find(i=>!colonies.includes(i))
+ if(i==null)return wait('Choose a home to revisit')
+ if(p.dest!==i)return step('Set course for '+planet(i).name,'aim',{i})
+ if(Math.hypot(...target(i).map((x,j)=>x-p.pos[j]))<12)return step('Land on '+planet(i).name,'land')
+ return p.parts.includes('Navigator')&&b.power>=2?step('Autopilot · 2 power','auto'):wait('Fly toward the beacon')
+ }
+ if(p.mode==='surface'&&!c?.land){
+ let scanned=p.scans[k+'-'+Math.floor(p.pos[0])+'-'+Math.floor(p.pos[2])]
+ return !scanned?step('Survey landing site','scan'):b.wood>=(p.parts.includes('Seed bank')?3:8)?step('Found colony','settle'):step('Return home for wood','rescue')
+ }
+ function relief(){return p.coins>=4?step('Restore watershed · 4 credits','restore',{},'Replenish soil and water, remove vines. Health updates next day.'):wait('Saving 4 credits for restoration')}
+ function need(cost){
+ for(let [r,n] of Object.entries(cost))if(b[r]<n){
+ let why='Need '+n+' '+r+' · '+b[r]+' stored'
+ if((p.flow?.[r]||0)>0)return wait(why+' · +'+p.flow[r]+'/day')
+ if(r==='ore'){
+ let i=own.find(i=>!w.tiles[i].mined)
+ if(i!=null&&w.health>=50)return step('Mine '+(5+lot(i,k).ore)+' ore','mine',{i},why+' · −6 purity, −5 soil')
+ }
+ if(['seed','food','wood'].includes(r)&&day>=(p.forage||0))return step('Forage for supplies','forage',{},why)
+ if(resources.indexOf(r)<e+4){
+ let give=['seed','wood','food','water','power','data'].filter(x=>x!==r&&b[x]>=5+(cost[x]||0)).sort((x,y)=>b[y]-b[x])[0]
+ if(give)return step('Trade 5 '+give+' for '+Math.max(1,Math.floor(5*quote(p,give)/quote(p,r)))+' '+r,'swap',{r:give,v:r},why)
+ }
+ if(r==='alloy'&&c.mill&&!b.ore)return need({ore:1})
+ if(['tech','alloy','power','sample'].includes(r)&&colonies.length===1){
+ let project={tech:'tower',alloy:'mill',power:'sun',sample:'lab'}[r]
+ if(!c[project]&&e>=plans[project][1])return construct(project)
+ if(['tech','alloy'].includes(r)&&!c.sun)return construct('sun')
+ }
+ return wait(why+' · Check Economy')
+ }
+ }
+ function construct(v){
+ // Favor connected sites and cluster related uses without moving existing buildings.
+ let neighbors={pool:['grove'],bloom:['grove'],trail:['bloom','grove'],den:['grove','trail'],home:['trail','bloom'],lab:['home','bloom'],sun:['pool','lab'],mill:['sun'],tower:['lab','mill'],port:['mill','tower'],relay:['home','tower'],ark:['grove','lab'],cloud:['sun','pool'],nexus:['home','grove']}[v]||[]
+ function fit(j){
+ let score=0,links=0,nearest=4
+ for(let a of own){
+ let d=Math.abs(tx(a)-tx(j))+Math.abs(tz(a)-tz(j)),kind=w.tiles[a].kind
+ if(d===1&&kind!=='pool')links++
+ if(neighbors.includes(kind))nearest=Math.min(nearest,d)
+ if((v==='mill'||v==='port')&&['den','home','grove'].includes(kind)&&d<3)score+=(3-d)*5
+ }
+ return score+nearest*4-(links?9+Math.min(links,3)*2:0)
+ }
+ let i=own.filter(i=>w.tiles[i].kind==='plot'&&!w.houses?.[i]&&!w.tiles[i].yard).sort((a,b)=>fit(a)-fit(b))[0]
+ let name=plans[v][0],cost=plans[v][2]
+ if(i!=null)return need(cost)||step('Build '+name,'build',{i,v},costText(cost))
+ let home=own.find(j=>w.tiles[j].kind==='home')??own[0]??spawn[p.id],best=Infinity
+ for(let j=0;j<(i==null?4446:324);j++){
+ if(!validPlot(j))continue
+ if(!(j===spawn[p.id]&&!w.tiles[j]&&lot(j,k).h>0||canExpand(w,j,k))||w.marks[j]&&w.marks[j].kind!==v)continue
+ let score=fit(j)+Math.hypot(tx(j)-tx(home),tz(j)-tz(home))*3+lot(j,k).cost-(w.marks[j]?4:0)
+ if(!own.length&&j===spawn[p.id])score=-100
+ if(score<best){best=score;i=j}
+ }
+ if(i==null)return wait('No free land · repurpose a parcel in Build')
+ let r=['seed','wood','food'].sort((x,y)=>b[y]-b[x])[0],price=Math.ceil(lot(i,k).cost*({seed:1.25,wood:1,food:.65})[r])
+ return need({[r]:price})||step((w.picked?.[i]?'Settle':'Harvest & settle')+' · −'+price+' '+r,'buy',{i,r},'For '+name+(w.marks[i]?' · Miso planted it here':''))
+ }
+ function introduce(v,min=1){
+ let [name,hab,deps,n,r]=web[v]
+ if(hab&&!Object.values(w.tiles).some(t=>t.kind===hab))return construct(hab)
+ for(let d of deps)if(u[d]<3)return introduce(d,3)
+ if(missing(w,v))return relief()
+ if(u[v]>=1&&u[v]<min)return need({food:2})||step('Reinforce '+name,'nursery',{v},'2 food · rebuild the food chain')
+ return need({[r]:n})||step('Introduce '+name,'stock',{v},n+' '+r+' · '+web[v][5])
+ }
+ if(!c.land)return construct('grove')
+ if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
+ let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
+ if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
+ if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
+ let v=todo.includes('worlds')?'worlds':todo[0]
+ if(plans[v])return construct(v)
+ if(web[v])return introduce(v)
+ if(v==='predator'||v==='residents'&&todo.includes('predator'))return introduce('cat')
+ if(v==='residents'){
+ if(w.health<45)return relief()
+ return need({food:1,water:1})||wait('Moving in · '+p.pop+'/3 residents')
+ }
+ if(v==='Drive'||v==='worlds'&&!p.parts.includes('Navigator')){
+ if(!c.port)return construct('port')
+ let part=v==='Drive'?parts.find(x=>!p.parts.includes(x)):'Navigator',task=shipTask(p,part)
+ return need(task.cost)||step(task.label,'part',{v:part},costText(task.cost)+' · '+shipCount(p)+'/48 stages')
+ }
+ if(v==='worlds')return need({power:p.parts.includes('Battery')?3:5,wood:p.parts.includes('Seed bank')?3:8})||step('Launch for colony '+(colonies.length+1),'fly',{},'Reserve power for navigation and wood for settlement')
+ if(v==='health')return relief()
+ return wait('Research · '+b.data+'/'+e*3+' data · +'+(p.flow?.data||1)+'/day')
+}

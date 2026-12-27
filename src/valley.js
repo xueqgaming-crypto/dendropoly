@@ -1,0 +1,397 @@
+// Perspective renderer. Positive camera Z faces forward, as in project().
+const valley=document.createElement('canvas')
+cache.before(valley);valley.style.pointerEvents='none';valley.hidden=true
+let renderer,failedGL=false,worldRevision=0,cameraY=0,stepPhase=0
+function makeValley(){
+ const gl=valley.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})
+ if(!gl)throw Error('No WebGL context')
+ const normals=gl.getExtension('OES_standard_derivatives')
+ const shader=(kind,src)=>{
+ let o=gl.createShader(kind);gl.shaderSource(o,src);gl.compileShader(o)
+ if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o))
+ return o}
+ function program(v,f){
+ let p=gl.createProgram()
+ gl.attachShader(p,shader(gl.VERTEX_SHADER,v));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,(normals?'#extension GL_OES_standard_derivatives : enable\n':'')+'precision highp float;\n'+f))
+ gl.bindAttribLocation(p,0,'position');gl.linkProgram(p)
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
+ return p}
+ const air=program(`attribute vec2 position;
+ varying vec2 uv;
+ void main(){uv=position;gl_Position=vec4(position,1.,1.);}`,`
+ varying vec2 uv;
+ uniform vec4 view;
+ uniform vec3 daylight;uniform float storm;
+ uniform float aspect,clock;
+ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+ float cloud(vec2 p){return noise(p)*.55+noise(p*2.1)*.25+noise(p*4.5)*.13+noise(p*9.)*.07;}
+ void main(){
+ vec3 r=normalize(vec3(uv.x,uv.y/aspect,1.32));
+ r.yz=mat2(view.w,-view.z,view.z,view.w)*r.yz;
+ r.xz=mat2(view.y,-view.x,view.x,view.y)*r.xz;
+ float sun=max(dot(r,daylight),0.);
+ vec3 haze=vec3(.99,.93,.77);
+ vec3 sky=mix(haze,vec3(.22,.46,.59),smoothstep(-.1,.62,r.y));
+ sky+=vec3(1.,.74,.37)*(.43*pow(sun,12.)+.7*pow(sun,210.)+smoothstep(.9994,.99965,sun));
+ if(r.y>.01){
+ vec2 p=r.xz/(r.y+.13)*1.46+vec2(clock*.009,2.);
+ float a=cloud(p),b=cloud(p+.06);
+ vec3 c=mix(vec3(.66,.79,.87),vec3(1.,.995,.91),.56+clamp(4.*(a-b),-.5,.5));
+ sky=mix(sky,c,smoothstep(.47,.62,a)*smoothstep(.01,.18,r.y));}
+ for(int j=0;j<3;j++){
+ float i=float(j);
+ float ridge=.08+.19*cloud(r.xz*5.+i*7.)-.052*i+.025*noise(r.xz*44.);
+ vec3 col=mix(vec3(.61,.76,.81),vec3(.22,.50,.53),i*.39);
+ if(r.y<ridge)sky=mix(col,haze,.37*smoothstep(0.,.2,ridge-r.y));
+ }
+ gl_FragColor=vec4(mix(sky,sky*vec3(.49,.57,.68),storm),1.);
+ }`)
+ const space=`vec3 lightSpace(vec3 p){
+ return vec3(dot(p,vec3(.8525,0.,.5226)),dot(p,vec3(.272,-.854,-.444)),dot(p,vec3(.446,-.52,-.727))*.42)/3.25;
+ }`
+ const caster=program(`attribute vec3 position;uniform vec3 origin;`+space+`
+ void main(){gl_Position=vec4(lightSpace(position-origin),1.);}`,`
+ void main(){float d=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`)
+ let shadowFrame=gl.createFramebuffer(),sunTexture=gl.createTexture(),sunDepth=gl.createRenderbuffer()
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.activeTexture(gl.TEXTURE1)
+ gl.bindTexture(gl.TEXTURE_2D,sunTexture)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,2048,2048,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+ for(let k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
+ gl.bindRenderbuffer(gl.RENDERBUFFER,sunDepth)
+ gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,2048,2048)
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sunTexture,0)
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,sunDepth)
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
+ let shadowKey='',center=[0,0,0]
+ function sunlight(){
+ let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])
+ if(id===shadowKey)return
+ shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,2048,2048)
+ gl.enable(gl.DEPTH_TEST);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+ gl.useProgram(caster);gl.uniform3fv(gl.getUniformLocation(caster,'origin'),center)
+ gl.enableVertexAttribArray(0)
+ for(let j=1;j<=3;j++)gl.disableVertexAttribArray(j)
+ for(let [buf,size] of [[buffer,count],[buildings,blockCount]]){
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.drawArrays(gl.TRIANGLES,0,size)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,valley.width,valley.height)
+ }
+ const land=program(`attribute vec3 position,color;
+ attribute vec2 tex;
+ attribute float mat;
+ uniform vec3 eye;
+ uniform float aspect,clock,gust;
+ uniform vec4 paws[10];
+ uniform vec4 view;
+ varying vec2 uv;
+ varying vec3 tint,world;
+ varying float depth,kind;
+ void main(){
+ vec3 v=position-eye;
+ float dent=0.;
+ if(mat<.5||abs(mat-3.)<.5||abs(mat-2.)<.5){
+ for(int j=0;j<10;j++){
+ vec2 delta=position.xz-paws[j].xy;
+ dent=max(dent,paws[j].z*(1.-smoothstep(.001,.035,dot(delta,delta))));
+ }
+ v.y-=.059*dent;
+ }
+ if(mat>2.5&&mat<3.5)v.x+=tex.y*(.003+.008*gust)*(sin(clock*2.+position.z*4.+position.x*2.)+.25*cos(clock*4.+position.z));
+ if(mat>1.5&&mat<2.5){v.x+=view.y*tex.x*color.x;v.z-=view.x*tex.x*color.x;v.x+=(.015+.044*gust)*tex.y*sin(clock+position.z*5.);}
+ world=v+eye;
+ v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
+ v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
+ depth=v.z;uv=tex;tint=mat<.5?mix(color,vec3(.244,.128,.058),dent):color;kind=mat;
+ gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
+ }`,`
+ varying vec2 uv;
+ varying vec3 tint,world;
+ varying float depth,kind;
+ uniform float clock;
+ uniform vec3 eye;
+ uniform sampler2D foliage;
+ `+space+`
+  uniform sampler2D grain,letters,shadeMap;
+ uniform vec3 origin;
+ uniform float storm;
+ vec3 sunDir=normalize(vec3(-.48,.56,.783));
+ float shadow(vec3 n){
+ vec3 p=lightSpace(world-origin)*.5+.5;
+ float fade=smoothstep(.415,.49,max(abs(p.x-.5),abs(p.y-.5)));
+ if(fade>=1.)return 1.;
+ float a=0.;
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+ vec2 d=texture2D(shadeMap,p.xy+vec2(float(i),float(j))*.78/2048.).rg;
+ a+=step(p.z-.00018-.00048*(1.-abs(dot(n,sunDir))),d.x+d.y/255.);
+ }
+ return mix(.43+.57*a/9.,1.,fade);
+ }
+ float mottling(vec2 q){return texture2D(grain,q).r-.5;}
+ vec3 finish(vec3 c,vec2 q,float m,vec3 n,vec3 ray){
+ vec3 noise=texture2D(grain,q*3.4).rgb-.5;
+ float fine=mottling(q*14.);
+ float age=.96+.33*noise.r+.14*fine+.12*noise.g;
+ if(m>19.5){
+ float id=floor(m+.5)-20.;
+ return texture2D(letters,(vec2(mod(id,2.),floor(id/2.))+.016+.968*vec2(uv.x,1.-uv.y))/vec2(2.,8.)).rgb*age;
+ }
+ if(m==11.||m==5.){
+ vec2 w=q*vec2(1.4,18.);
+ float fib=mottling(w+noise.r*.11);
+ float plank=fract(q.y*46.);
+ c*=.91+.59*fib+.12*sin(94.*fib+q.y*650.)+.17*noise.b;
+ c*=mix(.53,1.,smoothstep(.0,.085,plank));
+ }else if(m==12.||m==6.||m==8.){
+ vec2 r=q*(m==6.?vec2(24.,52.):vec2(48.,112.))+.056*noise.gb;
+ r.x+=mod(floor(r.y),2.)*.5;
+ vec2 f=fract(r);float joint=min(min(f.x,1.-f.x)*2.,min(f.y,1.-f.y));
+ c*=1.+mottling(floor(r)*.127)*.85+.28*fine;
+ c=mix(vec3(.63,.566,.465)*(.74+noise.r),c,smoothstep(.037,.103,joint));
+ }else if(m==13.){
+ vec3 ref=reflect(ray,normalize(n+noise*.013));
+ float glint=pow(max(dot(ref,sunDir),0.),86.);
+ float fres=pow(1.-abs(dot(ray,n)),3.);
+ vec3 sky=mix(vec3(.11,.17,.16),vec3(.69,.81,.85),smoothstep(-.08,.15,ref.y+.09*noise.r));
+ float blind=smoothstep(.08,.2,fract((world.y-ray.y*.009)*111.));
+ c=mix(c+vec3(.68,.36,.118)*(.16+.42*blind),sky,.53+.43*fres)+glint;
+ }else if(m==14.||m==7.){
+ vec3 r=reflect(ray,normalize(n+noise*.058));
+ c+=vec3(1.,.79,.49)*pow(max(dot(r,sunDir),0.),42.)*.88+.13*max(r.y,0.);
+ c*=1.+noise.r*.43+fine*.25;
+ }else if(m==15.||m==10.)return vec3(1.4,1.06,.52);
+ else c*=1.+fine*.51+noise.r*.26;
+ return c*age;
+ }
+
+ void main(){
+ vec3 c=tint;
+ vec3 ray=normalize(world-eye);
+ vec3 n=${normals?'normalize(cross(dFdx(world),dFdy(world)))':'vec3(0.,1.,0.)'};
+ if(dot(n,ray)>0.)n=-n;
+ float m=floor(kind+.5);
+ if(kind>.5&&kind<1.5){
+ vec2 q=world.xz;
+ float ripple=sin(q.y*116.+sin(q.x*35.+clock*2.)+clock*2.4)*.5+.5*sin(q.y*54.-clock*2.+q.x*9.);
+ vec3 dir=normalize(world-eye);
+ float edge=pow(1.-abs(dir.y),4.);
+ c=mix(vec3(.06,.32,.33),vec3(.68,.83,.76),edge+.12*ripple);
+ vec3 ref=reflect(dir,normalize(vec3(.07*ripple,1.,.095*sin(q.y*48.+clock))));
+ c+=vec3(.98,.84,.53)*pow(max(0.,dot(ref,normalize(vec3(-.48,.4,.79)))),120.);
+ c+=vec3(.32)*smoothstep(.88,1.,ripple);
+ }else if(kind>1.5&&kind<2.5){
+ vec4 pixel=texture2D(foliage,(clamp(vec2(uv.x+.5,1.-uv.y),vec2(.006),vec2(.994))+vec2(mod(tint.y,4.),floor(tint.y/4.)))/vec2(4.,3.));
+ if(pixel.a<.45||depth<.14)discard;
+ c=pixel.rgb*(.79+.35*uv.y)*tint.z+vec3(.08,.055,.005)*uv.y;
+ }else if(kind>3.5){
+ vec3 axis=abs(n);
+ vec2 q=axis.y>.75?world.xz:(axis.z>axis.x?world.xy:world.zy);
+ c=finish(c,q,m,n,ray);
+ if(m<=10.){
+ vec2 e=min(uv,1.-uv);
+ c*=.73+.27*smoothstep(0.,.043,min(e.x,e.y));}
+ }else if(kind<.5){
+ vec2 p=world.xz;
+ vec3 grit=texture2D(grain,p*2.4).rgb-.5;
+ float soil=mottling(p*.51);
+ c*=.92+.42*grit.r+.42*soil+.29*grit.g+.36*mottling(p*14.);
+ c+=vec3(.052,.041,.026)*smoothstep(.11,.29,grit.b+soil);
+ n=normalize(n+grit*.32);
+ }
+ if(m!=10.&&m!=15.){
+ float direct=m==2.?.7:max(0.,dot(n,sunDir));
+ float visibility=depth>5.5?1.:shadow(n);
+ float sun=direct*visibility*(1.-storm*.83);
+ vec3 fill=mix(vec3(.49,.54,.61),vec3(.68,.74,.81),n.y*.5+.5);
+ c*=fill*(.68+.32*visibility)+vec3(.76,.61,.399)*sun;
+ c=mix(c,c*vec3(.64,.73,.84),storm);
+ if(m==13.)c+=vec3(.21,.094,.023);
+ }
+ c=clamp((c-.32)*1.085+.32,0.,1.);
+  float fog=1.-exp(-(.013+storm*.013)*depth*depth);
+ vec3 farColor=mix(vec3(.58,.65,.55),vec3(.99,.86,.62),clamp(world.y*.22,0.,1.));
+ gl_FragColor=vec4(mix(c,farColor,fog*.91),1.);
+ }`)
+ gl.bindAttribLocation(land,1,'color');gl.bindAttribLocation(land,2,'tex');gl.bindAttribLocation(land,3,'mat');gl.linkProgram(land)
+ finishTextures(gl,land)
+ gl.uniform1i(gl.getUniformLocation(land,'shadeMap'),1)
+ let quad=gl.createBuffer(),buffer=gl.createBuffer(),count=0,key='',lastQuality=0
+ gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+ const atlas=document.createElement('canvas');atlas.width=896;atlas.height=960
+ for(let j=0;j<10;j++)atlas.getContext('2d').drawImage(crowns[j]??=makeTree(j),j%4*224,(j/4|0)*320)
+ const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
+ for(let v of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,v,gl.CLAMP_TO_EDGE)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+ function build(){
+ let out=[],k=P.k,growth=succession(S.w)
+ function vertex(p,c,m=0,u=0,v=0){out.push(p[0],p[1],p[2],c[0],c[1],c[2],u,v,m)}
+ function tri(a,b,c,color,m=0){vertex(a,color,m);vertex(b,color,m);vertex(c,color,m)}
+ function column(x,y,z,r1,r2,h,color,mat=0){
+ for(let i=0;i<12;i++){
+ let a=i*tau/12,b=a+tau/12,shade=color.map(n=>n*(.77+.18*cos(a+2)))
+ let j=[x+r1*sin(a),y,z+r1*cos(a)],l=[x+r1*sin(b),y,z+r1*cos(b)],u=[x+r2*sin(a),y+h,z+r2*cos(a)],v=[x+r2*sin(b),y+h,z+r2*cos(b)]
+ tri(j,l,v,shade,mat);tri(j,u,v,shade,mat)
+ }}
+ let X0=Math.floor(pos[0]/5)*5,Z0=Math.floor(pos[2]/5)*5
+ for(let z=Z0-9;z<Z0+14;z++)for(let x=X0-9;x<X0+14;x++){
+ let i=indexAt(x,z),t=terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j)
+ let cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,pool=kind==='pool',h=surfaceY(x+.5,z+.5,k)
+ if(pool){
+ let rows=shoreRings(i,k,t),mid=[x+.5,waterLevel(i,k,t),z+.5]
+ for(let j=0;j<80;j++){
+ let l=(j+1)%80
+ tri(mid,rows[0][j],rows[0][l],[.13,.43,.44],1)
+ for(let b=0;b<3;b++){
+ let col=[[.78,.67,.43],[.54,.57,.26],[.77-.23*growth,.599-.01*growth,.412-.18*growth]][b]
+ let A=rows[b][j],B=rows[b][l],C=rows[b+1][l],D=rows[b+1][j]
+ tri(A,B,C,col);tri(A,C,D,col)
+ }
+ if(R(j+222)>.61+.1*strain(S.w,i)){
+ let [X,Y,Z]=rows[1][j]
+ for(let m=-2;m<=2;m++){
+ vertex([X-.003,Y,Z],[.22,.31,.07],3)
+ vertex([X+.003,Y,Z+.004],[.22,.31,.07],3)
+ vertex([X+.01*m,Y+.032+.056*R(j+m+55),Z+.01*cos(m)],[.71,.77,.26],3,0,1)
+ }}
+ }
+ continue
+ }
+ let a=t?8:4
+ let stress=strain(S.w,i);cover*=1-.25*stress
+ function point(u,v){
+ let X=x+u/a,Z=z+v/a,Y=surfaceY(x+clamp(u/a,.0001,.9999),z+clamp(v/a,.0001,.9999),k)
+ return [X,Y,Z]}
+ for(let u=0;u<a;u++)for(let v=0;v<a;v++){
+ let A=point(u,v),B=point(u+1,v),C=point(u+1,v+1),D=point(u,v+1)
+ let X=x+(u+.5)/a,Z=z+(v+.5)/a,Ht=surfaceY(X,Z,k),water=pool||Ht<=0
+ let sun=clamp(.95+(B[1]-A[1]+D[1]-A[1])*a*.3+.06*R(u*a+v),.58,1.22)
+ let path=t?.track&&Math.abs(Z-z-.5-.1*sin(6*(X-x-.5)))<.09
+ let color=Ht>2?[.43,.5,.46]:path||Ht<.045?[.86,.75,.46]:forest?[.32,.39,.14]:[[.54,.59,.23],[.86,.64,.24],[.33,.51,.31],[.4,.5,.46]][biome(i,k)]
+ if(cover<1&&Ht>=.045&&Ht<2&&!path){
+ let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
+ color=color.map((v,j)=>v*cover+([.77,.599,.412][j]+band*.046)*(1-cover))
+ }
+ if(S.w?.picked?.[i]&&!water&&Math.hypot(X-x-.5,Z-z-.5)<.11*stress+.08*R(u*a+v))color=color.map((c,j)=>c*.53+[.24,.147,.078][j])
+ color=color.map(q=>q*sun)
+ if(Math.min(A[1],B[1],C[1],D[1])<0){
+ for(let v of [[A,B,C],[A,C,D]])for(let wet of [false,true]){
+ let cut=shoreCut(v,wet)
+ for(let l=2;l<cut.length;l++)tri(cut[0],cut[l-1],cut[l],wet?color:[.87,.75,.51],+wet)
+ }
+ }else{tri(A,B,C,color);tri(A,C,D,color)}
+ }
+ if(t)streetMesh(i,t,k,tri,column)
+ if(pool||h>2.6||t?.yard)continue
+ if(kind&&!['plot','grove','bloom'].includes(kind)){
+ for(let [pts,c] of lodge(kind,Math.hypot(X0+2.5-x,Z0+2.5-z)<7)){
+ if(!keptFace(t,pts))continue
+ let [a,b,d,e]=pts.map(([u,v,w])=>[x+.5+u,h+v,z+.5+w])
+ let m=c[3]|| (c[0]===1?15:14)
+ for(let [v,u,w] of [[a,0,0],[b,1,0],[d,1,1],[a,0,0],[d,1,1],[e,0,1]])vertex(v,c,m,u,w)
+ }
+ continue
+ }
+ if(!S.w?.picked?.[i]&&cover<.65&&R(66)>.72&&h<2)for(let j=0;j<3;j++){
+ let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
+ if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
+ }
+ if(forest)for(let j=0;j<trees;j++){
+ let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k)
+ if(Y<.025)continue
+ let Ht=(.59+R(j+34)*.78)*(.58+.42*cover),info=[Ht*.7,Math.floor(R(j+70)*(kind==='grove'?10:8)),.9+R(j+61)*.23]
+ for(let [u,v] of [[-.5,0],[.5,0],[.5,1],[-.5,0],[.5,1],[-.5,1]])vertex([X,Y+Ht*v-.018,Z],info,2,u,v)
+ }
+ for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(forest?26:Math.hypot(x-pos[0],z-pos[2])<5?185:61);j++){
+ let X=x+R(333+j),Z=z+R(555+j),Y=surfaceY(X,Z,k)
+ if(Y<.035||Y>2.4)continue
+ let tall=.012+R(j+776)*.024,w=.0013+R(j+399)*.0019
+ let blade=cover<.32?[.51,.34,.15]:forest?[.17,.25,.07]:[.27,.34,.07],tip=cover<.32?[.93,.76,.45]:[.63+.18*R(j+111),.69,.24]
+ let tuft=Math.abs(X-pos[0])<2&&Math.abs(Z-pos[2])<2?5:1
+ for(let n=0;n<tuft;n++){
+ let a=n*2.4+j,dx=.007*cos(a),dz=.007*sin(a)
+ vertex([X-w-dz*.25,Y-.006,Z+dx*.25],blade,3);vertex([X+w+dz*.25,Y-.006,Z-dx*.25],blade,3)
+ vertex([X+dx,Y+tall*(.8+.26*cos(a)),Z+dz],tip,3,0,1)
+ }
+ if(cover>.26&&R(j+455)<(kind==='bloom'?.09+.1*(t.growth||0):.045)){
+ let col=j%3?[1,.72,.19]:[1,.95,.77],h=Y+tall
+ for(let n=0;n<5;n++){
+ let a=n*tau/5
+ tri([X,h,Z],[X+.007*cos(a),h+.005,Z+.007*sin(a)],[X+.007*cos(a+1),h+.004,Z+.007*sin(a+1)],col)
+ }
+ }
+ }
+ }
+ count=out.length/9
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW)
+ }
+ const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
+ function use(p,time){
+ gl.useProgram(p)
+ let u=uniforms.get(p)
+ gl.uniform4f(u.view,sin(yaw),cos(yaw),sin(pitch),cos(pitch))
+ gl.uniform1f(u.aspect,W/H);gl.uniform1f(u.clock,time*.001)
+ }
+ try{surfaceZoo=wildlifeRenderer(gl)}catch(e){console.warn(e.message)}
+ drawGiant=giantPass(gl,program)
+ let resolution=1,lastFrame=0,samples=0,elapsed=0
+ let buildings=gl.createBuffer(),revision=-1,blockCount=0
+ return time=>{
+ let next=[P.k,P.era,worldRevision,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
+ if(next!==key){let start=performance.now();build();key=next;groundMs=performance.now()-start}
+ let interval=time-lastFrame;lastFrame=time
+ if(interval>0&&interval<1200){
+ elapsed+=interval
+ if(++samples>=36){
+ let mean=elapsed/samples
+ resolution=clamp(resolution+(mean>32?-.14:mean<18?.07:0),.57,1)
+ samples=elapsed=0
+ }}
+ let d=Math.min(devicePixelRatio,1.6,1920/W)*quality*resolution
+ if(valley.width!==Math.floor(W*d)||valley.height!==Math.floor(H*d)){
+ valley.width=W*d;valley.height=H*d;gl.viewport(0,0,valley.width,valley.height)
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,buildings)
+ if(revision!==houseRevision){
+ let mesh=houseGeometry();blockCount=mesh.length/9;revision=houseRevision
+ gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
+ }
+ sunlight()
+ gl.disable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT)
+ use(air,time);gl.uniform1f(uniforms.get(air).storm,front?1:0);gl.uniform3f(uniforms.get(air).daylight,-.446,.52,.727)
+ gl.bindBuffer(gl.ARRAY_BUFFER,quad)
+ for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
+ gl.enable(gl.DEPTH_TEST);use(land,time)
+ gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
+ gl.uniform3fv(uniforms.get(land).origin,center);gl.uniform1f(uniforms.get(land).storm,front?1:0)
+ gl.uniform1f(uniforms.get(land).gust,breeze);gl.uniform3f(uniforms.get(land).eye,pos[0],cameraY,pos[2])
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+ for(let [index,len,off] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]]){
+ gl.enableVertexAttribArray(index);gl.vertexAttribPointer(index,len,gl.FLOAT,false,36,off)
+ }
+ gl.drawArrays(gl.TRIANGLES,0,count)
+ gl.bindBuffer(gl.ARRAY_BUFFER,buildings)
+ if(blockCount){
+ for(let [index,len,off] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]])gl.vertexAttribPointer(index,len,gl.FLOAT,false,36,off)
+ gl.drawArrays(gl.TRIANGLES,0,blockCount)
+ }
+ }
+}
+function perspective(time){
+ if(failedGL)return false
+ try{
+ renderer??=makeValley()
+ renderer(time);return true
+ }catch(e){failedGL=true;console.warn(e.message);return false}
+}
+function canSee(x,y,z){
+ let dx=x-pos[0],dz=z-pos[2],d=Math.hypot(dx,dz)
+ if(d>9)return false
+ for(let a=.14;a<d-.06;a+=.14){
+ let f=a/d
+ if(surfaceY(pos[0]+dx*f,pos[2]+dz*f,P.k)>cameraY+(y-cameraY)*f+.03)return false
+ }
+ return true
+}

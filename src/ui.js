@@ -1,0 +1,296 @@
+let lastMoves
+let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
+const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio('/air')
+music.loop=true;music.volume=.38
+$('sound').onclick=()=>{if(music.paused){startWind();music.play()}else music.pause();weather(performance.now(),true);$('sound').textContent=music.paused?'♫ Off':'♫ On'}
+const params=new URLSearchParams(location.search)
+let code=params.get('world')||(!params.has('new')&&localStorage.recent)||''
+function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()=>$('feed').textContent='',3300)}
+function focusLot(){walkPoint=null;selected=P.mode==='map'&&validPlot(P.focus)?P.focus:spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true}
+async function send(op='sync',opts={}){
+ if(cinema||choosing||menu.open&&!['pause','resume'].includes(op)){
+ if(opts.controllerZoom)finishTravel(false)
+ if(opts.wheel)changingView=false
+ return
+ }
+ if(op==='pause'&&!menu.open||op==='resume'&&menu.open)return
+ if(busy){if(!['move','sync'].includes(op))setTimeout(()=>send(op,opts),120);return}
+ busy=true
+ try{
+ let res=await fetch('/play',{method:'POST',keepalive:true,body:JSON.stringify({op,code,open:params.has('open'),key:localStorage['d-'+code],seq:P?.seq,...opts})})
+ let data=await res.json()
+ if(!data.p)throw Error(data.error)
+ let firstDay=op==='join'&&!code&&data.day===1
+ if(op==='join'){
+ valleySeed=data.seed||0
+ if(localStorage.recent&&localStorage.recent!==data.code)localStorage.previous=localStorage.recent
+ code=data.code;localStorage.recent=code;localStorage['d-'+code]=data.p.key
+ history.replaceState(null,'','?world='+code)
+ }
+ let changed=P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew)!==JSON.stringify(data.crew)
+ if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
+ if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
+ seasonUpdate(data)
+ let landChanged=JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
+ if(landChanged||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
+ dirty=true;worldRevision++;terrainTiles={...data.w?.marks,...data.w?.tiles}
+ }
+ if(JSON.stringify(S?.w?.miso)!==JSON.stringify(data.w?.miso))refresh=true
+ if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Miso created '+gifts[h.effect]+' · '+sector(h.i))}
+ if(landChanged||JSON.stringify(S?.w?.life)!==JSON.stringify(data.w?.life))refresh=true
+ let before=S?.now
+ if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
+ S=data;P=data.p
+ if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
+ if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
+ if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
+ let skew=data.now-Date.now()
+ offset=before?offset+.12*(skew-offset):skew
+ if(JSON.stringify(S.w?.moves)!==lastMoves){lastMoves=JSON.stringify(S.w?.moves);refresh=true}
+ if(refresh)populate()
+ if(op==='relocate'&&!data.error)tell(names[opts.v]+' moved to '+sector(opts.i))
+ $('live').textContent='● Live'
+ if(op==='claim'&&!data.error)selected=opts.i
+ if(op==='claim'&&!data.error)tell('Claimed '+sector(opts.i)+' • '+regions[biome(opts.i,P.k)][0])
+ if(op==='feed'&&!data.error){watching=null;tell('♥ Miso ate '+(names[opts.v]||web[opts.v]?.[0])+' • +1 blessing strength')}
+ if(op==='earth'&&!data.error)tell('Terrain saved • '+opts.v)
+ if(op==='defend'&&!data.error){pos=P.pos.slice();yaw=pitch=0;tab='Rivalry'}
+ if(data.error){if(op==='walk')releasePointer();tell(data.error)}
+ if(changed||P.ride!=null||op==='auto'||data.error||Math.hypot(...pos.map((v,j)=>v-P.pos[j]))>12)pos=P.pos.slice()
+ if(changed){wide=lift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=P.mode==='flight'?.82:1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
+
+ if(changed&&opts.wheel){
+ zoom=3.19;lift=P.mode==='surface'?.78:0
+ if(P.mode==="surface"){yaw=angle+Math.PI;pitch=-.085}
+ for(let el of [canvas,cache,valley])if(!reduce)el.animate([{scale:P.mode==='surface'?'.93':'1.12',opacity:.65},{scale:'1',opacity:1}],{duration:320,easing:'ease-out'})
+ }
+ if(changed&&op==='walk'&&validPlot(opts.i)){
+ let l=lot(opts.i,P.k)
+ if(stations.includes(terrainTiles[opts.i]?.kind)&&terrainTiles[opts.i].kind!=='trail'){
+ yaw=Math.atan2(l.x-pos[0],l.z-pos[2]);pitch=.23
+ }else if(!S.w.houses?.[opts.i]){yaw=angle+Math.PI;pitch=-.065}
+ }
+ if(changed&&P.mode==='surface'&&pos[1]===0)pos[1]=Math.max(0,surfaceY(pos[0],pos[2],P.k))+EYE
+ if(!data.error&&op==='homestead'){buildMode=true;tab='Explore';pos=P.pos.slice();resetFeet();yaw=0;pitch=-.37;updateBelt()}
+ if(changed&&P.mode==='surface'){selected=indexAt(pos[0],pos[2]);if(S.w?.miso)trackCat=true}
+ if(!data.error&&op==='stock'&&P.mode==='surface'){
+ if(names[opts.v])findResident(opts.v);else tell(web[opts.v][0]+' established')
+ }
+ if(!data.error&&op==='cabin'){pitch=.16;tell('Cottage built • walk through the center door')}
+ if(!data.error&&op==='defend')tab='Rivalry'
+ if(!opts.guided&&!data.error&&op==='buy'){tab='Build';padIndex=0}
+ if(op==='scan'&&!data.error)tell(planet(P.k).species+' catalogued • +5 data')
+ if(buildMode&&refresh)updateBelt()
+ if(refresh)render()
+ if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
+ if(opts.controllerZoom)finishTravel(changed&&!data.error)
+ }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
+ finally{busy=false;if(opts.wheel)changingView=false;drainHarvest()}
+}
+function btn(label,op,v='',cls=''){return '<button class="'+cls+'" data-op="'+op+'" data-v="'+v+'">'+label+'</button>'}
+function options(arr,sel){return arr.map(r=>'<option '+(r===sel?'selected':'')+'>'+r+'</option>').join('')}
+function render(){
+ if(cinema)return watchUI()
+ let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
+ $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data'
+ let tabs=map?['Land','Build','Life','Miso','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
+ let field=m==='surface'&&w&&c.land
+ if(field)tabs=['Explore','Land','Build','Life','Miso','Trade','Era','Orbit','Crew','Rivalry','Settings']
+ if(e<6){tabs=tabs.filter(x=>x!=='Orbit');if(tab==='Orbit')tab=map?'Land':'Explore'}
+ nav.innerHTML=tabs.map(x=>btn(x==='Trade'?'Economy':x==='Era'?'Tech tree':x,'tab',x,tab===x?'active':'')).join('')
+ let title=(a,x)=>'<small>'+a+'</small><h1>'+x+'</h1>',body='',bag='<hr><small>Inventory</small><p>'+resources.map(r=>r+' <b>'+b[r]+'</b>').join(' · ')+'</p>'
+ if(tab==='Miso'){body=guardianMenu()}else if(tab==='Terrain'){
+ let y=surfaceY(l.x,l.z,k),can=t&&(t.id===id||S.crew[t.id]?.shared)
+ body=title('Earthworks  /  '+sector(selected),'Shape the land')+'<p>Elevation '+(y*10).toFixed(1)+' m · '+b.wood+' wood</p>'
+ if(!can)body+='<p>Choose a parcel you own or a teammate has shared.</p>'+btn('Land exchange','tab','Land','main')
+ else body+='<p>Each change is saved for everyone. Work on open land, groves, meadows, wetlands or corridors.</p>'+btn('Raise hill · 1 wood','earth','raise','main')+btn('Lower ground · 1 wood','earth','lower')+btn('Level center · 1 wood','earth','level')+btn('Dig wetland pond · 4 wood','earth','pond')+btn('Restore natural elevation','earth','restore')+'<p>Digging a pond requires an empty parcel or wetland. Restoring elevation keeps the habitat.</p>'
+ body+=btn('Back to land','tab','Land')
+ }else if(tab==='Life'){
+ body=btn('3D wildlife guide','guidebook','','main')+fieldPlate()+btn(labels?'Hide wildlife labels':'Show wildlife labels','wild')+btn('Find wildlife','find')+'<p>Drag animals to Miso or the feeding circle. A resident meal removes one population unit. Wild visitors return after 12 days. Resident deer wear trails into groves and rabbits scratch hollows in meadows.</p>'+title('Restoration  /  '+Object.values(w.life).filter(x=>x>=1).length+' of 13','Food web')+'<p>Stock the soil first. Build a grove and wetland, then introduce oak and algae. All stewards share these populations.</p><p>Litter '+~~w.litter+' · Soil '+~~w.soil+'% · Water '+~~w.clean+'%</p>'
+ if(field)body=title('Field ecology · '+sector(selected),'Introduce life')+'<p>Release species in a suitable habitat. If this parcel is unsuitable, the nearest matching site is used. Each species needs a food source.</p>'+bag
+ for(let [group,...arr] of lines){
+ body+='<hr><small>'+group+'</small>'
+ for(let v of arr){
+ let [name,,,cost,res,desc]=web[v],x=w.life[v],need=missing(w,v)
+ body+=x>=1?'<h2>'+name+' · '+Math.floor(x)+'</h2><progress max="45" value="'+x+'"></progress><p>'+desc+(need?' · Declining • '+need:'')+'</p>':need?'<p><b>'+name+'</b><br>'+need+'</p>':btn(name+'<span>'+desc+' · '+cost+' '+res+'</span>','stock',v,'main')
+ if(field&&x>=1&&names[v])body+=btn('Look toward '+name,'observe',v)
+ if(x>=1)body+=btn('Feed Miso · −1 '+name,'feed',v)
+ }
+ }
+ body+='<p>Values are population or biomass indices. Food shortages and lost habitat can cause local extinction. Reintroduce a species once its support recovers.</p>'+bag
+ }else if(tab==='Rivalry'){
+ let raid=w?.raids[id]
+ body=title(P.coins+' credits','Rivalry')+'<p>Both players must opt in. Raids can destroy up to four projects. Your land stays yours. Earn credits every three days on owned land.</p>'+btn(P.rival?'Disable rivalry':'Enable rivalry','rival')+'<p>'+(P.notice||'')+'</p>'
+ if(raid){
+ body+='<p>Click the view to aim, then click or press F to attack. Esc releases. Spears hit harder at close range.</p>'+btn('Deploy with spear · 4','defend','spear')+btn('Deploy with bow · 9','defend','bow','main')
+ if(m==='surface')body+=btn('Face nearest threat','track')
+ }
+ if(P.rival&&map)for(let q of S.crew)if(q.id!==id)body+='<h2>Steward '+(q.id+1)+'</h2>'+(q.rival&&q.online&&q.k===k&&q.mode==='map'?btn('Lion pride · 25','raid',q.id+'lions')+btn('Insect swarm · 18','raid',q.id+'insects'):'<p>Unavailable or peaceful</p>')
+ }else if(tab==='Land'){
+ body=title('Sector '+sector(selected)+'  /  '+(t?'Steward '+(t.id+1):'Open survey'),t?plans[t.kind]?.[0]||'Chartered land':l.h<0?'River basin':w.bareStart&&succession(w)<.3?'Dry scrubland':l.scar?'Degraded upland':l.wet>62?'Riparian woods':'Highland meadow')
+ body+='<p><b>'+regions[biome(selected,k)][0]+'</b> · '+regions[biome(selected,k)][1]+'</p><p>Soil '+l.soil+'%　 Water '+l.wet+'%　 Ore '+l.ore+'/5</p>'
+ if(!t&&w.marks[selected])body+='<p>✦ Miso’s '+plans[w.marks[selected].kind][0]+' · Included with this parcel</p>'
+
+ if(!t&&!core(l.x,l.z)&&!canExpand(w,selected,k))body+='<p>Expand from an adjacent parcel on dry land.</p>';else if(!t)body+=l.h<0?'<p>Choose dry land.</p>':'<hr><small>Land exchange</small><p>'+(c.land?'Expand your territory.':'Settle your first parcel. Choose a payment below.')+'</p>'+['wood','seed','food'].map((r,i)=>btn('Settle · −'+Math.ceil(l.cost*[1,1.25,.65][i])+' '+r+'<b>→</b>','buy',r,i?'':'main')).join('')
+ else if(w.houses?.[selected])body+='<p>Building plot · '+Object.keys(w.houses[selected].cells).length+' blocks</p>'+(t.id===id?btn('Enter workshop','homestead','','main')+btn('Release empty plot','releaseLot'):'')
+ else body+=(t.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+btn('Choose a project →','tab','Build','main')+btn('Shape terrain ↗','tab','Terrain')+(t.mined?'':btn('Mine ore · −6 water quality','mine'))
+ if(t?.track||t?.burrow)body+='<p>'+[t.track?'Deer trail · '+t.track+'/4':'',t.burrow?'Rabbit hollow · '+t.burrow+'/3':''].join(' ')+'</p>'
+ body+=btn('Restore soil & species →','tab','Life')+(field?btn('Resume exploring','tab','Explore'):c.land||!P.k?btn('Walk here · '+sector(selected),'walk','', 'main'):'')+'<hr><small>Watershed  /  '+w.event+'</small><progress max="100" value="'+w.health+'"></progress><p>Soil '+~~w.soil+'% · Purity '+~~w.clean+'%<br>'+~~w.herd+' resident deer · '+~~w.cats+' bobcats · '+~~w.bees+' pollinators · '+~~w.weeds+' vines</p>'
+ }else if(tab==='Build'){
+ body=(t?.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+btn('Stock the food web →','tab','Life','main')+title('Construction  /  Era '+e,'Habitat works')+'<p>'+(t?'Building here replaces the current use.':'Select and charter a parcel in Land.')+'</p>'+Object.entries(plans).filter(([,a])=>a[1]<=e).map(([v,[name,,cost,desc]])=>btn(name+'<span>'+Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')+' / '+desc+'</span>','build',v,t?.kind===v?'active':'')).join('')+bag
+ }else if(tab==='Trade'){
+ body=economy()+title('Valley council','Barter')+'<p>Scarce goods earn more. Rates change with your stores.</p>Give 5 <select id="from">'+options(resources,from)+'</select><p>Receive '+Math.max(1,Math.floor(5*quote(P,from)/quote(P,into)))+' <select id="into">'+options(resources.slice(0,e+4),into)+'</select></p>'+btn('Confirm trade','swap','','main')+btn('Forage · +3 food, wood, seed','forage')+bag
+ }else if(tab==='Era'){
+ body=techTree()
+ }else if(tab==='Orbit'){
+ body=(!c?.port?'<p>Build an orbital dock on an owned parcel to assemble your rocket.</p>':'')+title('Fleet  /  '+P.parts.length+' of 8','Shipyard')+'<p>'+shipCount(P)+' / 48 stages · Complete all eight modules for your first flight.</p>'+btn('Launch spacecraft','fly','','main')+parts.map(x=>{if(P.parts.includes(x))return '<p>✓ '+x+'</p>';let task=shipTask(P,x);return btn(task.label+' · '+costText(task.cost),'part',x)}).join('')+bag
+ }else if(tab==='Crew'){
+ body=title('Private world  /  '+S.crew.length+' of 4','Stewards')+btn('Copy invitation','copy','','main')+btn('Shared building & boarding · '+(P.shared?'On':'Off'),'share')+'<p>Sharing lets others replace projects on your land. Seats are saved in this browser.</p>'
+ for(let q of S.crew)body+='<h2>Steward '+(q.id+1)+(id===q.id?' · You':'')+'</h2><p>'+planet(q.k).name+' · '+q.mode+'</p>'+(id===q.id?'':btn('Send 5 '+from,'give',q.id)+(map?btn('Give selected land','land',q.id):'')+(q.mode==='flight'?btn('Board ship','ride',q.id):''))
+ body+='<p>Choose the gift resource in Economy.</p><a href="?new" target="_blank">Start another world</a>'+(localStorage.previous&&/^[a-f0-9-]{36}$/.test(localStorage.previous)?'<p><a href="?world='+localStorage.previous+'">Previous world</a></p>':'')
+ body+=crewCards()
+ }else if(tab==='Settings'){
+ body=mappingUI()+title('Field guide','Controls')+'<p>Right-click for a waypoint. Shift + right-click clears it. Drag to pan. Click a spot and choose Walk here, or scroll in over it to walk, out to see the valley and all 32 planets. Shift + wheel zooms only the valley. Click a parcel to inspect it. Follow Tech tree for goals. The split square shows soil fertility from orange to green.</p><p>Move mouse to look. Click for continuous turning. Esc releases. WASD to move, Shift to sprint, Space to jump. Arrow keys steer.</p>'+btn('Preview storm · 18 s','storm')+btn('Reduced weather effects · '+(reduce?'On':'Off'),'reduce')+btn('Resolution · '+Math.round(quality*100)+'%','quality')+btn('Look speed · '+(sensitivity*1000),'speed')+'<h2>Controller</h2><p>Press any button. LB/RB tabs · D-pad menus and choices · A select · B back · View header · Start zoom in/out · Hold Start to pause. Left stick selects land or moves. Right stick rotates and zooms or aims. X build or jump · Y Life or scan · LT sprint or track in Rivalry · RT soil or attack.</p><p id="meter">'+metrics()+'</p>'+btn('Test browser baseline · 3 s','bench')+'<p>Pauses drawing for three seconds to measure the browser frame limit. The world keeps running.</p>'+bag
+ }else if(m==='flight'){
+ body=title('Cockpit  /  '+b.power+' power','In transit')+(P.ride!=null?btn('Exit to surface','leave'):'<select id="dest">'+Array.from({length:e>=8?32:4},(_,j)=>'<option value="'+j+'" '+(P.dest===j?'selected':'')+'>'+planet(j).name+(S.colonies.includes(j)?' • Home':'')+'</option>').join('')+'</select><p>Move mouse to steer. W thrusts toward the crosshair. Esc releases.</p>'+btn('Assisted approach · 2 power','auto')+btn('Land within 12 km','land','','main'))
+ }else{
+ if(buildMode)body=buildingMenu();else body=title(P.k?'Surface  /  O₂ '+~~P.air+'%':'Surface  /  '+regions[biome(indexAt(pos[0],pos[2]),k)][0],world.name)+'<p>'+world.g.toFixed(2)+' g · '+world.species+' · '+b.sample+' samples<br>Move mouse to look · Scroll out for valley and planets · WASD to move · G to harvest · M to track Miso · Esc releases</p>'+ (field?btn('Manage in first person · Tab','field','Land','main')+btn('Introduce life · L','field','Life'):'')+btn('Scan & collect','scan')+(w?btn('Harvest · G','gatherHere','','main'):'')+(field?btn('Expand territory','claimHere'):'')+(myPlot()?btn('Build mode · B','builder'):'')+(w?.miso?btn(trackCat?'Stop tracking Miso':'Track Miso · M','trackCat'):'')+(c?.land||!P.k?btn('Return to map','return'):btn('Found colony · scan first','settle'))+(e>=6?btn('Return to orbit','fly'):'')+(P.k&&!S.w?.raids[id]?btn('Emergency return home','rescue'):'')
+ }
+ if(field&&['Land','Terrain','Life','Build','Miso'].includes(tab))body=fieldSelect()+body
+ if((map&&['Land','Build','Life','Orbit'].includes(tab)||!map&&tab==='Explore'&&!buildMode&&!P.weapon&&(!field||P.era>=7))&&guide)body=agenda()+body
+ if(tab==='Land')body=harvestButton(selected)+body
+ if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
+ let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
+}
+document.onchange=e=>{let el=e.target;el.blur();if(el.id==='parcel'){walkPoint=null;selected=+el.value;render();return}if(el.id==='dest')send('aim',{i:+el.value});else{if(el.id==='from')from=el.value;else into=el.value;render()}}
+document.onclick=e=>{
+ let el=e.target.closest('button');if(!el||!P)return
+ let {op,v,turn,zoom:z}=el.dataset
+ if(turn){angle+=turn*Math.PI/4;dirty=true}
+ if(z){zoom=clamp(zoom*z,.5,2.5);dirty=true}
+ if(!op)return
+ if(op==='menu')return escapeMenu()
+ if(op==='guidebook')return openFieldGuide()
+ if(op==='walk'&&e.isTrusted&&canvas.requestPointerLock){
+ try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+ }
+ if(cinema)return watchAction(op,v)
+ if(op==='guide')return follow()
+ if(op==='toggleGuide'){guide=!guide;render();return}
+ if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
+ let key=[P.k,selected,S.w.tiles[selected].kind,v].join()
+ if(replaceKey!==key||Date.now()>replaceUntil){replaceKey=key;replaceUntil=Date.now()+5000;tell('Replace '+plans[S.w.tiles[selected].kind][0]+'? Press again within 5 seconds.');return}
+ replaceKey=''
+ }
+ if(['remap','skipPad','resetPad','cancelPad'].includes(op))return configurePad(op)
+ if(op==='homeMap'){wide=0;zoom=.89;walkPoint=null;selected=spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true;tab='Land';render();return}
+ if(op==='harvest')return enqueueHarvest(selected)
+ if(op==='gatherHere')return harvestHere()
+ if(op==='claimHere'){takeOffer();return}
+ if(op==='field'){fieldPanel(v);return}
+ if(op==='observe'){findResident(v);return}
+ if(op==='tab'){if(!['Orbit','Settings'].includes(v))wide=0;if(P.mode==='surface'&&tab==='Explore'&&['Life','Build','Land'].includes(v))selected=parcelInSight();tab=v;panel.scrollTop=0;render();return}
+ if(op==='locate'){let a=catLocation();if(a){if(P.mode==='surface'){trackCat=true;facePoint(a.x,a.y+.38,a.z)}else{cx=a.x;cz=a.z;zoom=1.28;dirty=true}}return}
+ if(op==='guest')return send('feed',{v:visitorType(+v),wildId:+v})
+ if(op==='wild'){labels=!labels;render();return}
+ if(op==='find'){wide=0;
+ let show=visibleAnimals.map(b=>b.a).filter(a=>a.type!=='bee'&&a.type!=='bird');if(!show.length)show=residents.filter(a=>a.type!=='bee'&&a.type!=='bird'&&!(a.wild&&S.w?.miso?.away?.[a.seed]))
+ if(!show.length)return tell('Establish wildlife in Life first.')
+ let pool=show.some(a=>!a.wild)?show.filter(a=>!a.wild):show
+ lookAt=pool[(pool.indexOf(lookAt)+1)%pool.length]
+ watchTime=Date.now()+offset;watchUntil=watchTime+20000;watching=lookAt
+ ;[cx,cz]=pose(lookAt,watchTime);zoom=1.65
+ let size=scale(),Y=surfaceY(cx,cz,P.k),dz=(Y*.835+.1)/.55
+ cx-=dz*sin(angle);cz-=dz*cos(angle)
+ dirty=true;tell(names[lookAt.type]+' • Drag to Miso or the feeding circle');return
+ }
+ if(op==='trackCat'){trackCat=!trackCat;let a=catLocation();if(trackCat&&a)facePoint(a.x,a.y+.38,a.z);render();return}
+ if(op==='builder')return toggleBuild()
+ if(op==='cabin'||op==='clear'){
+ if(op==='clear'&&Date.now()>confirmClear){confirmClear=Date.now()+4000;tell('Press Clear again within 4 seconds to erase your entire build');return}
+ confirmClear=0;return send(op,{i:myPlot().i})
+ }
+ if(op==='raid')return send('raid',{to:+v[0],v:v.slice(1)})
+ if(op==='track'){let a=S.w.raids[P.id];if(a)[yaw,pitch]=a.hp.map((h,i)=>h?bearing(pos,beast(a,i,Date.now()+offset,S.w?.tiles)):null).filter(Boolean).sort((x,y)=>x[2]-y[2])[0];return}
+ if(op==='copy')return copy()
+ if(op==='bench'){benchmark=0;benchmarkStart=performance.now();tell('Measuring browser without drawing…');return}
+ if(op==='storm'){previewEnd=performance.now()+18000;weather(performance.now(),true);tell('Storm preview • no ecosystem effects');return}
+ if(op==='reduce'){reduce=!reduce;weather(performance.now(),true);render();return}
+ if(op==='quality'){quality=quality===1?.7:1;resize();render();return}
+ if(op==='speed'){sensitivity=sensitivity===.004?.002:.004;render();return}
+ send(op,{...(op==='walk'?walkArgs(selected):{i:selected}),v:op==='swap'?into:v,r:op==='buy'?v:from,to:+v})
+}
+async function copy(){try{await navigator.clipboard.writeText(location.href);tell('Private invitation copied')}catch{prompt('Copy invitation',location.href)}}
+$('invite').onclick=()=>{if(cinema){location.href='/';return}if(P){tab='Crew';render();copy()}}
+$('center').onclick=()=>{walkPoint=null;selected=spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true;tab='Land';render()}
+$('soil').onclick=()=>{overlay=!overlay;dirty=true;tell(overlay?'Soil fertility • green is richer':'Natural colors')}
+canvas.onwheel=changeView
+canvas.onpointerdown=e=>{if(!P)return;if(wide>0)return selectStar(e);if(e.button===2)return plotCourse(e);if(P.mode!=='map'){enterLook(e);return}if(!cinema&&pickAnimal(e))return;drag=[e.clientX,e.clientY,cx,cz];canvas.setPointerCapture(e.pointerId)}
+function pick(x,y){for(let j=hit.length-1;j>=0;j--){let [i,b]=hit[j];poly(ctx,b);if(ctx.isPointInPath(x*canvas.width/W,y*canvas.height/H))return i}return -1}
+canvas.onpointermove=e=>{
+ if(!P)return
+ if(P.mode!=='map')return
+ if(held){held.x=e.clientX;held.y=e.clientY;return}
+ if(!drag){pointerX=e.clientX;pointerY=e.clientY;hover=pick(e.clientX,e.clientY);return}
+ let dx=(e.clientX-drag[0])/scale(),dz=(e.clientY-drag[1])/scale()/.55
+ if(P.mode==='map'){
+ let transform='translate3d('+clamp(e.clientX-drag[0],-W,W)+'px,'+clamp(e.clientY-drag[1],-H,H)+'px,0)'
+ canvas.style.transform=cache.style.transform=transform
+ }
+}
+document.onmousemove=turnMouse
+canvas.onpointercancel=()=>{lookDrag=null;held=null;canvas.style.cursor='';canvas.style.transform=cache.style.transform='';drag=null}
+canvas.onpointerup=e=>{lookDrag=null;
+ if(held){dropAnimal(e);return}
+ canvas.style.transform=cache.style.transform=''
+ if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>=6){
+ let dx=(e.clientX-drag[0])/scale(),dz=(e.clientY-drag[1])/scale()/.55
+ cx=clamp(drag[2]-dx*cos(angle)-dz*sin(angle),MIN,MAX);cz=clamp(drag[3]+dx*sin(angle)-dz*cos(angle),MIN,MAX);dirty=true
+ let target=surveyPoint(W>740?(W-245)*.5:W*.5,H*(W>740?.5:.37));if(target){selectPoint(target);if(tab==='Land')render()}
+ }
+ if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Miso';render();drag=null;return}
+ let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
+function attack(){if(P?.mode==='surface'&&P.weapon&&aim>=0&&!busy){flash=performance.now()+180;send('hit',{i:aim,yaw,pitch})}}
+onkeydown=e=>{
+ if(menu.open||fieldGuide.open)return
+ if(padActive){padWalk=false;padActive=false;padKeys={};$('pad').hidden=true;focusPad()}
+ if(P?.mode==='surface'&&!e.repeat){
+ if(e.code==='Tab'&&e.target.tagName!=='SELECT'){
+ e.preventDefault()
+ if(!document.pointerLockElement&&tab!=='Explore'){
+ tab='Explore';render();canvas.requestPointerLock?.()?.catch(()=>tell('Drag to look'))
+ }else fieldPanel('Land')
+ return
+ }
+ if(e.code==='KeyL')fieldPanel('Life')
+ if(e.code==='KeyG'&&S.w)harvestHere()
+ if(e.code==='KeyB')toggleBuild()
+ if(e.code==='KeyM'){trackCat=!trackCat;render()}
+ if(buildMode&&/^Digit[1-6]$/.test(e.code))selectMaterial(+e.code.at(-1))
+ if(buildMode&&['KeyQ','KeyR'].includes(e.code))editBlock(e.code==='KeyQ')
+ if(e.code==='Space'){e.preventDefault();jumpBuffer=.16}
+ }
+ if(e.code==='KeyG'&&P?.mode==='map'&&!choosing&&!cinema&&!e.repeat)harvestHere()
+ if(e.code==='KeyF')attack();if(!e.repeat&&e.code==='KeyE'&&P?.mode==='surface')send('scan');if(e.target.tagName!=='SELECT')keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{keys={};edgeTurn=0}
+let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('watch')&&!params.has('world')
+if(params.has('watch'))watchStart();else if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
+setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden){let moving=P.mode!=='map'&&P.ride==null&&(P.mode==='surface'||pos.some((x,i)=>x!==P.pos[i]));send(moving?'move':'sync',moving?{v:pos.slice()}:{}) }},650)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('sync')})
+canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
+
+function previewValley(){
+ valleySeed=1+Math.floor(Math.random()*999999)
+ let w={...habitat(),bareStart:true};awaken(w,1,0)
+ P=player(0,'');S={p:P,w,crew:[P],day:1,tick:Date.now(),colonies:[]}
+ terrainTiles={};focusLot();populate()
+ document.body.className='choosing'
+ $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
+ $('live').textContent='Preview'
+ panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1>'+controllerPlate()+'<p>A dry valley, a river and a few surviving trees. Restore the soil and wildlife will return.</p><p>Map '+valleySeed+' · 34 seeds · 40 wood · 14 ore</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ $('reroll').onclick=previewValley
+ $('begin').onclick=()=>{
+ if(!slots().includes(null)){enterAfterJoin=false;tell('All three slots are full. Open the menu to free one.');escapeMenu();return}
+ choosing=false;P=S=null;document.body.className='';panel.textContent='Opening your valley…'
+ send('join',{seed:valleySeed})
+ }
+}

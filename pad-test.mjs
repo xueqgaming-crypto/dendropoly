@@ -1,0 +1,71 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+const mock={S:{w:{}},P:{mode:'map'},navigator:{},document:{addEventListener(){},querySelectorAll:()=>[],querySelector:()=>mock.panel},panel:{querySelectorAll:()=>[button]},nav:{querySelectorAll:()=>[button,button2]},$:()=>({}),selected:133,angle:0,zoom:1,dirty:false,tab:'Land',render(){},cos:Math.cos,sin:Math.sin,clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),cx:0,cz:0,yaw:0,pitch:0,sensitivity:.004,attack(){mock.hit=true},send(x){mock.scan=x}}
+let button={classList:{add(){}},scrollIntoView(){},dataset:{v:'Land'},click(){mock.clicked=true}},button2={dataset:{v:'Build'},click(){mock.tab='Build'}}
+vm.createContext(mock)
+vm.runInContext(fs.readFileSync('src/world.js','utf8'),mock)
+vm.runInContext(fs.readFileSync('src/pad.js','utf8'),mock)
+let time=0
+function step(btn,axes=[0,0,0,0]){mock.gamepad(.05,time+=250,{buttons:Array.from({length:17},(_,i)=>({pressed:btn===i})),axes})}
+step(0);assert(mock.clicked);step(5);assert.equal(mock.tab,'Build')
+step(3);assert.equal(mock.tab,'Life');step(-1,[1,0,0,0]);assert.equal(mock.selected,134)
+mock.P.mode='surface';step(2,[0,-1,1,0]);assert(vm.runInContext('padKeys.Space&&padKeys.KeyW===1',mock));assert(mock.yaw>0)
+step(7);assert(mock.hit);step(3);assert.equal(mock.scan,'scan')
+mock.P.mode='flight';step(-1,[1,0,0,-1]);assert(mock.pitch>0);assert(vm.runInContext('padKeys.KeyD===1',mock))
+console.log('Gamepad mapping checks passed')
+mock.P.mode='surface'
+mock.takeOffer=()=>mock.claimed=true;mock.harvestHere=()=>mock.harvested=true
+mock.fieldPanel=name=>mock.field=name
+mock.tell=()=>{}
+mock.localStorage={}
+vm.runInContext('let buildMode=false,trackCat=false,chosen=1',mock)
+step(1);step(14);assert(mock.harvested);step(11);assert(mock.claimed)
+step(12);assert.equal(mock.field,'Life')
+mock.editBlock=r=>mock.remove=r
+vm.runInContext('buildMode=true',mock)
+step(7);assert.equal(mock.remove,false)
+step(6);assert.equal(mock.remove,true)
+let usb={connected:true,id:'USB test controller',index:1,buttons:Array.from({length:16},()=>({pressed:false,value:0})),axes:[0,0,0,0],mapping:'standard'}
+mock.navigator.getGamepads=()=>[null,usb]
+mock.gamepad(.016,5000)
+assert.equal(vm.runInContext('attached.id',mock),usb.id)
+mock.configurePad('remap')
+for(let j=0;j<20;j++){
+ mock.gamepad(.016,5010+j)
+ if(j<16)usb.buttons[15-j]={value:1,pressed:true}
+ else usb.axes[j-16]=1
+ mock.gamepad(.016,5020+j)
+ if(j<16)usb.buttons[15-j]={value:0,pressed:false}
+ else usb.axes[j-16]=0
+}
+assert.equal(JSON.parse(mock.localStorage['layout:'+usb.id])[0].b,15)
+mock.navigator.getGamepads=()=>[]
+mock.gamepad(.016,5100)
+assert.equal(vm.runInContext('attached',mock),null)
+mock.navigator.getGamepads=()=>[usb]
+mock.gamepad(.016,5200)
+assert.equal(vm.runInContext('custom[0].b',mock),15)
+console.log('Controller detection, disconnect, reconnect, remapping, first-person shortcuts and block triggers passed')
+// A tap triggers a two-stage view change, while a hold only pauses.
+Object.assign(mock,{performance:{now:()=>time},choosing:false,cinema:false,changingView:false,wide:0,lift:0,reduce:false,cx:8,cz:8,walkArgs:i=>({i}),escapeMenu:()=>mock.paused=true})
+mock.P.mode='map';mock.P.k=0
+vm.runInContext('buildMode=false;padDown=[];padActive=true;padWalk=false',mock)
+mock.send=(op,opts)=>{mock.lastOp=op;mock.P.mode=op==='walk'?'surface':'map';mock.finishTravel(true)}
+step(9);step(-1);mock.travelFrame(time+250);assert(mock.zoom>1&&mock.zoom<3.25)
+time+=550;mock.travelFrame(time);assert.equal(mock.lastOp,'walk')
+time+=700;mock.travelFrame(time);assert.equal(mock.lift,0)
+step(9);step(-1);time+=550;mock.travelFrame(time);assert.equal(mock.lastOp,'return')
+time+=700;mock.travelFrame(time);assert.equal(mock.zoom,1)
+step(9);step(9);step(9);step(9);assert(mock.paused)
+console.log('Start tap, interpolated view change, return zoom and hold-to-pause passed')
+let launched=0
+mock.$=id=>id==='begin'?{click:()=>launched++}:{}
+mock.choosing=true;mock.navigator.getGamepads=()=>[]
+mock.gamepad(.016,8000)
+usb.buttons[6]={pressed:true,value:1} // custom Start binding
+mock.navigator.getGamepads=()=>[usb]
+mock.gamepad(.016,8100);mock.gamepad(.016,8200)
+assert.equal(launched,1)
+assert(vm.runInContext('enterAfterJoin',mock))
+console.log('First detected Start launches exactly once with saved remapping')

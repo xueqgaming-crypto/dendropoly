@@ -1,0 +1,282 @@
+const animalTurns=new Map()
+// Time and habitat coordinates determine paths, so visitors see the same herd.
+const names={bear:'American black bear',worm:'Earthworm',flea:'Water flea',deer:'White-tailed deer',rabbit:'Cottontail',cougar:'Cougar',cat:'Bobcat',bee:'Bumblebee',fish:'Bluegill',heron:'Great blue heron',bird:'Swallow'}
+const habitats={bear:'grove',worm:'grove',flea:'pool',deer:'grove',rabbit:'bloom',cougar:'den',cat:'den',bee:'bloom',fish:'pool',heron:'pool'}
+let watching=null,watchUntil=0,watchTime=0
+let residents=[],labels=false,lookAt=null,pointerX=-1,pointerY=-1
+function populate(){
+ residents=[]
+ const w=S.w
+ if(P.k===0){
+ // Visitors from neighboring wilderness do not count towards restoration.
+ for(let i of [133,136,187,190]){
+ let l=lot(i,0)
+ for(let j=0;j<4;j++)if(visiting(w,i*4+j))residents.push({type:j<2?'deer':'rabbit',x:l.x+(j%2?1:-1)*.76,z:l.z+(j<2?-.64:.7),seed:i*4+j,wild:true})
+ }
+ let forest=Object.keys(w?.tiles||{}).find(i=>w.tiles[i].kind==='grove')
+ let den=lot(forest??134,0)
+ if(visiting(w,9001))residents.push({type:'bear',x:den.x,z:den.z,seed:9001,wild:true})
+ for(let i=0;i<6;i++)if(visiting(w,i))residents.push({type:'bird',x:8.65,z:8.6,seed:i,wild:true})
+ }
+ if(!w)return
+ for(let [type,kind] of Object.entries(habitats)){
+ let sites=Object.keys(w.tiles).filter(i=>w.tiles[i].kind===kind)
+ if(!sites.length)continue
+ let preferred=sites.indexOf(String(w.releases?.[type]))
+ if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
+ for(let j=0;j<Math.min(Math.floor(w.life[type]),Math.min(15,sites.length*4));j++){
+ let i=+sites[j%sites.length],l=lot(i,P.k)
+ residents.push({type,x:l.x,z:l.z,seed:i*33+j+type.length,site:i,ordinal:j})
+ }
+ }
+ for(let a of residents){
+ let m=w.moves?.[a.wild?'wild'+a.seed:a.type+a.ordinal]
+ if(!m||!acceptsAnimal(a.type,m.x,m.z,P.k,terrainTiles))continue
+ a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at
+ }
+}
+function wander(a,t){
+ let {type,x,z,seed,wild}=a,phase=t*.001+seed*1.73,walk=.38*phase+sin(phase*.76)*.39
+ if(type==='worm'||type==='flea')return [x+.21*sin(walk),z+.24*cos(walk),.004]
+ if(type==='bear')return [x+.31*sin(walk*.57),z+.29*cos(walk*.72),0]
+ if(type==='bird')return [x+sin(phase*.33)*3.75,z+cos(phase*.33)*2.6,1.37+.18*sin(phase*2)]
+ if(type==='bee')return [x+.37*sin(phase*1.8),z+.35*cos(phase*2.2),.21+.06*sin(phase*4)]
+ if(type==='fish'){
+ let swim=phase*.71+.25*sin(phase*1.71)
+ return [x+.273*sin(swim),z+.241*cos(swim*1.35),.003+.002*sin(phase*3)]}
+ if(type==='heron')return [x+.33*sin(walk*.35),z+.32*cos(walk*.35),.01]
+ if(type==='rabbit'){
+ let ticks=phase*1.8,part=ticks-Math.floor(ticks),f=Math.min(1,part*1.6)
+ walk=(Math.floor(ticks)+f)*.45
+ return [x+(wild?.63:.32)*sin(walk),z+(wild?.54:.29)*cos(walk*1.4),.09*sin(Math.PI*f)]
+ }
+ let u=sin(walk)
+ return [x+(wild?.82:.39)*u,z+(wild?.56:type==='deer'?.1:.38)*(wild?cos(walk*1.38):sin(2.4*u)),0]
+}
+const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
+function encounter(a,t,cache){
+ let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
+ for(let other of residents){
+ if(other===a||other.wild&&S.w?.miso?.away?.[other.seed])continue
+ let hunter=chains[other.type]===a.type
+ if(other.type!==prey&&!hunter)continue
+ let [X,Z]=cache.get(other),d=Math.hypot(x-X,z-Z)
+ if(d>=near)continue
+ target={X,Z,hunter};near=d
+ }
+ let phase=t*.001+a.seed*1.73,weight=.5+.5*sin(phase*1.17)
+ if(target){
+ let {X,Z,hunter}=target,mode=hunter?-1:1
+ let step=mode*Math.min(.21,near*.51)*(.31+.69*weight)/Math.max(.01,near)
+ x+=(X-x)*step;z+=(Z-z)*step
+ action=hunter?'Evading':a.type==='heron'?'Fishing':a.type==='bear'?'Foraging':'Stalking'
+ }else{
+ action=({deer:'Grazing',bear:'Foraging',rabbit:'Grazing',heron:'Fishing',bee:'Pollinating',worm:'Tunneling',flea:'Filtering',bird:'Gliding',fish:'Schooling'})[a.type]||'Patrolling'
+ if(a.type==='deer'||a.type==='bear'||a.type==='rabbit'){
+ let rest=.5+.5*sin(phase*.65)
+ x=a.x+(x-a.x)*(.53+.47*rest);z=a.z+(z-a.z)*(.53+.47*rest)
+ if(rest>.72)action='Roaming'
+ }
+ }
+ if(a.moved){
+ let factor=clamp((t-a.moved)/3200,0,.72)
+ x=a.x+(x-a.x)*factor;z=a.z+(z-a.z)*factor
+ if(!acceptsAnimal(a.type,x,z,P.k,terrainTiles)||indexAt(x,z)!==a.site){x=a.x;z=a.z}
+ }
+ if(a.site!=null&&waterAnimals.includes(a.type)&&surfaceClass(x,z,P.k,terrainTiles)!=='water'){
+ // Pull the path inward along the shoreline, including during a pursuit.
+ let u=0,v=1
+ for(let n=0;n<8;n++){
+ let f=(u+v)*.5
+ if(surfaceClass(a.x+(x-a.x)*f,a.z+(z-a.z)*f,P.k,terrainTiles)==='water')u=f;else v=f
+ }
+ x=a.x+(x-a.x)*u*.94;z=a.z+(z-a.z)*u*.94
+ }
+ if(a.site!=null){x=clamp(x,a.x-.402,a.x+.402);z=clamp(z,a.z-.402,a.z+.402)}
+ if(!['bee','bird','heron','fish','flea'].includes(a.type)&&surfaceClass(x,z,P.k,terrainTiles)!=='land'){
+ for(let n=1;n<=8;n++){
+ let X=x+(a.x-x)*n/8,Z=z+(a.z-z)*n/8
+ if(surfaceClass(X,Z,P.k,terrainTiles)==='land'){x=X;z=Z;break}
+ }
+ }
+ return [x,z,y,action]
+}
+function pose(a,t){return encounter(a,t,new Map(residents.map(v=>[v,wander(v,t)])))}
+function creature(g,type,r,phase,moving){
+ const oval=(x,y,w,h,c)=>disk(g,x,y,w,c,h)
+ function line(c,w,...points){
+ g.strokeStyle=c;g.lineCap='round';g.lineJoin='round';g.lineWidth=w;g.beginPath()
+ for(let [x,y] of points)g.lineTo(x,y)
+ g.stroke()
+ }
+ const ivory='#fff3d7',ink='#2a211a',step=sin(phase*9)*moving
+ if(type==='bear'){
+ for(let j of [-1,1])line(ink,.31,[j*.59,0],[j*.59+step*.17,.9])
+ oval(0,0,1,.64,'#40342a');oval(.85,-.18,.5,.44,ink)
+ for(let j of [-1,1])oval(.85+.26*j,-.55,.14,.15,ink)
+ oval(1.16,-.09,.29,.19,'#b48963');oval(1.37,-.13,.093,.087,ink);oval(1.04,-.29,.05,.05,ivory);return
+ }
+ if(type==='worm'||type==='flea'){oval(0,0,.94,.27,type==='worm'?'#985950':'#d6c173');return}
+ if(type==='bird'){
+ let flap=sin(phase*8)*.85
+ poly(g,[[-1.6,-.2],[-.7,-.14],[-1.4,-1.2*flap],[.15,-2*flap],[.56,-.26],[1.15,0],[.3,.22],[-.15,1.65*flap],[-.75,.17],[-1.6,.45],[-1,.04]],'#172e42')
+ line(ivory,.11,[-.35,0],[.6,0]);return
+ }
+ if(type==='deer'||type==='cat'||type==='cougar'){
+ let deer=type==='deer',color=deer?'#b66932':type==='cat'?'#916043':'#c29058'
+ for(let j of [-1,1])for(let k of [-1,1]){
+ let x=j*.69+k*.12,s=step*j*k*.34,h=deer?1:.65
+ line(k<0?'#573221':'#95552d',.16,[x,-.03],[x+s*.7-j*.1,h*.6],[x+s,h])
+ line(ink,.12,[x+s,h],[x+s+.09,h])
+ }
+ if(deer)oval(-1,-.18,.2,.29,ivory)
+ else line(color,.15,[-.8,0],[-1.35,.08],[-1.52,-.27+sin(phase*4)*.19])
+ let coat=g.createLinearGradient(0,-.5,0,.5);coat.addColorStop(0,'#e7b574');coat.addColorStop(.39,color);coat.addColorStop(1,'#673819')
+ oval(0,0,1.08,.51,coat);oval(.12,.26,.64,.15,'#e6b87d')
+ if(deer)for(let j=0;j<5;j++)oval(-.73+j*.2,-.23+.09*(j%2),.052,.047,ivory)
+ let down=!moving&&deer?.9+.28*sin(phase*3):0
+ g.save();g.translate(.62,-.16);g.rotate(down)
+ let y=deer?-.85:-.21
+ line(color,.43,[0,0],[.52,y])
+ for(let j of [-1,1])poly(g,[[.43,y],[.53+j*.42,y-.67],[.76,y-.12]],color)
+ oval(.65,y,.43,.33,color);oval(.89,y+.13,.29,.14,ivory)
+ oval(1.16,y+.09,.09,.075,ink);oval(.77,y-.075,.065,.065,ink);oval(.79,y-.094,.019,.019,ivory)
+ if(deer){line('#743c21',.046,[.64,y-.23],[.39,y-.63],[.43,y-.82]);line('#743c21',.041,[.42,y-.58],[.23,y-.69])}
+ g.restore()
+ }else if(type==='rabbit'){
+ oval(-.82,0,.31,.27,ivory);oval(-.12,0,.76,.54,'#976348')
+ for(let j of [-1,1]){line('#77503f',.23,[.46,-.45],[.46+j*.27,-1.34+.1*sin(phase*5)]);line('#f1b89f',.08,[.46,-.53],[.46+j*.27,-1.28])}
+ oval(.51,-.32,.41,.36,'#be8662');oval(.64,-.4,.085,.085,ink);oval(.75,-.15,.17,.11,ivory)
+ oval(-.42,.42,.45,.16,'#e0ba94');oval(.42,.42,.24,.13,ivory)
+ }else if(type==='bee'){
+ oval(0,0,1,.58,'#ffbd28');line(ink,.31,[-.4,-.43],[-.4,.43]);oval(.68,0,.42,.46,ink)
+ oval(0,-.56,.59,.36+.32*sin(phase*40),'#fffffff2')
+ }else if(type==='fish'){
+ poly(g,[[-.6,0],[-1.49,-.58],[-1.49,.58]],'#286f77');oval(0,0,1,.48,'#155764');oval(.04,.17,.76,.17,'#d3b762');for(let j=-2;j<=2;j++)line('#43847c',.08,[j*.19,-.32],[j*.19-.08,.09]);oval(.51,-.1,.09,.09,ivory)
+ }else{
+ for(let i of [-.17,.17])line('#48442e',.09,[i,0],[i,1.17])
+ line('#b2c8cf',.24,[.38,0],[.18,-.69],[.63,-1.29]);oval(0,0,1,.43,'#92aebf');oval(.68,-1.29,.32,.23,ivory)
+ poly(g,[[.83,-1.41],[1.82,-1.27],[.84,-1.23]],'#df8e27')
+ }
+}
+function fauna(g,time,map){
+ let list=[],over
+ const current=new Map(),future=new Map()
+ for(let a of residents){current.set(a,wander(a,time));future.set(a,wander(a,time+125))}
+ for(let a of residents){
+ let focus=watching&&watching.seed===a.seed&&watching.type===a.type&&time<watchUntil
+ let [x,z,y,activity]=encounter(a,time,current),type=a.type,air=type==='bird'||type==='bee'
+ let h=surfaceY(x,z,P.k)
+ if(a.wild&&S.w?.miso?.away?.[a.seed])continue
+ if(held&&held.a.type===type&&held.a.seed===a.seed&&held.a.wild===a.wild)continue
+ let zone=surfaceClass(x,z,P.k,terrainTiles)
+ if(!air){
+ if(type==='fish'||type==='heron'||type==='flea'){
+ if(zone!=='water'||indexAt(x,z)!==a.site)continue
+ h=terrainTiles[a.site]?.kind==='pool'?waterLevel(a.site,P.k,terrainTiles[a.site]):0
+ }else if(zone!=='land')continue
+ }
+ if(!map&&type==='fish'&&Math.hypot(x-pos[0],z-pos[2])>3.6)continue
+ if(!map&&!canSee(x,Math.max(0,h)+y+.08,z))continue
+ let p=project(x,Math.max(0,h)+y,z)
+ if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
+ let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
+ let r=map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2])
+ let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
+ let moving=clamp(Math.hypot(dx,dz)*52,0,1)
+ let X=p[0],Y=p[1]-r*(type==='rabbit'?.55:type==='fish'?0:1)
+ let size=map?r/scale():animalSize[type]
+ let key=type+'-'+a.seed,old=animalTurns.get(key),heading=Math.atan2(dz,dx)
+ let dt=old?clamp((time-old.time)/1000,0,.16):0
+ let distance=old?Math.min(dt*1.8,Math.hypot(x-old.x,z-old.z)):0
+ let stride=type==='bear'?.86:type==='deer'?1.18:type==='heron'?.68:1
+ let gait=(old?.gait??a.seed)+(Math.PI*2)*distance/(stride*animalSize[type])
+ let turn=0
+ if(old&&dt){
+ turn=Math.atan2(sin(heading-old.heading),cos(heading-old.heading))
+ heading=old.heading+(moving<.018?0:turn*(1-Math.exp(-dt*(activity==='Evading'?16:8))))
+ moving=old.moving+(moving-old.moving)*(1-Math.exp(-dt*12))
+ }
+ let slope=0,bank=air?clamp(-turn*.54,-.58,.58):0
+ if(!air&&!waterAnimals.includes(type)){
+ let u=animalSize[type]*cos(heading)*.63,v=animalSize[type]*sin(heading)*.63
+ slope=clamp(Math.atan2(surfaceY(x+u,z+v,P.k)-surfaceY(x-u,z-v,P.k),animalSize[type]*1.26),-.54,.54)
+ }
+ if(old){slope=old.slope+(slope-old.slope)*(1-Math.exp(-dt*11));bank=old.bank+(bank-old.bank)*(1-Math.exp(-dt*6))}
+ animalTurns.set(key,{x,z,time,heading,gait,moving,slope,bank})
+ list.push({X,Y,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank})
+ }
+ list.sort((a,b)=>a.Y-b.Y)
+ if(map)for(let {x,z,r,lift,type} of list){
+ if(['bird','fish','flea','bee'].includes(type))continue
+ let q=project(x,surfaceY(x,z,P.k),z)
+ disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
+ }
+ renderedAnimals=wildModels(g,list,time,map)
+ if(map)visibleAnimals=list
+ for(let {X,Y,r,type,dir,moving,a,lift:y} of list){
+ if(renderedAnimals){
+ if(map&&Math.hypot(pointerX-X,pointerY-Y)<r*1.6+5)over={X,Y,r,a}
+ continue
+ }
+ g.save()
+ if(type==='fish'){
+ let points=poolPoints(a.site)
+ if(points.includes(null)){g.restore();continue}
+ poly(g,points);g.clip()
+ g.globalAlpha=.88
+ }
+ g.translate(X,Y);g.scale(dir>=0?r:-r,r)
+ if(type!=='bird'&&type!=='fish')disk(g,0,(type==='rabbit'?.58:1)+y*6,1.17,'#12282847',.31)
+ creature(g,type,r,time*.001+a.seed*1.73,moving);g.restore()
+ if(map&&Math.hypot(pointerX-X,pointerY-Y)<r*1.6+5)over={X,Y,r,a}
+ }
+ if(map)for(let {X,Y,r,a,activity} of list){
+ if(!(watching?.seed===a.seed&&watching?.type===a.type&&time<watchUntil)&&over?.a!==a&&(!labels||a.type==='bird'||a.type==='bee'))continue
+ let label=names[a.type]+' · '+activity+(a.wild?' · wild':'')
+ g.font='600 12px system-ui';g.textAlign='center'
+ let width=g.measureText(label).width+18
+ g.fillStyle='#103a32ec';g.beginPath();g.roundRect(X-width/2,Y-r*2-25,width,22,7);g.fill()
+ g.fillStyle='white';g.fillText(label,X,Y-r*2-10)
+ }
+}
+
+let visibleAnimals=[],held=null
+function pickAnimal(e){
+ if(!S.w?.miso)return false
+ let hit=visibleAnimals.filter(b=>Math.hypot(e.clientX-b.X,e.clientY-b.Y)<Math.max(18,b.r*1.65)).sort((a,b)=>Math.hypot(e.clientX-a.X,e.clientY-a.Y)-Math.hypot(e.clientX-b.X,e.clientY-b.Y))[0]
+ if(!hit)return false
+ watching=null
+ held={...hit,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY}
+ canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing'
+ return true
+}
+function overPet(x,y){
+ if(catRect&&Math.abs(x-catRect[0])<catRect[2]*.62&&Math.abs(y-catRect[1]+catRect[2]*.47)<catRect[2]*.63)return true
+ return Math.hypot(x-W/2,y-135)<53
+}
+function drawHeld(g){
+ if(!held)return
+ let {x,y,r,a}=held
+ let hot=overPet(x,y)
+ g.save()
+ disk(g,W/2,135,46,hot?'#ddfcaa':'#133931ed')
+ g.fillStyle=hot?'#193d2e':'#fff4bd';g.textAlign='center';g.font='bold 13px system-ui'
+ g.fillText(hot?'Release':'Feed Miso',W/2,139)
+ if(catRect){let [X,Y,R]=catRect;g.lineWidth=3;g.strokeStyle=hot?'#e0ff86':'#ffe195';g.beginPath();g.arc(X,Y-R*.45,R*.62,0,tau);g.stroke()}
+ let target=surveyPoint(x,y)
+ if(!hot&&target){let ok=acceptsAnimal(a.type,target.x,target.z,P.k,terrainTiles)
+ g.strokeStyle=ok?'#cfff9a':'#ff907d';g.lineWidth=3;g.beginPath();g.ellipse(x,y,26,11,0,0,tau);g.stroke()}
+ g.translate(x,y-11);let size=clamp(r*1.7,14,35);g.scale(size,size);creature(g,a.type,size,performance.now()*.001,0);g.restore()
+}
+function dropAnimal(e){
+ let {a,startX:X,startY:Y}=held
+ held=null;canvas.style.cursor=''
+ if(overPet(e.clientX,e.clientY)&&Math.hypot(e.clientX-X,e.clientY-Y)>9){
+ send('feed',{v:a.type,wildId:a.wild?a.seed:null})
+ }else if(Math.hypot(e.clientX-X,e.clientY-Y)>6){
+ let p=surveyPoint(e.clientX,e.clientY)
+ if(!p||!acceptsAnimal(a.type,p.x,p.z,P.k,terrainTiles))return tell(waterAnimals.includes(a.type)?'Release over water':'Choose open ground')
+ send('relocate',{i:p.i,x:p.x,z:p.z,v:a.type,ordinal:a.ordinal,wildId:a.wild?a.seed:null})
+ }else{watching=a;watchUntil=Date.now()+offset+4500}
+}

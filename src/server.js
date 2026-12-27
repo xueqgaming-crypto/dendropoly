@@ -1,0 +1,56 @@
+let initialized
+const reply=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
+export default {async fetch(req,env){
+ const path=new URL(req.url).pathname
+ if(path==='/')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'no-referrer'}})
+ if(Object.hasOwn(crewArt,path))return new Response(Uint8Array.from(atob(crewArt[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
+ if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
+ if(path==='/air'||path==='/storm')return new Response(Uint8Array.from(atob(path==='/storm'?thunder:song),c=>c.charCodeAt(0)),{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public,max-age=86400'}})
+ if(path!=='/play'||req.method!=='POST')return new Response('',{status:404})
+ try{
+ let raw=await req.text();if(raw.length>1300)return reply({error:'Request too large'})
+ let a=JSON.parse(raw),db=env.DB,now=Date.now(),code=a.code||crypto.randomUUID()
+ requireThat(typeof code==='string'&&/^[0-9a-f-]{36}$/.test(code),'Invalid invitation')
+ await(initialized??=db.prepare('CREATE TABLE IF NOT EXISTS saves (code TEXT PRIMARY KEY, rev INTEGER, state TEXT)').run().catch(e=>{initialized=null;throw e}))
+ if(a.op==='join'&&(!a.code||a.open===true))await db.prepare('INSERT OR IGNORE INTO saves VALUES (?,0,?)').bind(code,JSON.stringify({seed:Number.isSafeInteger(a.seed)&&a.seed>0&&a.seed<=999999?a.seed:0,day:1,time:now,worlds:{0:{...habitat(),bareStart:true}},players:[]})).run()
+ for(let retry=0;retry<7;retry++){
+ let row=await db.prepare('SELECT * FROM saves WHERE code=?').bind(code).first()
+ requireThat(row,'World unavailable')
+ let s=JSON.parse(row.state),p=s.players.find(x=>x.key===a.key),changed=false
+ for(let w of Object.values(s.worlds))w.life.bear??=0
+ valleySeed=s.seed||0
+ if(!p&&a.op==='join'){
+ requireThat(s.players.length<4,'Four seats already claimed. Reopen in your original browser.')
+ p=player(s.players.length,crypto.randomUUID());s.players.push(p);changed=true
+ }
+ requireThat(p,'Reconnect in the original browser')
+ if(a.op==='erase'){
+ if(s.players.length!==1||p.id!==0)return reply({shared:true,error:'Shared worlds stay online. Choose Unlink to remove this shortcut.'})
+ let removed=await db.prepare('DELETE FROM saves WHERE code=? AND rev=?').bind(code,row.rev).run()
+ if(!removed.meta.changes)continue
+ return reply({erased:true})
+ }
+ if(s.paused&&['join','resume'].includes(a.op)){s.time+=now-s.paused;s.paused=0;changed=true}
+ for(let [k,w] of Object.entries(s.worlds))if(!w.miso){awaken(w,s.day,+k);changed=true}
+ if(!p.seen||now-p.seen>6000){p.seen=now;changed=true}
+ if(raidStep(s,now))changed=true
+ let steps=s.paused?0:Math.floor((now-s.time)/5000)
+ if(steps>0){advance(s,steps);s.time+=steps*5000;changed=true}
+ let error
+ if(a.op==='pause'&&s.players.length===1&&!s.paused){s.paused=now;changed=true}
+ if(!['join','sync','pause','resume'].includes(a.op)){
+ if(s.paused)return reply({error:'Resume the paused valley first'})
+ if(a.seq===p.seq){try{act(s,p,a,now);p.seq++;changed=true}catch(e){error=e.message}}
+ else error='State refreshed'
+ }
+ if(changed){
+ for(let [k,w] of Object.entries(s.worlds))if(!w.miso)awaken(w,s.day,+k)
+ for(let x of s.players)if(x.ride!=null){let pilot=s.players[x.ride];Object.assign(x,{mode:pilot.mode,k:pilot.k,dest:pilot.dest,pos:pilot.pos,last:now});if(x.mode!=='flight')x.ride=null}
+ let res=await db.prepare('UPDATE saves SET state=?, rev=rev+1 WHERE code=? AND rev=?').bind(JSON.stringify(s),code,row.rev).run()
+ if(!res.meta.changes)continue
+ }
+ return reply({code,paused:!!s.paused,seed:s.seed||0,p,now,tick:s.time,day:s.day,w:s.worlds[p.k],colonies:Object.keys(s.worlds).filter(k=>s.worlds[k]&&counts(s.worlds[k],p.id).land).map(Number),crew:s.players.map(({id,k,mode,shared,pos,rival,seen})=>({id,k,mode,shared,rival,online:now-seen<14000,pos:k===p.k?pos:null})),error})
+ }
+ return reply({error:'Busy world. Try again.'})
+ }catch(e){return reply({error:e.message.slice(0,110)})}
+}}

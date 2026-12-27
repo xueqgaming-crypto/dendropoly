@@ -1,0 +1,5 @@
+import fs from 'node:fs'
+let read=x=>fs.readFileSync('src/'+x,'utf8')
+let js=['world','ecology','guardian','sim','council','pilot','watch','progress','heritage','foundry','avenues','settlement','coasts','orbit','render','roam','building','valley','wildlife','miso','atmosphere','pad','animals','waypoint','survey','guide','menu','season','ui'].map(x=>read(x+'.js')).join('\n')
+let page=read('page.html').replace('</style>',()=>read('menu.css')+'</style>').replace('/*GAME*/',()=>js)
+fs.writeFileSync('worker/index.js',[read('world.js'),read('ecology.js'),read('guardian.js'),read('sim.js'),read('server.js'),'const crewArt='+JSON.stringify(Object.fromEntries(['fieldcrew','portraits','strides'].map(n=>['/'+n,fs.readFileSync('src/'+n+'.webp').toString('base64')]))),'const page='+JSON.stringify(page),'const catSheet="'+fs.readFileSync('src/miso.webp').toString('base64')+'"','const thunder="'+fs.readFileSync('src/thunder.mp3').toString('base64')+'"','const song="'+fs.readFileSync('src/air.mp3').toString('base64')+'"'].join('\n'))

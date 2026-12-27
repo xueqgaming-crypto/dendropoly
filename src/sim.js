@@ -1,0 +1,377 @@
+function habitat(){return {tiles:{},life:Object.fromEntries(Object.keys(web).map(k=>[k,0])),litter:16,raids:{},soil:48,clean:62,herd:0,cats:0,bees:0,weeds:1,health:48,event:'Clear skies'}}
+function player(id,key){return {id,key,coins:32,era:1,bag:{seed:34,wood:40,food:16,ore:14,water:12,power:0,sample:0,data:0,alloy:0,tech:0},pop:0,xp:0,shared:false,mode:'map',k:0,parts:[],scans:{},pos:[0,0,0],dest:1,air:100,seq:0}}
+function advance(s,steps){
+ for(let j=0;j<Math.min(steps,120);j++){
+ s.day++
+ for(let p of s.players){p.flow={...p.bag};p.alerts=[]}
+ for(let [key,w] of Object.entries(s.worlds)){
+ let k=+key,c={}
+ for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
+ let n=new Proxy(c,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
+ let cycle=(s.day+k*7)%36
+ w.storm=cycle>=14&&cycle<19
+ for(let i in w.picked){
+ let patch=w.picked[i]
+ if(patch.until<=s.day){delete w.picked[i];continue}
+ if(patch.stress>1&&s.day>=patch.recover){
+ patch.loss=Math.floor(patch.loss*(patch.stress-1)/patch.stress)
+ patch.stress--;patch.recover+=5
+ }
+ }
+ stepGuardian(s,w,k)
+ galeStep(w,k,s.day,cycle)
+ if(!Object.keys(w.tiles).length){w.event=w.storm?'Thunderstorm':'Clear skies';continue}
+ let drought=!w.storm&&!n.cloud&&summer&&rand(s.day+k)<.32,blight=s.day%27===0
+ w.event=w.twister&&w.twister.end==null?'Tornado':w.storm?'Thunderstorm':drought?'Drought':blight?'Invasive vines':summer?'Dry season':'Clear skies'
+ w.weeds=clamp(w.weeds+(blight?5:0)-.3*n.trail-.2*n.ark,0,15)
+ foodWeb(w,n,drought)
+ // Browsing compacts a trail. Rabbits scratch out a shallow form in grass.
+ if(s.day%4===0)for(let t of Object.values(w.tiles)){
+  let trail=t.kind==='grove'&&w.life.deer>=1,form=t.kind==='bloom'&&w.life.rabbit>=1
+  if(t.kind==='grove'||t.kind==='bloom'){
+ let growth=Math.floor(clamp((t.kind==='grove'?w.life.oak:w.life.clover)/7+w.soil/80-(t.kind==='grove'?w.life.deer:w.life.rabbit)/12,0,4))
+ if(growth||t.growth)t.growth=growth
+ }
+ if(trail||t.track)t.track=clamp((t.track||0)+(trail?1:-1),0,4)
+  if(form||t.burrow)t.burrow=clamp((t.burrow||0)+(form?1:-1),0,3)
+ }
+ if(w.storm){
+ w.clean=clamp(w.clean+(n.pool?1:-1.5)-n.mill,0,100)
+ w.soil=clamp(w.soil+(n.grove?.5:-.8),0,100)
+ }
+ for(let p of s.players){
+ let a=counts(w,p.id),b=p.bag
+ for(let i in w.picked){
+ let t=w.tiles[i]
+ if(t?.id===p.id&&(t.stripped||strain(w,i)===4&&['grove','bloom','pool'].includes(t.kind)))a[t.kind]--
+ }
+ if(!a.land)continue
+ if(s.day%3===0)p.coins=Math.min(500,p.coins+1+a.home)
+ function add(r,v){b[r]=Math.min(500+500*Number(p.parts.includes('Cargo')),b[r]+v)}
+ for(let [i,t] of Object.entries(w.tiles))if(t.id===p.id){
+ if(t.stripped||strain(w,i)===4)continue
+ let region=biome(+i,k)
+ if(region===0&&t.kind==='grove'&&w.life.oak>=1)add('wood',1)
+ if(region===1&&t.kind==='bloom'&&w.life.clover>=1)add('food',1)
+ if(region===2&&t.kind==='pool')add('water',1)
+ }
+ add('wood',w.life.oak>=1?a.grove:0);add('seed',Number(w.life.oak>=1)*a.grove+Number(w.bees>=1)*a.bloom);add('food',a.bloom*(w.life.clover>=1?(w.bees>=1?3:1):0));add('water',a.pool*(drought?1:3));add('data',a.lab*2+Number(w.health>=45));add('power',a.sun*3)
+ let [grow,study,smith]=staffing(p)
+ let alert=x=>p.alerts.push(planet(k).name+' · '+x)
+ if(a.home){
+ if(a.bloom&&w.life.clover>=1)add('food',grow)
+ if(a.lab)add('data',study)
+ if(s.day%4===0&&p.pop){
+ let meals=Math.ceil(p.pop/3)
+ if(b.food>=meals&&b.water>=meals){b.food-=meals;b.water-=meals}
+ else {alert('Rations short. Supply '+meals+' food and water.');p.pop=Math.max(0,p.pop-1)}
+ }
+ if(!b.food||!b.water||w.health<45)alert('Growth needs food, water and 45% health')
+ }
+ if(a.home&&w.health>=45&&b.food&&b.water&&p.pop<12*a.home){p.pop++;b.food--;b.water--}
+ if(a.lab&&s.day%4===0)add('sample',1)
+ if(a.mill&&!(b.power<12&&b.alloy>=16)){
+ let batches=Math.min(a.mill+(a.home?Math.floor(smith/3):0),b.ore,b.power,Math.ceil((500+500*Number(p.parts.includes('Cargo'))-b.alloy)/2))
+ if(batches>0){b.ore-=batches;b.power-=batches;add('alloy',2*batches)}
+ else if(b.alloy<500)alert('Forge needs '+(!b.ore?'ore':'power'))
+ }
+ if(a.tower&&!b.power)alert('Spire needs power')
+ if(a.tower&&b.power&&b.tech<500+500*Number(p.parts.includes('Cargo'))){b.power--;add('tech',1)}
+ if(a.relay&&Object.keys(s.worlds).length>1)add('ore',2)
+ }
+ }
+ for(let p of s.players)for(let r of resources)p.flow[r]=p.bag[r]-p.flow[r]
+ }
+}
+function requireThat(ok,msg){if(!ok)throw Error(msg)}
+function act(s,p,a,now){
+ let {op,i,v,r,to}=a,w=s.worlds[p.k],b=p.bag,m=p.mode,t=w?.tiles[i],c=w&&counts(w,p.id),q=s.players.find(x=>x.id===to),check=requireThat
+ function pay(cost){for(let [r,n] of Object.entries(cost))check(b[r]>=n,'Need '+n+' '+r);for(let [r,n] of Object.entries(cost))b[r]-=n}
+ function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
+ function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
+ if(op==='sync')return
+ if(w?.houses?.[i]&&['earth','land','build'].includes(op))check(false,'Remove the building plot first')
+ if(op==='homestead'){
+ check((m==='map'||m==='surface')&&w&&tile()&&t?.id===p.id,'Select your own parcel')
+ w.houses??={}
+ let h=w.houses[i]
+ if(!h){
+ check(t.kind==='plot','Choose an undeveloped parcel')
+ check(!Object.values(w.houses).some(x=>x.owner===p.id),'One building plot per steward per planet')
+ h=w.houses[i]={i,owner:p.id,base:Math.max(.06,lot(i,p.k).h),cells:{},prior:{...t}}
+ t.flat=h.base;t.grade=0;t.yard=true
+ }
+ p.mode='surface';p.pos=[tx(i)+.5,h.base+EYE,tz(i)+.21];p.last=now;p.air=100;return
+ }
+ if(op==='releaseLot'){
+ check(m==='map'&&w.houses?.[i]?.owner===p.id,'Select your plot')
+ check(!Object.keys(w.houses[i].cells).length,'Clear the blocks first')
+ w.tiles[i]=w.houses[i].prior;delete w.houses[i];return
+ }
+ if(['block','cabin','clear'].includes(op)){
+ let h=w?.houses?.[i]
+ check(m==='surface'&&h&&Number.isInteger(i)&&h.owner===p.id,'Build on your own plot')
+ check(Math.hypot(p.pos[0]-tx(i)-.5,p.pos[2]-tz(i)-.5)<1.3,'Move closer to your building plot')
+ if(op==='clear'){h.cells={};return}
+ let bodies=s.players.filter(x=>x.k===p.k&&x.mode==='surface')
+ if(op==='cabin'){
+ check(!Object.keys(h.cells).length,'The cabin needs an empty plot')
+ let design=cabin()
+ check(!bodies.some(x=>Object.keys(design).some(n=>overlapsBody(h,+n,x.pos))),'Stand near the edge of your plot')
+ let purchase=bill(p,design);pay(purchase.cost);p.offcuts=purchase.left
+ h.cells=design;return
+ }
+ let n=a.cell
+ check(Number.isInteger(n)&&n>=0&&n<1440&&Number.isInteger(v)&&v>=0&&v<=6,'Invalid block')
+ if(!v){check(h.cells[n],'Block already removed');delete h.cells[n];return}
+ check(!h.cells[n],'Cell occupied')
+ check(!bodies.some(x=>overlapsBody(h,n,x.pos)),'Leave space for the player')
+ let [x,y,z]=cellCoords(n)
+ check(y===0||[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].some(([a,b,c])=>insideCell(x+a,y+b,z+c)&&h.cells[cellIndex(x+a,y+b,z+c)]),'Attach to the ground or a block')
+ let purchase=bill(p,[v]);pay(purchase.cost);p.offcuts=purchase.left
+ h.cells[n]=v;return
+ }
+ if(['rival','raid','defend','hit'].includes(op))return combat(s,p,w,a,now)
+ if(op==='share'||op==='land')check(!p.rival&&!q?.rival,'Disable rivalry first')
+ if(op==='fly'||op==='ride')check(!w?.raids[p.id],'Defend the valley first')
+ if(op==='share'){p.shared=!p.shared;return}
+ if(op==='give'){check(q&&q!==p&&resources.includes(r),'Choose a neighbor');pay({[r]:5});q.bag[r]+=5;return}
+ if(op==='ride'){check(q&&q.mode==='flight'&&q.parts.includes('Cabin')&&q.shared&&q.k===p.k&&m!=='flight','Pilot must enable sharing in orbit');p.ride=q.id;p.mode='flight';return}
+ if(p.ride!=null){if(op==='leave'){p.ride=null;p.mode='surface';p.pos=[9,0,9];p.last=now;return}throw Error('Pilot has control')}
+ if(op==='relocate'){
+ let {x,z,ordinal,wildId}=a
+ check(m==='map'&&w&&validPlot(i)&&Number.isFinite(x)&&Number.isFinite(z)&&indexAt(x,z)===i,'Drop inside the valley')
+ check(acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles}),'Choose compatible habitat')
+ if(wildId!=null)check(p.k===0&&visitorType(wildId)===v&&visiting(w,wildId)&&!w.miso.away?.[wildId],'Visitor has moved')
+ else check(typeof v==='string'&&Object.hasOwn(web,v)&&Number.isInteger(ordinal)&&ordinal>=0&&ordinal<Math.min(15,Math.floor(w.life[v])),'Animal unavailable')
+ let key=wildId!=null?'wild'+wildId:v+ordinal
+ w.moves??={};w.moves[key]={x,z,at:now}
+ return
+ }
+ if(op==='harvest'){
+ check(w&&(m==='map'||m==='surface')&&validPlot(i),'Select a patch of land')
+ if(m==='surface')check(Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Walk a little closer')
+ check(!t||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this patch')
+ let site=salvageSite(w,i,p.id)
+ if(site){
+ check(a.salvage===site,'Ground depleted. Harvest again to dismantle your structure.')
+ let gains={},h=w.houses?.[i]
+ if(h){
+ let cells=Object.keys(h.cells).map(Number).sort((a,b)=>b-a)
+ let top=Math.floor(cells[0]/144)
+ p.offcuts??={}
+ for(let cell of cells){
+ if(Math.floor(cell/144)!==top)break
+ let key=supplies[h.cells[cell]-1]
+ p.offcuts[key]=(p.offcuts[key]||0)+.5
+ delete h.cells[cell]
+ }
+ for(let key in p.offcuts){
+ let amount=Math.floor(p.offcuts[key]/bundleSize)
+ if(amount){gains[key]=amount;p.offcuts[key]-=amount*bundleSize}
+ }
+ }else{
+ let stage=t.stripped=(t.stripped||0)+1
+ for(let [r,n] of Object.entries(plans[site][2])){
+ let q=Math.floor(n*stage/6)-Math.floor(n*(stage-1)/6)
+ if(q)gains[r]=q
+ }
+ if(stage===3){t.kind='plot';delete t.stripped;delete t.built}
+ }
+ for(let key in gains)b[key]+=gains[key]
+ let patch=w.picked[i];patch.day=s.day;patch.until=s.day+20;patch.recover=s.day+5;patch.rev++;patch.cut=0;patch.animal=null
+ p.harvest={i,n:(p.harvest?.n||0)+1,yieldBag:gains,salvage:h?'Removed top block layer':t.kind==='plot'?'Site cleared':'Dismantled '+t.stripped+' of 3'}
+ return
+ }
+ gather(s,w,p,i);return
+ }
+ if(op==='claim'){
+ let l=tile()
+ check(m==='surface'&&w&&c.land&&canExpand(w,i,p.k),'Claim an adjacent dry parcel')
+ check(Math.hypot(l.x-p.pos[0],l.z-p.pos[2])<1.95,'Walk closer')
+ check(['wood','food'].includes(r),'Offer wood or food')
+ pay({[r]:frontierCost(i,p.k)});p.focus=i
+ if(!w.picked?.[i])gather(s,w,p,i,r,frontierCost(i,p.k))
+ w.tiles[i]={...w.marks[i],kind:w.marks[i]?.kind||'plot',id:p.id}
+ delete w.marks[i];return
+ }
+ if(op==='move'){
+ check(m!=='map'&&Array.isArray(v)&&v.length===3&&v.every(Number.isFinite),'Invalid position')
+ let dt=clamp((now-p.last)/1000,0,4),d=Math.hypot(...v.map((x,j)=>x-p.pos[j]))
+ check(d<2+dt*(m==='flight'?55:5)&&v.every(x=>Math.abs(x)<500),'Course corrected')
+ if(m==='surface')check(inBounds(v[0],v[2]),'Stay in the valley')
+ p.pos=v;p.last=now
+ if(m==='surface'&&p.k!==0){p.air=Math.max(0,p.air-dt*(p.parts.includes('Oxygen')?.35:.7));if(!p.air){p.pos=[9,0,9];p.air=100}}
+ return}
+ if(m==='flight'){
+ if(op==='aim'){check(Number.isInteger(i)&&i>=0&&i<32&&(i<4||p.era>=8),'Interstellar drive unlocks in era VIII');p.dest=i;return}
+ if(op==='auto'){check(p.parts.includes('Navigator'),'Install Navigator at dock');pay({power:2});p.pos=target(p.dest);return}
+ if(op==='land'){check(Math.hypot(...target(p.dest).map((x,j)=>x-p.pos[j]))<12,'Fly closer to the beacon');p.k=p.dest;p.mode='surface';p.pos=[9,0,9];p.last=now;p.air=100;return}
+ }
+ if(m==='surface'){
+ if(op==='rescue'){check(!w?.raids[p.id],'Defend the valley first');p.mode='map';p.k=0;p.weapon=null;return}
+ if(op==='scan'){let [x,,z]=p.pos,h=p.k+'-'+Math.floor(x)+'-'+Math.floor(z);check(!p.scans[h]&&Object.keys(p.scans).length<512,'Move to another field site');p.scans[h]=1;p.xp++;b.sample+=p.parts.includes('Laboratory')?3:1;b.data+=5;b.ore+=2;return}
+ if(op==='settle'){
+ check(p.scans[p.k+'-'+Math.floor(p.pos[0])+'-'+Math.floor(p.pos[2])],'Scan this site first')
+ if(!w||!c.land){pay({sample:1,wood:p.parts.includes('Seed bank')?3:8});w=s.worlds[p.k]??=habitat();w.tiles[spawn[p.id]]={id:p.id,kind:'grove'}}
+ p.mode='map';return}
+ if(op==='return'&&(c?.land||!p.k)){p.focus=indexAt(p.pos[0],p.pos[2]);p.weapon=null;p.mode='map';return}
+ }
+ if(op==='fly'&&m!=='flight'){check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
+ check(m==='map'||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery'].includes(op)),'Unavailable here')
+ switch(op){
+ case 'policy':check([...jobs,'balanced'].includes(v),'Choose a workforce');p.policy=v;break
+ case 'restore':check(c.land&&p.coins>=4,'Need land and 4 credits');p.coins-=4;w.soil=Math.min(100,w.soil+22);w.clean=Math.min(100,w.clean+22);w.weeds=Math.max(0,w.weeds-6);w.litter+=8;break
+ case 'nursery':check(Object.hasOwn(web,v)&&w.life[v]>=1&&w.life[v]<3&&!missing(w,v),'Restore habitat and food first');pay({food:2});w.life[v]=6;break
+ case 'feed':{
+ let spirit=w.miso
+ check((spirit.fed||0)<3,'Miso is full until the next blessing')
+ if(a.wildId!=null){
+ check(p.k===0&&typeof v==='string'&&visitorType(a.wildId)===v&&visiting(w,a.wildId),'Unknown visitor')
+ spirit.away??={}
+ check(!spirit.away[a.wildId],'That visitor is gone')
+ spirit.away[a.wildId]=s.day+12
+ }else{
+ check(typeof v==='string'&&Object.hasOwn(web,v)&&w.life[v]>=1,'No population available')
+ w.life[v]-=1
+ w.herd=w.life.deer;w.bees=w.life.bee;w.cats=w.life.cat
+ }
+ spirit.fed=(spirit.fed||0)+1
+ spirit.meal={type:v,at:now}
+ break}
+ case 'wish':{
+ tile();check(t?.id===p.id,'Choose one of your parcels first')
+ check(['rise','spring','bloom'].includes(v)&&!w.miso.request,'An offering is already queued')
+ pay({food:3});w.miso.request={i,effect:v};break}
+ case 'earth':{
+ let l=tile();access()
+ check(['raise','lower','level','pond','restore'].includes(v),'Select a terrain tool')
+ check(t.kind==='plot'||t.kind==='pool'||t.kind==='grove'||t.kind==='bloom'||t.kind==='trail','Earthworks require open land or habitat')
+ if(v==='restore'){delete t.flat;delete t.grade;delete t.pond;break}
+ check(!t.pond,'Restore the bank before reshaping it')
+ if(v==='pond'){
+ check(t.kind==='plot'||t.kind==='pool','Dig on a vacant plot or wetland')
+ pay({wood:4});t.pond=true;t.kind='pool';delete t.flat;delete t.grade;break
+ }
+ let g=(t.grade||0)+(v==='raise'?1:-1)
+ if(v!=='level')check(Math.abs(g)<=4&&(t.flat??l.h)+g*.16>.02,'Limit reached. Dig a pond on an empty plot to go below water.')
+ pay({wood:1})
+ if(v==='level'){t.flat=Math.max(.12,Math.round(l.h*5)/5);t.grade=0}
+ else t.grade=g
+ break}
+ case 'forage':check(s.day>=(p.forage||0),'Forage again in three days');p.forage=s.day+3;b.food+=3;b.wood+=3;b.seed+=3;break
+ case 'stock':{
+ check(c.land&&Object.hasOwn(web,v),'Charter a parcel first')
+ check(!missing(w,v),missing(w,v))
+ check(w.life[v]<1,'Already established')
+ let [,hab,,cost,res]=web[v]
+ pay({[res]:cost});w.life[v]=6
+ if(hab){
+ let choices=Object.keys(w.tiles).map(Number).filter(j=>w.tiles[j].kind===hab)
+ if(m==='surface')choices.sort((a,b)=>Math.hypot(tx(a)+.5-p.pos[0],tz(a)+.5-p.pos[2])-Math.hypot(tx(b)+.5-p.pos[0],tz(b)+.5-p.pos[2]))
+ w.releases??={};w.releases[v]=validPlot(i)&&t?.kind===hab?i:choices[0]
+ }
+ if(v==='fungus')w.litter+=12
+ break}
+ case 'buy':{
+ let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
+ check(['wood','seed','food'].includes(r),'Invalid offer')
+ let price=Math.ceil(l.cost*(r==='food'?.65:r==='seed'?1.25:1))
+ pay({[r]:price})
+ if(!w.picked?.[i])gather(s,w,p,i,r,price)
+ w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
+ case 'build':{
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;t.kind=v;t.built=s.day;break}
+ case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
+ case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
+ case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
+ case 'next':{
+ let e=p.era,num=Object.values(s.worlds).filter(y=>counts(y,p.id).land).length
+ let blocked=milestones(p,w,num).filter(x=>!x[1])
+ check(e<10&&!blocked.length,'Still needed · '+blocked.map(x=>x[2]).join(', '))
+ pay({data:e*3});credit(p,grants[e]);p.era++;break}
+ case 'part':check(c.port&&p.era>=6&&parts.includes(v)&&!p.parts.includes(v),'Orbital dock required');pay(shipTask(p,v).cost)
+ p.assembly??={}
+ p.assembly[v]=shipWork(p,v)+1
+ if(p.assembly[v]===shipSteps.length)p.parts.push(v)
+ break
+ case 'walk':{
+ check(c.land||!p.k,'Charter a parcel first')
+ let destination=[9,0,9]
+ if(i!=null){
+ let l=tile(),h=w.houses?.[i]
+ let structure=t&&!['grove','bloom','plot','pool','trail'].includes(t.kind)
+ let x=a.x??l.x,z=a.z??l.z
+ check(Number.isFinite(x)&&Number.isFinite(z)&&inBounds(x,z)&&indexAt(x,z)===i,'Select a point inside the parcel')
+ if(h&&Math.max(Math.abs(x-l.x),Math.abs(z-l.z))<.33){x=l.x;z=l.z-.36}
+ else if(structure&&Math.abs(x-l.x)<.31&&Math.abs(z-l.z)<.32){x=l.x;z=l.z+.462}
+ destination=[x,0,z]
+ }
+ p.mode='surface';p.pos=destination
+ p.last=now;p.air=100;break}
+ default:throw Error('Unknown action')
+ }
+}
+function raidStep(s,now){
+ let changed=false
+ for(let w of Object.values(s.worlds))for(let [id,a] of Object.entries(w.raids)){
+ let p=s.players[id]
+ while(now>=a.due){
+ changed=true
+ let t=w.tiles[a.site]
+ if(t?.id===p.id){t.kind='plot';delete t.pond}
+ let next=Object.keys(w.tiles).find(i=>w.tiles[i].id===p.id&&w.tiles[i].kind!=='plot')
+ p.notice='Lost a project to '+a.type+'. Land retained.'
+ if(!next||!--a.waves){delete w.raids[id];break}
+ a.site=+next;a.start=a.due;a.due+=20000
+ }
+ }
+ return changed
+}
+function combat(s,p,w,a,now){
+ let q=s.players[a.to],raid=w?.raids[p.id],ok=requireThat
+ if(a.op==='rival'){
+ ok(!raid&&now>=(p.cool||0)&&!p.shared,'Finish the raid or turn off shared building first')
+ p.rival=!p.rival;return
+ }
+ if(a.op==='raid'){
+ ok(p.mode==='map'&&p.rival&&q?.rival&&q!==p&&q.k===p.k&&q.mode==='map'&&now-q.seen<14000&&now>=(p.cool||0)&&!w.raids[q.id]&&['lions','insects'].includes(a.v),'Choose an active rival managing this world. Cooldown is 2 minutes.')
+ let site=Object.keys(w.tiles).find(i=>w.tiles[i].id===q.id&&w.tiles[i].kind!=='plot')
+ ok(site&&counts(w,p.id).land,'Both need land and a target project')
+ let big=a.v==='lions',price=big?25:18
+ ok(p.coins>=price,'Insufficient funds');p.coins-=price;p.cool=now+120000
+ w.raids[q.id]={site:+site,k:p.k,type:a.v,from:p.id,start:now,due:now+45000,waves:big?4:3,hp:Array(big?4:7).fill(big?2:1)}
+ q.notice='Incoming '+a.v;return
+ }
+ ok(raid,'No incoming raid')
+ if(a.op==='defend'){
+ ok(['map','surface'].includes(p.mode)&&['bow','spear'].includes(a.v),'Return to the valley')
+ let price=a.v==='bow'?9:4
+ ok(p.coins>=price,'Insufficient funds');p.coins-=price;p.weapon=a.v;p.mode='surface';p.last=now;p.air=100
+ let {x,z}=lot(raid.site,p.k);z-=1.4;p.pos=[x,Math.max(0,elevation(x,z,p.k,w.tiles))+EYE,z];return
+ }
+ ok(p.mode==='surface'&&p.weapon&&Number.isInteger(a.i)&&raid.hp[a.i]>0&&now-(p.shot||0)>230&&Number.isFinite(a.yaw)&&Number.isFinite(a.pitch),'Aim at a live target')
+ let [y,b,d]=bearing(p.pos,beast(raid,a.i,now,w.tiles)),bow=p.weapon==='bow'
+ ok(d<(bow?7:1.65),'Move closer')
+ ok(Math.cos(y-a.yaw)*Math.cos(b)*Math.cos(a.pitch)+Math.sin(b)*Math.sin(a.pitch)>Math.cos(.12+.18/(d+.1)),'Missed • lead the target')
+ p.shot=now;raid.hp[a.i]=Math.max(0,raid.hp[a.i]-(bow?1:2))
+ if(!raid.hp.some(Boolean)){delete w.raids[p.id];p.xp+=3;p.coins+=6;p.notice='Raid cleared • +6 credits';p.weapon=null}
+}
+function gather(s,w,p,i,r=null,cost=0){
+ let {goods,animal,trees,stress}=harvestPlan(w,i,p.k),yieldBag={},cap=500+500*Number(p.parts.includes('Cargo'))
+ for(let [key,n] of Object.entries(goods)){
+ let gain=Math.max(0,Math.min(n,cap-p.bag[key]))
+ if(gain)yieldBag[key]=gain
+ }
+ if(!Object.keys(yieldBag).length){requireThat(cost>0,'Inventory full');return}
+ for(let [key,n] of Object.entries(yieldBag))p.bag[key]+=n
+ if(!yieldBag.food)animal=null
+ if(animal){w.life[animal]--;if(animal==='deer')w.herd=w.life.deer}
+ let loss=stress>=3?trees:yieldBag.wood?Math.min(stress?2:3,trees):0
+ if(loss&&w.tiles[i]?.kind==='grove')w.life.oak=Math.max(Math.min(1,w.life.oak),w.life.oak-loss)
+ if(!cost)w.soil=Math.max(0,w.soil-1-stress)
+ let stage=Math.min(4,stress+1),recover=s.day+5,until=s.day+5*stage
+ w.picked??={}
+ w.picked[i]={until,loss:loss+(w.picked[i]?.loss||0),cut:loss,animal,day:s.day,stress:stage,recover,rev:(w.picked[i]?.rev||0)+1}
+ p.harvest={i,r,cost,yieldBag,n:(p.harvest?.n||0)+1}
+}

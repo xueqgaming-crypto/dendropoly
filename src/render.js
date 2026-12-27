@@ -1,0 +1,291 @@
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),cache=document.createElement('canvas'),base=cache.getContext('2d')
+canvas.before(cache);cache.style.pointerEvents='none'
+let angle=.68,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
+const sin=Math.sin,cos=Math.cos,tau=2*Math.PI
+function resize(){let d=Math.min(devicePixelRatio,2)*quality;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
+onresize=resize;resize()
+function terrainScale(ratio){
+ if(terrainRatio===ratio&&cache.width===Math.floor(canvas.width*ratio))return
+ terrainRatio=ratio
+ cache.width=Math.floor(canvas.width*ratio);cache.height=Math.floor(canvas.height*ratio)
+ base.setTransform(cache.width/W,0,0,cache.height/H,0,0)
+}
+function poly(g,pts,color,line,width=1){
+ if(pts.includes(null))return
+ g.beginPath();for(let p of pts)g.lineTo(p[0],p[1]);g.closePath()
+ if(color){g.fillStyle=color;g.fill()}
+ if(line){g.strokeStyle=line;g.lineWidth=width;g.stroke()}
+}
+function disk(g,x,y,r,c,h=r){g.fillStyle=c;g.beginPath();g.ellipse(x,y,r,h,0,0,tau);g.fill()}
+function scale(){return Math.min(W/12,H/8)*zoom}
+function project(x,y,z){
+ let s=scale()
+ if(P.mode==='map'){
+ x-=cx;z-=cz
+ return [(W>740?(W-245)*.5:W*.5)+(x*cos(angle)-z*sin(angle))*s,H*(W>740?.5:.37)+((z*cos(angle)+x*sin(angle))*.55-y*.835)*s,1]
+ }
+ x-=pos[0];y-=P.mode==='surface'?cameraY:pos[1];z-=pos[2]
+ let f=z*cos(yaw)+x*sin(yaw),d=f*cos(pitch)+y*sin(pitch)
+ if(d<=.035)return null
+ return [W/2+(x*cos(yaw)-z*sin(yaw))*W*.66/d,H/2-(y*cos(pitch)-f*sin(pitch))*W*.66/d,d]
+}
+const owners=['#ffe297','#84eeff','#ff9991','#d2a5ff']
+let terrainTiles={}
+function surfaceY(x,z,k){return elevation(x,z,k,terrainTiles)}
+function poolPoints(i){
+ let t=terrainTiles[i]
+ if(t?.kind!=='pool')return rim(i)
+ return shoreRings(i,P.k,t)[0].map(p=>project(...p))
+}
+function rim(i){if(terrainTiles[i]?.kind==='pool')return poolPoints(i);let x=tx(i),z=tz(i);return [[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>project(x+u,Math.max(0,surfaceY(x+u,z+v,P.k))+.014,z+v))}
+function ground(g){
+ let start=performance.now()
+ terrainScale(motion&&groundMs>0?(P.mode==='map'?.8:.7):1)
+ let map=P.mode==='map',s=scale(),list=[],k=P.k,growth=succession(S.w)
+ let sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,map?'#93b5ae':'#649fbc');sky.addColorStop(.51,'#f3ecd0');sky.addColorStop(1,'#537e62');g.fillStyle=sky;g.fillRect(0,0,W,H)
+ if(!map)skyline(g)
+ let centerX=Math.floor(map?cx:pos[0]),centerZ=Math.floor(map?cz:pos[2]),radius=map?Math.ceil(13/zoom):10
+ for(let z=centerZ-radius;z<=centerZ+radius;z++)for(let x=centerX-radius;x<=centerX+radius;x++){
+ if(!inBounds(x,z))continue
+ let i=indexAt(x,z),inside=true,h=surfaceY(x+.5,z+.5,k),p=project(x+.5,h,z+.5)
+ if(!map){
+ let dx=x+.5-pos[0],dz=z+.5-pos[2],f=dx*sin(yaw)+dz*cos(yaw)
+ if(Math.hypot(dx,dz)>(motion?6.5:9)||Math.abs(pitch)<.6&&(f<-.9||Math.abs(dx*cos(yaw)-dz*sin(yaw))>f*1.2+2.5))continue
+ }
+ if(map&&(p[0]<-2*s||p[0]>W+2*s||p[1]<-4*s||p[1]>H+3*s))continue
+ list.push({x,z,i,h,inside,d:map?z*cos(angle)+x*sin(angle):-Math.hypot(x+.5-pos[0],z+.5-pos[2])})
+ }
+ list.sort((a,b)=>a.d-b.d);hit=[]
+ for(let {x,z,i,h,inside,d} of list){
+ let t=inside&&terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j),water=h<0||kind==='pool',cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,a=motion?(map||-d>3?1:2):map?(Math.abs(h)<.52&&zoom>.68?4:2):Math.hypot(x-pos[0],z-pos[2])<2?4:2
+ let stress=strain(S.w,i);cover*=1-.25*stress
+ if(t&&(t.grade||t.flat!=null||t.pond||t.track||t.burrow))a=8
+ let wetland=kind==='pool'&&map
+ let groundY=wetland?height:surfaceY
+ if(wetland)cover=growth*(1-stress*.25)
+ {
+ let shore=Math.abs(h)<.78
+ if(shore&&map)a=Math.max(a,motion?2:5)
+ let hue=[79,48,114,161][biome(i,k)]+(k%4)*9,L=43+sin(x*.81+z*.48)*6+R(1)*6
+ for(let u=0;u<a;u++)for(let v=0;v<a;v++){
+ let corners=[[0,0],[1,0],[1,1],[0,1]].map(([j,l])=>{let X=x+(u+j)/a,Z=z+(v+l)/a;return [X,groundY(X,Z,k),Z]})
+ let points=corners.map(([X,Y,Z])=>project(X,Math.max(0,Y),Z))
+ let y=groundY(x+(u+.5)/a,z+(v+.5)/a,k),shade=R(u*5+v)*4+sin(x+u/a+z+v/a)*4+clamp((groundY(x+u/a+.12,z+v/a+.12,k)-y)*42,-10,9)
+ let col=y<0?'hsl('+(174-y*20)+' 39% '+(38+shade+y*32)+'%)':y<.043?'#e6d6a8':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
+ if(cover<1&&!overlay&&y>=.043&&y<2.5&&(!water||wetland)){
+ let X=x+u/a,Z=z+v/a
+ let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
+ let dryHue=32+5*band,dryLight=58+band*4+shade+clamp(y*8,0,6)
+ let local=cover
+ if((!forest&&!t?.kind||wetland)&&!S.w?.picked?.[i]){
+ local=growth
+ for(let [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
+ let near=terrainTiles[indexAt(x+u,z+v)]?.kind
+ if(['pool','grove','bloom'].includes(near))local+=.34*clamp(1.14-Math.hypot(X-x-u-.5,Z-z-v-.5),0,1)
+ }
+ local=clamp(local,0,1)
+ }
+ let green=local*(1.25-.25*local)
+ col='hsl('+(dryHue+(hue+(forest?14:0)-dryHue)*green)+' '+(31+green*12)+'% '+(dryLight+(L+shade-(forest?14:0)-dryLight)*green)+'%)'
+ }
+ if(t&&!overlay&&!water){
+ let a1=(u+.5)/a-.5,b1=(v+.5)/a-.5
+ if(t.grade||t.flat!=null)col='hsl('+(t.grade<0?59:86)+' 36% '+clamp(54+shade-(t.grade||0)*(a1+b1)*10,24,82)+'%)'
+ if(t.track&&Math.abs(b1-.1*sin(6*a1))<.05+t.track*.012)col='#c3a478'
+ if(t.burrow&&Math.hypot(a1-.15,b1+.15)<.15)col='#936d49'
+ }
+ if(corners.some(p=>p[1]<0)&&corners.some(p=>p[1]>=0)){
+ for(let v of [[0,1,2],[0,2,3]])for(let wet of [false,true]){
+ let cut=shoreCut(v.map(j=>corners[j]),wet)
+ if(cut.length<3)continue
+ let fill=wet?'#519b91':'#d8bf89'
+ poly(g,cut.map(p=>project(...p)),fill,fill,.75)
+ if(wet){let ends=cut.filter(p=>corners.every(q=>q[0]!==p[0]||q[2]!==p[2]))
+ if(ends.length===2)poly(g,ends.map(p=>project(...p)),null,'#d9f3d566',1)}
+ }
+ }else poly(g,points,col,col,.7)
+ }
+ }
+ if(wetland)basinMap(g,i,k,t,s)
+ if(t?.burrow){
+ let X=x+.65,Z=z+.35,p=project(X,surfaceY(X,Z,k),Z)
+ if(p){let r=(map?s:W*.66/p[2])*.085;disk(g,p[0],p[1],r,'#513d28',r*.48)}
+ }
+ if(inside&&map){let b=rim(i);hit.push([i,b]);if(overlay)poly(g,b,t?(owners[t.id]||'#ffe88c')+'20':null,t?(owners[t.id]||'#ffe88c'):'#faffec38',1);else if(t&&Number.isInteger(t.id)){let p=project(x+.5,h+.02,z+.5);disk(g,p[0],p[1],2.4,owners[t.id])}}
+ if(map)trailPath(g,i,t,s)
+ let details=!motion&&(map?zoom>.7:Math.hypot(x-pos[0],z-pos[2])<5)
+ let n=water?7:forest?trees:kind==='bloom'?12+7*(t.growth||0):Math.ceil((details?74:6)*(.085+.915*cover))
+ if(!water&&!forest)n=Math.floor(n*(1-.25*stress))
+ if(map&&stress&&!water){
+ let [A,B]=project(x+.5,h,z+.5)
+ for(let j=0;j<5*stress;j++)disk(g,A+(R(j+100)-.5)*s*.51,B+(R(j+111)-.5)*s*.27,s*.16,'#603c1829',s*.071)
+ }
+ if(map&&!S.w?.picked?.[i]&&!water&&cover<.65&&R(66)>.72&&h<2){
+ for(let j=0;j<3;j++){
+ let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k)
+ if(Y<.045)continue
+ let [A,B]=project(X,Y,Z),r=s*(.019+.048*R(91+j))
+ disk(g,A+r*.5,B,r*1.32,'#43291650',r*.44)
+ poly(g,[[A-r,B],[A-r*.45,B-r*.75],[A+r*.47,B-r*.65],[A+r,B],[A,B+r*.16]],'#766452')
+ poly(g,[[A-r,B],[A-r*.45,B-r*.75],[A+r*.47,B-r*.65],[A+r*.12,B-r*.26]],'#c1a481')
+ }}
+
+ for(let j=0;j<n;j++){
+ let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k),p=project(X,Math.max(Y,0)+.012,Z)
+ if(!p||p[0]<-90||p[0]>W+90||p[1]<0||!map&&p[1]>H+W*.98/p[2])continue
+ let r=map?s:Math.min(W*.66/p[2],W),[A,B]=p
+ if(Y<0||water){if(surfaceClass(X,Z,k,terrainTiles)!=='water')continue;disk(g,A,B,r*.056,'#c9fff965',r*.006);continue}
+ if(Y>3)continue
+ if(forest){
+ let Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover),w=Ht*.215
+ if(!map&&(p[2]<.24||B-Ht>H))continue
+ if(map&&!motion){
+ g.save();g.translate(A,B);g.rotate(.26)
+ disk(g,w*1.14,0,w*2.1,'#1b1a0d60',w*.66)
+ disk(g,w*.46,0,w*.91,'#0b2b3342',w*.4);g.restore()
+ }
+ tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
+ }else {
+ let color=cover<.3?(j%2?'#957043':'#dfc484'):kind==='bloom'?['#fff9ca','#ffac70','#faf6ff'][j%3]:R(j)>.91?'#ffda7e':j%3?'#35461999':'#c9bc578c'
+ let d=r*(.009+R(j)*.024)
+ poly(g,[[A,B],[A-d*.48,B-d],[A+d*.22,B-d*.24],[A+d*.62,B-d*.88],[A+d*.42,B]],color)
+ }
+ }
+ if(t&&!['plot','grove','pool','bloom'].includes(kind)){
+ let p=project(x+.5,h,z+.5);if(!p)continue
+ let [A,B]=p,r=map?s:Math.min(W*.66/p[2],W),floors=1+Object.keys(plans).indexOf(kind)%4
+ if(map){
+ surveyHouse(g,x+.5,h,z+.5,kind,r)
+ if(i===selected||i===hover){g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle='#fff6d9';g.lineWidth=3;g.strokeStyle='#392913';g.strokeText(plans[kind][0],A,B-r*.77-10);g.fillText(plans[kind][0],A,B-r*.77-10)}
+ continue
+ }
+ disk(g,A,B,r*.39,'#28454077',r*.2)
+ for(let j=0;j<floors;j++){
+ let y=B-j*r*.16,b=r*(.29-.023*j)
+ g.fillStyle='#28585a';g.fillRect(A-b,y-r*.15,b*2,r*.15)
+ disk(g,A,y,b,'#386760',b*.35);disk(g,A,y-r*.13,b*1.13,'#fff7d7',b*.47);disk(g,A,y-r*.15,b*.83,kind==='port'?'#30464d':'#80a659',b*.31)
+ }
+ roofDetail(g,A,B,r,kind,floors);if(map&&(i===selected||i===hover)){g.font='bold 11px system-ui';g.textAlign='center';g.fillStyle='#102b25';g.fillText(plans[kind][0],A,B-r*(floors*.16+.38)-6)}
+ }
+ }
+ drawHouses(g,map);if(map&&!motion)speckle(g);sunWash(g,map);groundMs=performance.now()-start
+}
+function space(g){
+ g.fillStyle='#081329';g.fillRect(0,0,W,H)
+ for(let i=0;i<950;i++){let a=rand(i)*tau,b=rand(i+123)*3-1.5,p=project(pos[0]+sin(a)*cos(b),pos[1]+sin(b),pos[2]+cos(a)*cos(b));if(p)disk(g,p[0],p[1],rand(i+2)*1.3,'#c5ebff')}
+ let T=target(P.dest),p=project(...T),d=Math.hypot(...T.map((x,j)=>x-pos[j]))
+ if(p)globe(g,p[0],p[1],Math.min(W,W*5/p[2]),P.dest,true)
+ for(let side of [0,W])poly(g,[[side,H],[side,H*.38],[W*.5,H*1.1]],'#132834','#89aca9',3)
+ g.fillStyle='#affff4';g.font='14px monospace';g.textAlign='center';g.fillText(planet(P.dest).name+'   '+d.toFixed(1)+' km   '+(p?'':sin(Math.atan2(T[0]-pos[0],T[2]-pos[2])-yaw)>0?'TURN RIGHT':'TURN LEFT'),W/2,H*.66)
+}
+let terrainRatio=1,previous='',groundMs=0,drawMs=0,overlayState='',motion=false,lastMotion=0,paintSeq=0,benchmark=0,benchmarkStart=0,baseline=0
+let last=performance.now(),frames=0,period=last,fps=0
+function draw(now){
+ requestAnimationFrame(draw);if(!P||fieldGuide.open)return
+ if(menu.open){pausePad();return}
+ if(benchmarkStart){
+ benchmark++
+ if(now-benchmarkStart>=3000){baseline=Math.round(1000*benchmark/(now-benchmarkStart));benchmarkStart=0;tell('Browser baseline without drawing: '+baseline+' FPS');render()}
+ return
+ }
+ let sampled=performance.now()
+ let dt=Math.min(.1,(now-last)/1000);last=now;frames++
+ if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
+ let map=P.mode==='map'
+ if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing)move(dt);weather(now)
+ let surface=P.mode==='surface'
+ if(map&&wide>.3){
+ ctx.clearRect(0,0,W,H);systemView(ctx,now);return
+ }
+ let originalPitch=pitch
+ if(surface&&lift){pitch=pitch*(1-lift)-1.13*lift;dirty=true}
+ if(surface){
+ cameraY=pos[1]+bob+lift*lift*2.45
+ let compass=document.getElementById('compass'),deg=(Math.round(yaw*180/Math.PI)%360+360)%360
+ let label=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]+'   ·   '+deg+'°    /    '+sector(indexAt(pos[0],pos[2]))+guideMiso()
+ if(compass.textContent!==label)compass.textContent=label
+ }
+ updateFrontier(surface)
+ if(map||surface)updatePaws(Date.now()+offset)
+ let gpu=surface&&perspective(now)
+ if(valley.hidden===gpu)valley.hidden=!gpu
+ if(cache.hidden!==gpu)cache.hidden=gpu
+ document.body.classList.toggle('walking',surface)
+ document.body.classList.toggle('construct',surface&&buildMode)
+ document.body.classList.toggle('immersive',surface&&(!!document.pointerLockElement||padWalk))
+ 
+ if(map){
+ if(dirty){
+ motion=lastMotion>0&&now-lastMotion<140
+ lastMotion=now
+ ground(base);dirty=false;paintSeq++
+ }else if(motion&&now-lastMotion>150){motion=false;ground(base);paintSeq++}
+ ctx.clearRect(0,0,W,H)
+ for(let i of [hover,selected])if(i>=0&&terrainTiles[i]?.kind!=='pool')poly(ctx,rim(i),i===selected?'#fff4a54d':'#ffffff33','#fffbd5',i===selected?3:1)
+ if(walkPoint?.i===selected){
+ let {x,z}=walkPoint,[u,v]=project(x,Math.max(0,surfaceY(x,z,P.k)),z)
+ disk(ctx,u,v,7,'#172925');disk(ctx,u,v,5,'#ffda84');disk(ctx,u,v,2,'#614526')
+ }
+ }else if(P.mode==='flight')space(ctx)
+ else if(gpu){ctx.clearRect(0,0,W,H);dirty=false}
+ else {
+ let view=[...pos,yaw,pitch].join()
+
+ if(dirty||view!==previous){motion=view!==previous&&lastMotion>0;lastMotion=now;ground(base);previous=view;dirty=false}
+ else if(motion&&now-lastMotion>150){motion=false;ground(base)}
+ ctx.clearRect(0,0,W,H)
+ }
+ if(P.mode!=='flight'){
+ for(let q of S.crew)if(q.id!==P.id&&q.k===P.k&&q.mode==='surface'){let b=project(...q.pos);if(b)disk(ctx,b[0],b[1],7,owners[q.id])}
+ }
+ if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);if(map)drawHeld(ctx)}
+ if(surface){
+ highlightParcel();gridOverlay(ctx)
+ if(breeze>.05){
+ for(let j=0;j<15;j++){
+ let u=(now*.00055+rand(j))%1,X=W*(cos(breezeAngle)>0?u:1-u),Y=H*(.12+.82*rand(95+j))+.045*H*sin(u*5+j)
+ ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
+ }}
+ }
+ if(!map){ctx.fillStyle='#fff';ctx.fillRect(W/2-8,H/2,16,1);ctx.fillRect(W/2,H/2-8,1,16)}
+ if(cinema)voyage(ctx,now)
+ directions(ctx)
+ pitch=originalPitch
+ if(map&&wide>0)systemView(ctx,now)
+ drawMs=performance.now()-sampled
+}
+requestAnimationFrame(draw)
+let aim=-1,flash=0,offset=0
+function invaders(g){
+ let raid=S.w?.raids[P.id],map=P.mode==='map',best=Infinity;aim=-1
+ if(!raid)return
+ const time=Date.now()+offset
+ for(let j=0;j<raid.hp.length;j++){
+ if(!raid.hp[j])continue
+ let v=beast(raid,j,time,S.w?.tiles),p=project(...v)
+ if(!p)continue
+ let [x,y]=p,r=map?scale()*.105:Math.min(95,W*.067/p[2])
+ let score=Math.hypot(x-W/2,y-H/2)
+ if(score<best&&score<r*1.9+36){best=score;aim=j}
+ if(renderedAnimals){disk(g,x,y-r*1.65,5,'#ff6543');continue}
+ g.save();g.translate(x,y);g.scale(r,r)
+ if(raid.type==='lions'){
+ for(let l of [-1,-.6,.6,1]){g.fillStyle='#a06430';g.fillRect(l,-.1,.22,1+.16*sin(time*.01+l*3))}
+ disk(g,0,0,1.35,'#e2a54e',.56);disk(g,.98,-.52,.8,'#82401e');disk(g,1.11,-.49,.54,'#f1bc63');disk(g,1.15,-.28,.27,'#ffe3aa',.17)
+ for(let i of [.88,1.34])disk(g,i,-.63,.065,'#31221e')
+ }else for(let l=0;l<9;l++){
+ let a=sin(time*.004+l)*.88,b=cos(time*.006+l*3)*.63
+ disk(g,a,b,.24,'#361d2b',.13);disk(g,a+.12,b-.12,.14,'#fff7bdcc',.18);disk(g,a-.11,b,.07,'#ff9a41')
+ }
+ g.restore();disk(g,x,y-r*1.65,5,'#ff6543')
+ }
+ g.textAlign='center';g.font='bold 14px system-ui';g.fillStyle='#692d1d';g.fillRect(W*.5-147,87,294,32);g.fillStyle='white';g.fillText(raid.type.toUpperCase()+'   /   '+raid.hp.filter(Boolean).length+' left   /   Damage in '+Math.max(0,Math.ceil((raid.due-time)/1000))+'s',W/2,108)
+ if(!map&&P.weapon){
+ let x=W*.61,y=H*(performance.now()<flash?.53:.69)
+ if(P.weapon==='bow'){g.strokeStyle='#bc7944';g.lineWidth=8;g.beginPath();g.arc(x,y,110,-1.4,1.4);g.stroke();g.lineWidth=1;g.strokeStyle='white';g.closePath();g.stroke()}
+ else{poly(g,[[x,y],[x+11,y],[W*.82,H],[W*.79,H]],'#985d32');poly(g,[[x-24,y-40],[x+14,y],[x-5,y+9]],'#dee5e0')}
+ }
+}
+function metrics(){
+ return (P.mode==='surface'?(failedGL?'Canvas · ':'WebGL · '):'')+fps+' FPS · terrain '+groundMs.toFixed(1)+' ms · last draw '+drawMs.toFixed(2)+' ms'+(baseline?' · browser only '+baseline+' FPS':'')
+}

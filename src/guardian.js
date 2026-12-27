@@ -1,0 +1,93 @@
+// Each settled planet has one shared Miso. Time advances with the world clock.
+function awaken(w,day,k){
+ w.life.bear??=0
+ w.marks??={}
+ w.miso??={from:152,to:135,start:day,arrive:day+3,action:'spring',history:[],power:1,count:0}
+}
+function routeMiso(w,m,k,day,focus){
+ let origin=lot(focus??m.to,k),best=-1,score=Infinity
+ let built=Object.keys(w.tiles).map(Number)
+ let near=focus??(built.length?built[Math.floor(rand(day+k)*built.length)]:133)
+ let home=lot(near,k)
+ for(let i=0;i<324;i++){
+ if(w.tiles[i]||spawn.includes(i)||i===m.to)continue
+ let l=lot(i,k)
+ if(l.h<.055||l.h>1.45)continue
+ let weight=Math.hypot(origin.x-l.x,origin.z-l.z)*.36+Math.hypot(home.x-l.x,home.z-l.z)+rand(i*41+day+k)*3+(w.marks[i]?6:0)
+ if(weight<score){best=i;score=weight}
+ }
+ return best
+}
+function stepGuardian(s,w,k){
+ let day=s.day,m=w.miso
+ for(let id of Object.keys(m.away||{}))if(m.away[id]<=day)delete m.away[id]
+ m.power=Math.max(1,...s.players.filter(p=>counts(w,p.id).land).map(p=>p.era))
+ if(day<m.arrive)return
+ let i=m.to,success=!w.tiles[i]&&!spawn.includes(i)&&i>=0
+ if(success){
+ let effect=m.action,strength=1+Math.floor(m.power/3)+(m.fed||0)
+ m.fed=0
+ m.order??=[]
+ m.order=m.order.filter(j=>j!==i&&w.marks[j]);m.order.push(i)
+ w.marks[i]=effect==='spring'?{kind:'pool',pond:true}:effect==='rise'?{kind:'grove',grade:2+strength}:{kind:'bloom',flat:.16}
+ if(effect==='spring')w.clean=clamp(w.clean+5*strength,0,100)
+ if(effect==='rise')w.soil=clamp(w.soil+4*strength,0,100)
+ if(effect==='bloom'){w.weeds=Math.max(0,w.weeds-3*strength);w.litter=Math.min(60,w.litter+5*strength)}
+ if(w.storm){w.clean=Math.min(100,w.clean+6);w.soil=Math.min(100,w.soil+3)}
+ if(m.power>=5)for(let p of s.players)if(counts(w,p.id).land)p.bag.data=Math.min(500,p.bag.data+strength)
+ m.count++
+ m.history.unshift({day,i,effect,storm:!!w.storm,strength});m.history.length=Math.min(5,m.history.length)
+ if(Object.keys(w.marks).length>16){
+ delete w.marks[m.order.shift()]
+ }
+ }
+ m.from=i;m.start=day
+ let next=routeMiso(w,m,k,day,m.request?.i)
+ m.to=next<0?i:next
+ m.action=m.request?.effect??(w.storm?'rise':w.weeds>5?'bloom':w.clean<38?'spring':['spring','rise','bloom'][m.count%3])
+ m.arrive=day+(m.power>=7?3:4)
+ delete m.request
+}
+
+// Both renderers and the server follow the same clock and curved route.
+function funnelAt(t,day){
+ let f=clamp((day-t.start)/4,0,1),d=(f-.5)*5.6,b=.32*Math.sin(f*6.283)
+ return {x:t.x+t.u*d-t.v*b,z:t.z+t.v*d+t.u*b,f}
+}
+function guardianAt(m,k,day){
+ let a=lot(m.from,k),b=lot(m.to,k),u=clamp(((day-m.start)/(m.arrive-m.start)-.15)/.73,0,1)
+ return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u+.33*Math.sin(u*Math.PI),u}
+}
+function chaseAt(t,day){
+ let {x,z}=funnelAt(t,day),dx=x-t.mx,dz=z-t.mz
+ let u=clamp((day-t.start)*t.speed/Math.max(.01,Math.hypot(dx,dz)),0,1)
+ return {x:t.mx+dx*u,z:t.mz+dz*u,dx,dz,u}
+}
+function galeStep(w,k,day,cycle){
+ for(let i in w.windfall)if(w.windfall[i].until<=day)delete w.windfall[i]
+ let m=w.miso,t=w.twister
+ if(t&&day>=t.start+5){delete w.twister;t=null}
+ if(!t&&cycle===14&&rand(valleySeed+day*71+k*17)<.43){
+ let sites=Object.keys({...w.marks,...w.tiles}).map(Number).filter(i=>(w.tiles[i]||w.marks[i]).kind==='grove')
+ if(!sites.length)sites=Object.keys(w.tiles).map(Number)
+ if(!sites.length)return
+ let n=day+valleySeed+k,i=sites[Math.floor(rand(n+2)*sites.length)],a=rand(n+17)*6.283
+ let g=guardianAt(m,k,day)
+ t=w.twister={start:day,x:clamp(tx(i)+.5,MIN+3,MAX-3),z:clamp(tz(i)+.5,MIN+3,MAX-3),u:Math.cos(a),v:Math.sin(a),mx:g.x,mz:g.z,speed:1.04+.08*m.power+.23*(m.fed||0),lost:0}
+ }
+ if(!t||t.end!=null)return
+ for(let j=0;j<=12;j++){
+ let when=Math.max(t.start,day-1+j/12),p=funnelAt(t,when),g=chaseAt(t,when)
+ if(Math.hypot(g.x-p.x,g.z-p.z)<.43){t.saved=true;t.end=when;break}
+ let i=indexAt(p.x,p.z),a=w.tiles[i]||w.marks[i]
+ if(w.picked?.[i]||w.windfall?.[i]||t.lost>=6||Math.hypot(tx(i)+.5-p.x,tz(i)+.5-p.z)>.61)continue
+ let cover=groundCover(i,k,{...w.marks,...w.tiles},succession(w))
+ let count=canopyCount(i,k,a,cover,rand(i*100+k*99+3))
+ if(!count||elevation(tx(i)+.5,tz(i)+.5,k,w.tiles)<=0)continue
+ let loss=Math.min(count,2,6-t.lost)
+ w.windfall??={};w.windfall[i]={loss,until:day+14}
+ t.lost+=loss
+ if(a?.kind==='grove'){w.life.oak=Math.max(Math.min(1,w.life.oak),w.life.oak-loss);w.litter=Math.min(60,w.litter+loss)}
+ }
+ if(day>=t.start+4&&t.end==null)t.end=t.start+4
+}
