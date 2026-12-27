@@ -591,6 +591,7 @@ function drawStewardshipBeam(g,now){
  }
  document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')desktopAim(e)},true)
  canvas.addEventListener('pointerdown',e=>{
+ if(e.button===0&&typeof singularityClick==='function'&&singularityClick(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
  e.preventDefault();e.stopImmediatePropagation();desktopAim(e);desktopOwn=true;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  desktopButton=e.button===0?'grow':'harvest';desktopAt=performance.now();
