@@ -231,11 +231,12 @@ function operateBeam(kind,now){
  let offer=reserve?claimOffer(i):null
  if(offer){selected=i;dirty=true;watching=null;send('buy',{i,r:offer.r,guided:true,beam:'grow'});return}
  }
+ if(owned&&reserve>0&&(t.stripped||strain(S.w,i)>0&&['plot','grove','bloom','pool','trail'].includes(t.kind))){
+ if(t.stripped?P.bag.wood>=2:P.bag.seed>=1){send('renew',{i,beam:'grow'});return}
+ }
+ if(owned&&reserve>0&&t.kind==='plot'&&t.rebuildKind&&plans[t.rebuildKind]&&P.era>=plans[t.rebuildKind][1]&&Object.entries(plans[t.rebuildKind][2]).every(([r,n])=>P.bag[r]>=n)){send('build',{i,v:t.rebuildKind,guided:true,beam:'grow'});return}
  if(goal&&['harvest','flora','fauna'].includes(goal.kind)){beamHint(goal.button+' · '+goal.label,now);return}
  if(!a){beamHint('Aim at an available parcel',now);return}
- if(owned&&strain(S.w,i)>=2&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&P.bag.seed>=1&&reserve>0){
- send('renew',{i,beam:'grow'});return
- }
  let spatial=['buy','build','mine'].includes(a.op)
  if(a.op==='buy'||a.op==='build'){
  if(!reserve){beamHint('LT harvest fresh terrain or salvage to refill development',now);return}
@@ -264,8 +265,40 @@ function operateBeam(kind,now){
  selected=i;dirty=true;watching=null
  send(a.op,{...a.opts,i,guided:true,beam:kind})
 }
-function beamSuccess(kind,i,species){
+// Server-confirmed materialization: no preview can create resources or permanent geometry.
+const FORM_MS=1250
+let formation=null,formationPaint=0
+function formationField(now){
+ if(!formation||formation.k!==P.k)return null
+ let f=clamp((now-formation.at)/FORM_MS,0,1)
+ if(f>=1){formation=null;dirty=true;return null}
+ if((P.mode==='map'||failedGL)&&now-formationPaint>85){formationPaint=now;dirty=true}
+ return {...formation,f}
+}
+function beginFormation(i,op){
+ if(!validPlot(i)||!['buy','claim','build','renew','restore'].includes(op))return
+ let point=stewardshipBeam?.point,x=point?.i===i?point.x:tx(i)+.5,z=point?.i===i?point.z:tz(i)+.5
+ formation={i,k:P.k,x,z,y:Math.max(0,surfaceY(x,z,P.k)),ground:Math.max(0,surfaceY(tx(i)+.5,tz(i)+.5,P.k)),op,at:performance.now()}
+ beamNext=Math.max(beamNext,formation.at+FORM_MS);dirty=true
+}
+function drawFormation(g,now){
+ let a=formationField(now);if(!a)return
+ let f=a.f,edge=.055+.72*f
+ g.save();g.lineWidth=1.2;g.strokeStyle='#d6ffb1';g.globalAlpha=.75*Math.sin(Math.PI*f)
+ let last=null
+ for(let j=0;j<=48;j++){let t=j*tau/48,x=a.x+cos(t)*edge,z=a.z+sin(t)*edge;if(!inBounds(x,z)||indexAt(x,z)!==a.i){last=null;continue}let p=project(x,Math.max(0,surfaceY(x,z,P.k))+.018,z);if(p&&last){g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke()}last=p}
+ if(!reduce)for(let j=0;j<40;j++){
+ let u=(now*.001+j*.071)%1,theta=j*2.399,r=(.05+.48*rand(a.i+j*9))*(1-u),x=a.x+cos(theta)*r,z=a.z+sin(theta)*r
+ if(!inBounds(x,z)||indexAt(x,z)!==a.i)continue
+ let y=Math.max(0,surfaceY(x,z,P.k))+.025+.32*u,p=project(x,y,z);if(!p)continue
+ let size=clamp((P.mode==='map'?scale():W*.66/p[2])*.013,1,7)
+ g.globalAlpha=Math.sin(Math.PI*u)*Math.sin(Math.PI*f)*.85;g.fillStyle=j%3?'#a9eb91':'#fff2aa';g.save();g.translate(p[0],p[1]);g.rotate(theta+u*2);g.fillRect(-size/2,-size/2,size,size);g.restore()
+ }
+ g.restore()
+}
+function beamSuccess(kind,i,species,op){
  if(!validPlot(i))return
+ if(kind==='grow')beginFormation(i,op)
  beamRumble(performance.now(),true)
  if(species&&names[species]&&(kind==='flora'||kind==='fauna'))tell('✧ '+names[species]+' summoned · '+sector(i))
  const point=stewardshipBeam?.point
@@ -348,6 +381,7 @@ function drawStewardshipBeam(g,now){
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
+ drawFormation(g,now)
  if(padActive)drawBalanceSense(g,now)
 
  if(active){
