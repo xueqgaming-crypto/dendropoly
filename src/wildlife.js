@@ -38,7 +38,7 @@ function populate(){
 function wander(a,t){
  let {type,x,z,seed,wild}=a,phase=t*.001+seed*1.73,walk=.38*phase+sin(phase*.76)*.39
  if(a.migration){
- let m=a.migration,progress=clamp((t-m.at)/5000,0,1),x=(m.fromX??m.x)+(m.x-(m.fromX??m.x))*progress,z=(m.fromZ??m.z)+(m.z-(m.fromZ??m.z))*progress
+ let m=a.migration,progress=clamp((t-Math.max(m.at,(m.born||0)+1600))/5000,0,1),x=(m.fromX??m.x)+(m.x-(m.fromX??m.x))*progress,z=(m.fromZ??m.z)+(m.z-(m.fromZ??m.z))*progress
  let lift=type==='bee'?.23+.045*sin(phase*4):type==='heron'?.08:type==='rabbit'?.035*Math.abs(sin(phase*7)):type==='fish'||type==='flea'||type==='worm'?.004:0
  return [x,z,lift]
  }
@@ -188,8 +188,10 @@ function fauna(g,time,map){
  let p=project(x,Math.max(0,h)+y,z)
  if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
- let birth=a.born?clamp((time-a.born)/850,.06,1):1,birthScale=birth*birth*(3-2*birth)
+ if(a.born&&time<a.born)continue
+ let birth=a.born?clamp((time-a.born)/1100,.06,1):1,birthScale=birth*birth*(3-2*birth)
  let r=(map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2]))*birthScale
+ if(a.born&&time-a.born<2100){let f=clamp((time-a.born)/2100,0,1);g.save();g.globalAlpha=(1-f)*.8;g.strokeStyle='#d8ffb4';g.lineWidth=1.4;g.beginPath();g.ellipse(p[0],p[1],Math.max(3,r*(.7+1.4*f)),Math.max(1.5,r*(.3+.5*f)),0,0,tau);g.stroke();if(!reduce)for(let j=0;j<7;j++){let q=j*2.399+f*3,rr=(.5+f)*Math.max(5,r);disk(g,p[0]+cos(q)*rr,p[1]+sin(q)*rr*.45-r*f*.8,1.3*(1-f)+.5,j%2?'#c8ffa8':'#fff1a4')}g.restore()}
  let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
  let moving=clamp(Math.hypot(dx,dz)*52,0,1)
  let X=p[0],Y=p[1]-r*(type==='rabbit'?.55:type==='fish'?0:1)
