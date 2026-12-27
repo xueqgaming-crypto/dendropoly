@@ -69,7 +69,7 @@ function makeValley(){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
  let shadowKey='',center=[0,0,0]
  function sunlight(cut){
- let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*16):-1)+':'+(cut?.site?cut.i:'')
+ let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*8):-1)+':'+(cut?.site?cut.i:'')
  if(id===shadowKey)return
  shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,2048,2048)
@@ -299,7 +299,7 @@ function makeValley(){
  let cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,pool=kind==='pool',h=surfaceY(x+.5,z+.5,k)
  let stress=strain(S.w,i),key=x+','+z
  let detail=Math.hypot(X0+2.5-x,Z0+2.5-z)<7
- let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[pos[0],pos[2]]:null
+ let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[Math.floor(pos[0]),Math.floor(pos[2])]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
  let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
  !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
