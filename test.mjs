@@ -23,7 +23,7 @@ async function play(j,op,args={},bad=false){
 }
 for(let j=0;j<4;j++){
  let i=[133,136,187,190][j]
- await play(j,'buy',{i,r:'food'});await play(j,'build',{i,v:'grove'})
+ await play(j,'soilStart');await play(j,'build',{i,v:'grove'})
 }
 await play(0,'build',{i:136,v:'pool'},true)
 await play(1,'earth',{i:133,v:'raise'},true)
@@ -33,6 +33,8 @@ await play(0,'earth',{i:133,v:'lower'})
 await play(0,'earth',{i:133,v:'level'})
 assert(Number.isFinite((await api({op:'join',code,key:host.p.key})).w.tiles[133].flat))
 await play(0,'earth',{i:133,v:'restore'})
+for(let i=0;i<14;i++){now+=20000;await play(0,'sync')}
+for(let j of [1,2]){let r=await play(j,'sync'),i=[133,136,187][j];if(r.w.tiles[i].kind==='plot')await play(j,'build',{i,v:'grove'})}
 await play(1,'rival');await play(2,'rival')
 await play(1,'raid',{to:2,v:'lions'})
 let r=await play(2,'defend',{v:'bow'})
@@ -51,23 +53,33 @@ let go=(op,args)=>play(0,op,args)
 let wait=async days=>{now+=days*5000;await go('sync')}
 await go('walk');await go('move',{v:[9.4,.5,9]});await go('scan');await go('return')
 await go('swap',{r:'wood',v:'ore'})
-async function add(i,v,r='seed'){await go('buy',{i,r});await go('build',{i,v})}
+async function add(i,v,r='seed'){await go('buy',{i,r});if(group[0].w.tiles[i].kind!==v)await go('build',{i,v})}
 let stock=async (...types)=>{for(let v of types)await go('stock',{v})}
 await play(0,'stock',{v:'cougar'},true)
-await add(134,'pool');await go('earth',{i:134,v:'pond'});assert(group[0].w.tiles[134].pond);await stock('fungus','worm','oak','algae','flea','fish','heron','deer');await wait(12);await go('next')
-await add(135,'bloom');await add(151,'trail','wood');await stock('clover');await wait(6);await stock('bee','rabbit');await wait(15);await go('next')
-assert(group[0].w.tiles[133].track>0);assert(group[0].w.tiles[135].burrow>0);await add(149,'den','wood');await stock('cat','cougar');await add(152,'home','wood');await add(153,'lab','food');await wait(25);await go('next')
-await add(154,'sun','food');await add(155,'mill','food')
-await go('mine',{i:133});await go('mine',{i:134});await wait(12);await go('next')
-await add(156,'tower','food');await wait(20);await go('next')
-await add(157,'port','food')
-await play(0,'fly',{},true)
-for(let v of ['Drive','Battery','Cargo','Navigator','Laboratory','Cabin','Oxygen','Seed bank']){
- await wait(4)
- for(let j=0;j<6;j++)await go('part',{v})
- if(v==='Drive')await play(0,'fly',{},true)
+await add(134,'pool');await go('earth',{i:134,v:'restore'});await go('earth',{i:134,v:'pond'});assert(group[0].w.tiles[134].pond)
+const guide=new Function(['world','ecology','guardian','sim','council','pilot'].map(x=>fs.readFileSync('src/'+x+'.js','utf8')).join('\n')+';return pilotAction')()
+let modules=0,tracks=false,burrows=false
+for(let step=0;group[0].p.era<7&&step<650;step++){
+ const state=group[0],swarm=state.w.termites?.[0]
+ if(swarm)for(let [i,hp] of swarm.hp.entries())if(hp){
+  now+=400
+  await go('termiteLaser',{beam:'harvest',i,owner:0,swarm:swarm.id})
+ }
+ const a=guide(group[0])
+ if(a.op==='part'){
+  if(modules===0||modules===6)await play(0,'fly',{},true)
+  modules++
+ }
+ if(a.op==='wait')await wait(1)
+ else await go(a.op,a.opts)
+ if(step%4===3)await wait(1)
+ tracks||=Object.values(group[0].w.tiles).some(t=>t.track>0)
+ burrows||=Object.values(group[0].w.tiles).some(t=>t.burrow>0)
 }
-await go('next');await go('share')
+assert.equal(group[0].p.era,7)
+assert.equal(modules,48)
+assert(tracks&&burrows)
+await go('share')
 for(let [j,i,v] of [[1,134,'relay'],[4,135,'ark'],[8,135,'cloud']]){
  await go('fly')
  if(j===1)await play(3,'ride',{to:0})
@@ -99,7 +111,7 @@ async function field(op,args={}){
  fp=await api({op,...args,code:fp.code,key:fp.p.key,seq:fp.p.seq})
  assert(!fp.error,fp.error)
 }
-await field('buy',{i:133,r:'wood'})
+await field('soilStart')
 await field('walk',{i:133})
 await field('build',{i:133,v:'grove'})
 for(let v of ['fungus','worm','oak','deer'])await field('stock',{i:133,v})

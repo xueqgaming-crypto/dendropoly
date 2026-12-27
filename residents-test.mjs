@@ -17,3 +17,28 @@ assert.equal(residentCount(w,p),6)
 for(let t of Object.values(w.tiles))t.stripped=true
 assert.equal(residentCount(w,p),0)
 console.log('NEREA staffing tests passed')
+
+// Exercise the same route planner and movement integrator as both cameras.
+const simulate=new Function('assert', 'class Image {}\n'+fs.readFileSync('src/world.js','utf8')+'\n'+fs.readFileSync('src/settlement.js','utf8')+`
+streetLots.set(133,{x:7,z:7,kind:'home'})
+team=[0,3].map((j,n)=>({j,x:n?7.74:7.26,z:7.878,distance:0,trip:0,path:[],pause:0}))
+let conversations=0
+for(let i=0;i<900;i++){
+ advanceCrew(1/60)
+ let [a,b]=team
+ assert(b.x-a.x>.2)
+ if(a.chat){assert(b.chat&&a.partner===3&&b.partner===0);conversations++}
+}
+assert(conversations>0&&team.every(a=>a.distance>.3))
+streetLots.set(134,{x:8,z:7,kind:'pool'})
+streetLots.set(135,{x:9,z:7,kind:'lab'})
+let mina={j:4,x:7.6,z:7.878,path:[],trip:0}
+visit(mina)
+assert.equal(Math.floor(mina.path.at(-1)[0]),8)
+for(let trip=0;trip<10;trip++){
+ visit(mina)
+ assert(mina.path.every(([x])=>x<9),'Do not walk through a wetland to reach a lab')
+}
+`)
+simulate(assert)
+console.log('Station patrol, two-way conversations and wetland routes passed')

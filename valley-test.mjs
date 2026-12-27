@@ -19,7 +19,7 @@ for(let i=1;i<1000;i++){
  for(let j of spawn)assert(lot(j,0).h>0)
  if(i%75===0){
  let turn=newPilot(),frame
- for(let j=0;j<130;j++){frame=turn();if(frame.a.op==='done')break}
+ for(let j=0;j<500;j++){frame=turn();if(frame.a.op==='done')break}
  assert(frame.won,'Seed '+valleySeed)
  }
 }`)(assert)

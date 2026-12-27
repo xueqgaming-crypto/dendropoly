@@ -1,17 +1,18 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-const mock={S:{w:{}},P:{mode:'map'},navigator:{},document:{addEventListener(){},querySelectorAll:()=>[],querySelector:()=>mock.panel},panel:{querySelectorAll:()=>[button]},nav:{querySelectorAll:()=>[button,button2]},$:()=>({}),selected:133,angle:0,zoom:1,dirty:false,tab:'Land',render(){},cos:Math.cos,sin:Math.sin,clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),cx:0,cz:0,yaw:0,pitch:0,sensitivity:.004,attack(){mock.hit=true},send(x){mock.scan=x}}
-let button={classList:{add(){}},scrollIntoView(){},dataset:{v:'Land'},click(){mock.clicked=true}},button2={dataset:{v:'Build'},click(){mock.tab='Build'}}
+const target={setAttribute(){},addEventListener(){},style:{},classList:{add(){},remove(){}}}
+const mock={window:target,canvas:target,buildMode:false,interiorRoom:null,cinema:false,menu:{},fieldGuide:{},frontierDialog:null,wide:0,lift:0,choosing:false,W:1200,H:800,innerWidth:1200,innerHeight:800,greetAt:()=>false,performance:{now:()=>time},S:{w:{}},P:{mode:'map'},navigator:{},document:{elementFromPoint:()=>button,createElement:()=>target,body:{append(){}},addEventListener(){},querySelectorAll:()=>[],querySelector:()=>mock.panel},panel:{contains:()=>false,querySelectorAll:()=>[button]},nav:{querySelectorAll:()=>[button,button2]},$:()=>({}),selected:133,angle:0,zoom:1,dirty:false,tab:'Land',render(){},cos:Math.cos,sin:Math.sin,clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),cx:0,cz:0,yaw:0,pitch:0,sensitivity:.004,attack(){mock.hit=true},send(x){mock.scan=x}}
+let button={tagName:"BUTTON",closest(){return this},classList:{add(){},remove(){}},scrollIntoView(){},dataset:{v:'Land'},click(){mock.clicked=true}},button2={dataset:{v:'Build'},click(){mock.tab='Build'}}
 vm.createContext(mock)
 vm.runInContext(fs.readFileSync('src/world.js','utf8'),mock)
 vm.runInContext(fs.readFileSync('src/pad.js','utf8'),mock)
 let time=0
 function step(btn,axes=[0,0,0,0]){mock.gamepad(.05,time+=250,{buttons:Array.from({length:17},(_,i)=>({pressed:btn===i})),axes})}
 step(0);assert(mock.clicked);step(5);assert.equal(mock.tab,'Build')
-step(3);assert.equal(mock.tab,'Life');step(-1,[1,0,0,0]);assert.equal(mock.selected,134)
+step(3);assert.equal(mock.tab,'Life');step(-1,[1,0,0,0]);assert(vm.runInContext("mapPointerX>W*.45",mock))
 mock.P.mode='surface';step(2,[0,-1,1,0]);assert(vm.runInContext('padKeys.Space&&padKeys.KeyW===1',mock));assert(mock.yaw>0)
-step(7);assert(mock.hit);step(3);assert.equal(mock.scan,'scan')
+mock.P.weapon="bow";step(7);assert(mock.hit);mock.P.weapon=null;step(3);assert.equal(mock.scan,'scan')
 mock.P.mode='flight';step(-1,[1,0,0,-1]);assert(mock.pitch>0);assert(vm.runInContext('padKeys.KeyD===1',mock))
 console.log('Gamepad mapping checks passed')
 mock.P.mode='surface'
@@ -19,7 +20,7 @@ mock.takeOffer=()=>mock.claimed=true;mock.harvestHere=()=>mock.harvested=true
 mock.fieldPanel=name=>mock.field=name
 mock.tell=()=>{}
 mock.localStorage={}
-vm.runInContext('let buildMode=false,trackCat=false,chosen=1',mock)
+vm.runInContext('let trackCat=false,chosen=1',mock)
 step(1);step(14);assert(mock.harvested);step(11);assert(mock.claimed)
 step(12);assert.equal(mock.field,'Life')
 mock.editBlock=r=>mock.remove=r

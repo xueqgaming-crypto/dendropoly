@@ -432,7 +432,7 @@ function actCore(s,p,a,now){
  pay({[r]:price})
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];if(w.erased)delete w.erased[i];t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;delete t.ash;if(v==='grove'&&w.felled)delete w.felled[i];if(w.erased)delete w.erased[i];t.kind=v;t.built=s.day;break}
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break

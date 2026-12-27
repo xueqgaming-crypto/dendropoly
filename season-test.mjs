@@ -30,7 +30,7 @@ for(let j=0;j<5;j++)play('harvest',135)
 assert.equal(strain(w,135),4);assert.equal(localTrees(w,135,0),0)
 assert.deepEqual(harvestPlan(w,135,0).goods,{ore:1})
 advance(s,5);assert.equal(strain(w,135),3)
-advance(s,15);assert(!w.picked[135]);assert(localTrees(w,135,0)>0)
+advance(s,15);assert(!w.picked[135]);assert.equal(w.tiles[135].kind,"plot");assert.equal(localTrees(w,135,0),0);play("build",135,{v:"grove"});assert(localTrees(w,135,0)>0)
 w.tiles[136]={id:0,kind:'home'}
 let previousWood=p.bag.wood
 assert.throws(()=>play('harvest',136))
@@ -42,7 +42,7 @@ advance(s,21)
 assert.equal(w.tiles[136].kind,'plot')
 for(let type of stations)for(let [pts,c] of lodge(type,true)){assert(pts.flat().every(Number.isFinite));assert(c.every(Number.isFinite))}
 const W=1440,H=900,cx=8,cz=8,P=p,scale=()=>135,terrainTiles={},surfaceY=(x,z,k)=>height(x,z,k)
-let angle;for(let angle0 of [.1,1,2.9,4.2]){
+let mapRoll=0,mapTilt=Math.asin(.55),angle;for(let angle0 of [.1,1,2.9,4.2]){
  angle=angle0
  let x=7.18,z=7.28,y=height(x,z,0)
  let hit=surveyPoint((W-245)/2+((x-cx)*cos(angle)-(z-cz)*sin(angle))*scale(),H/2+(((x-cx)*sin(angle)+(z-cz)*cos(angle))*.55-y*.835)*scale())

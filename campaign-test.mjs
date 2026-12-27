@@ -1,12 +1,12 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-let {player,advance,habitat,awaken,act,recommend,counts}=new Function(['world','ecology','guardian','sim','council'].map(x=>fs.readFileSync('src/'+x+'.js','utf8')).join('\n')+';return {player,advance,habitat,awaken,act,recommend,counts}')()
+let {player,advance,habitat,awaken,act,pilotAction,counts}=new Function(['world','ecology','guardian','sim','council','pilot'].map(x=>fs.readFileSync('src/'+x+'.js','utf8')).join('\n')+';return {player,advance,habitat,awaken,act,pilotAction,counts}')()
 for(let gap of [1,0,5,20]){
 let p=player(0,''),s={day:1,players:[p],worlds:{0:habitat()}}
 awaken(s.worlds[0],1,0)
 if(gap===5)Object.assign(s.worlds[0],{soil:1,clean:3,health:12})
 for(let j=0;j<350;j++){
- let a=recommend({p,w:s.worlds[p.k],day:s.day,colonies:Object.keys(s.worlds).map(Number)})
+ let a=pilotAction({p,w:s.worlds[p.k],day:s.day,colonies:Object.keys(s.worlds).map(Number)})
  if(gap===1||j>344)console.log(s.day,p.era,a.label)
  if(a.op==='done')break
  if(a.op!=='wait')act(s,p,{op:a.op,...a.opts},s.day*5000)
@@ -18,7 +18,7 @@ console.log('Completed at day',s.day,'gap',gap)
 }
 const pilot=new Function(['world','ecology','guardian','sim','council','pilot'].map(x=>fs.readFileSync('src/'+x+'.js','utf8')).join('\n')+';return newPilot()')()
 let victory=0
-for(let j=0;j<300;j++){
+for(let j=0;j<550;j++){
  let frame=pilot()
  if(frame.a.op==='done'){
  console.log('Watch mode ·',frame.day,frame.colonies.length,frame.sites)

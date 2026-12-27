@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 let code=['world','guardian','ecology','sim','roam','building'].map(f=>fs.readFileSync('src/'+f+'.js','utf8')).join('\n')
-const api=new Function('assert','canvas','document',code+`
+const api=new Function('assert','canvas','document','window','addEventListener',code+`
  const sin=Math.sin,cos=Math.cos,tau=Math.PI*2
  const P=player(0,'x'),q=player(1,'y'),w=habitat(),s={worlds:{0:w},players:[P,q],day:1},S={w}
  let padActive=false,pos=[],keys={},yaw=0,pitch=0,reduce=true,vy=0,stepPhase=0,cameraY=0,terrainTiles=w.tiles
@@ -32,10 +32,10 @@ const api=new Function('assert','canvas','document',code+`
  let i=indexAt(18,9)
  P.pos=[17.95,.5,9.5]
  let before=P.bag.wood
- play('claim',{i,r:'wood'});assert.equal(P.bag.wood,before-frontierCost(i,0)+P.harvest.yieldBag.wood);assert.equal(P.harvest.cost,frontierCost(i,0))
+ play('claim',{i,r:'wood'});assert.equal(P.bag.wood,before-frontierCost(i,0));assert.equal(P.harvest,undefined)
  assert.equal(w.tiles[i].id,P.id)
  assert.throws(()=>play('claim',{i:indexAt(23,9),r:'wood'}))
  play('move',{v:[18.1,.5,9.5]});assert.equal(P.pos[0],18.1)
  console.log('Passed: 2916 parcel IDs, placement, removal, ownership, cottage save, doorway and wall collisions, 4 full turns, pitch limits and frontier claim')
  `)
-api(assert,{}, {})
+api(assert,{}, {addEventListener(){}},{addEventListener(){}},()=>{})
