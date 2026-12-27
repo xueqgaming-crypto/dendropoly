@@ -270,9 +270,10 @@ function fauna(g,time,map){
  let q=project(x,type==='heron'?waterLevel(indexAt(x,z),P.k,terrainTiles[indexAt(x,z)]||{pond:true}):surfaceY(x,z,P.k),z)
  if(q)disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
  }
- renderedAnimals=wildModels(g,list,time,map)
+ renderedAnimals=wildModels(g,list.filter(b=>!animalSliceProgress(b.a,performance.now())),time,map)
  beamAnimals=list;if(map)visibleAnimals=list
  for(let {X,Y,foot,sprite,slope,r,type,dir,moving,a,lift:y} of list){
+ let cut=animalSliceProgress(a,performance.now());if(cut>0){drawAnimalHarvestSplit(g,{X,Y,foot,sprite,slope,r,type,dir,moving,a},cut,time);continue}
  if(!renderedAnimals&&sprite&&wildlifeSheet.naturalWidth){
  g.save();g.translate(X,foot);g.rotate(-slope*sprite.facing);g.scale(sprite.facing,1)
  drawWildFrame(g,type,sprite.frame,r,sprite.row);g.restore()
@@ -341,4 +342,24 @@ function dropAnimal(e){
  if(!p||!acceptsAnimal(a.type,p.x,p.z,P.k,terrainTiles))return tell(waterAnimals.includes(a.type)?'Release over water':'Choose open ground')
  send('relocate',{i:p.i,x:p.x,z:p.z,v:a.type,ordinal:a.ordinal,wildId:a.wild?a.seed:null})
  }else{watching=a;watchUntil=Date.now()+offset+4500}
+}
+
+function drawAnimalHarvestSplit(g,b,f,time){
+ if(f>=1)return;
+ let {X,Y,foot,sprite,slope,r,type,dir,moving,a}=b;
+ let separation=r*.44*clamp(f*2,0,1),fade=1-Math.pow(f,1.4),edge=X;
+ // Abstract plasma separation: two intact silhouettes dissolve into light, no exposed anatomy.
+ for(let side of [-1,1]){
+ g.save();g.globalAlpha=fade;
+ g.beginPath();g.rect(side<0?edge-r*4-separation:edge+separation,Y-r*5,r*4,r*10);g.clip();
+ if(sprite&&wildlifeSheet.naturalWidth){
+ g.translate(X+side*separation,foot+f*r*.2);g.rotate(-slope*sprite.facing);g.scale(sprite.facing,1);drawWildFrame(g,type,sprite.frame,r,sprite.row);
+ }else{g.translate(X+side*separation,Y+f*r*.2);g.scale(dir>=0?r:-r,r);creature(g,type,r,time*.001+a.seed*1.73,moving)}
+ g.restore();
+ }
+ g.save();g.globalCompositeOperation='screen';g.globalAlpha=fade;
+ g.strokeStyle='#fff4c9';g.lineWidth=Math.max(1,r*.09);g.beginPath();g.moveTo(X,Y-r*.95);g.lineTo(X,Y+r*.85);g.stroke();
+ if(!reduce)for(let j=0;j<12;j++){let side=j%2?1:-1,u=rand(j+91),xx=X+side*r*(.08+f*(.45+u)),yy=Y+(rand(j+41)-.5)*r*1.8-f*r*.25;
+ g.fillStyle=j%3?'#ffac4d':'#fff5d1';let d=Math.max(.6,r*.09*(1-f));g.fillRect(xx,yy,d,d)}
+ g.restore();
 }
