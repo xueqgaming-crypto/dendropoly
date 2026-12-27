@@ -277,6 +277,7 @@ function animalCutScale(a,now){
  return 1
 }
 function operateBeam(kind,now){
+ if(kind==='harvest'&&terrainTool==='excavate'){operateTerrainBeam(now);return}
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
  if(kind==='harvest'){
@@ -543,7 +544,7 @@ function drawStewardshipBeam(g,now){
 
  if(!active||!b.point){plasmaMotes=[];plasmaOrigin=null}
  if(active&&b.point){
- let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
+ let grow=b.kind!=='harvest'&&b.kind!=='excavate',color=({excavate:'#65d7ff',grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=b.kind==='excavate'?'#dbfaff':grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
  if(!grow){X=P.mode==='map'?mapPointerX:W/2;Y=P.mode==='map'?mapPointerY:H/2}
  // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
@@ -554,7 +555,7 @@ function drawStewardshipBeam(g,now){
  for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=(grow?[34,19,9,3.2,1.2]:[20,9,4,1.9,.95])[j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
  if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
  drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
- if(b.point&&!grow)drawCutDebris(g,now,X,Y,bright,color)
+ if(b.point&&!grow&&b.kind!=='excavate')drawCutDebris(g,now,X,Y,bright,color)
 
  if(b.point&&grow){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),phase,phase+4.7);g.stroke();g.beginPath();g.arc(X,Y,19+3*cos(phase),-phase,-phase+3.8);g.stroke();let flare=g.createRadialGradient(X,Y,0,X,Y,24);flare.addColorStop(0,bright);flare.addColorStop(.2,color);flare.addColorStop(1,'transparent');g.fillStyle=flare;g.fillRect(X-24,Y-24,48,48)
@@ -585,7 +586,7 @@ function drawStewardshipBeam(g,now){
  mapPointerMode=true;updateMapPointer(0,0,dt);mapPointerX=desktopPoint[0];mapPointerY=desktopPoint[1];updateMapPointer(0,0,dt)
  }
  if(desktopButton==='harvest')operateBeam('harvest',now)
- else if(desktopLife==='excavate'){let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);stewardshipBeam={kind:'harvest',point,at:now};if(point&&!busy&&now>=beamNext){beamNext=now+600;send('excavate',{i:point.i})}}
+ else if(desktopLife==='excavate'){operateTerrainBeam(now)}
  else if(desktopLife)introduceAtBeam(desktopLife,now)
  else if(desktopButton==='grow'&&now-desktopAt>=280)operateBeam('grow',now)
  else if(!desktopButton){if(stewardshipBeam)stopBeam();drainRT(now);if(!rtQueue&&!rtGuideBusy&&(!rtPulse||now-rtPulse.at>=450)){desktopOwn=false;hideMapPointer();return false}}
@@ -857,3 +858,17 @@ function controllerPlate(){
 }
 
 function animalSliceProgress(a,now){let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal;return cutAnchor?.animalKey===key?(cutPending?1:cutProgress(now)):0}
+
+let terrainTool='harvest';
+function operateTerrainBeam(now){
+ if(!S?.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
+ let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);
+ clearCut();stewardshipBeam={kind:'excavate',point,at:now};
+ if(!point||busy||now<beamNext)return;
+ let t=S.w.tiles[point.i];if(!t||t.id!==P.id||(!S.w.erased?.[point.i]&&t.excavation==null)||t.yard||S.w.houses?.[point.i]||(t.excavation||0)>=1.6){beamHint('Excavate a fully harvested owned parcel',now);return}
+ beamNext=now+650;send('excavate',{i:point.i,precise:true});
+}
+function equipTerrainTool(tool){
+ terrainTool=tool==='excavate'?'excavate':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+ tell(terrainTool==='excavate'?'Terrain dematerializer equipped · Hold LT / right mouse to excavate':'Harvest laser equipped');render()
+}
