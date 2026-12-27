@@ -394,6 +394,7 @@ function beamSuccess(kind,i,species,op,impact){
  if(!validPlot(i))return
  if(kind==='grow'||kind==='flora'&&!names[species])beginFormation(i,kind==='flora'?'renew':op,impact)
  beamRumble(performance.now(),true)
+ if(kind==='harvest'&&!reduce){let p=impact&&indexAt(impact.x,impact.z)===i?impact:{x:tx(i)+.5,z:tz(i)+.5,y:Math.max(0,surfaceY(tx(i)+.5,tz(i)+.5,P.k))+.08};emitBurnBits(p,performance.now(),18)}
  if(species&&names[species]&&(kind==='flora'||kind==='fauna'))tell('✧ '+names[species]+' summoned · '+sector(i))
  const point=impact&&indexAt(impact.x,impact.z)===i?{...impact,i}:stewardshipBeam?.point
  beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
@@ -449,25 +450,41 @@ function drawBalanceSense(g,now){
  if(main<0){g.font='10px system-ui';g.fillStyle='#a9c3b1';g.fillText(o?.kind==='travel'?'START · Explore':'World growing',xx,yy-30)}
  g.restore()
 }
-function drawCutDebris(g,now,X,Y,bright,color){
- let f=cutProgress(now),p=demolition?demolitionField(demolition,f):cutAnchor;if(!p)return
- if(!reduce&&now-lastCutParticle>38){lastCutParticle=now
- for(let j=0;j<8;j++){let a=Math.random()*tau,r=demolition?.04+Math.random()*.27:.025+Math.random()*.12
- cutParticles.push({x:p.x+cos(a)*r,y:p.y+Math.random()*.11,z:p.z+sin(a)*r,vx:cos(a)*(.09+Math.random()*.22),vz:sin(a)*(.09+Math.random()*.22),vy:.10+Math.random()*.22,at:now,life:300+Math.random()*650,hot:j<3,voxel:j>=3,k:P.k,size:.005+Math.random()*.014})}
- if(cutParticles.length>144)cutParticles.splice(0,cutParticles.length-144)
+// Thermal fragments are transient world-space billboards, not persistent physics objects.
+function emitBurnBits(p,now,count=7){
+ for(let j=0;j<count;j++){
+ let a=Math.random()*tau,r=Math.random()*(demolition?.top ? .29:.15),type=j%7===0?'smoke':j%3===0?'spark':'cinder',v=.08+Math.random()*.38;
+ cutParticles.push({x:p.x+cos(a)*r,y:p.y+Math.random()*.07,z:p.z+sin(a)*r,vx:cos(a)*v,vz:sin(a)*v,vy:.18+Math.random()*.55,at:now,life:type==='smoke'?650+Math.random()*450:280+Math.random()*650,type,k:P.k,size:.006+Math.random()*.022,spin:Math.random()*tau});
  }
- let flare=g.createRadialGradient(X,Y,0,X,Y,22+f*8);flare.addColorStop(0,'#fffef0');flare.addColorStop(.18,'#fff0b6');flare.addColorStop(.52,'#ff8c3766');flare.addColorStop(1,'transparent');g.fillStyle=flare;g.globalAlpha=.87;g.fillRect(X-32,Y-32,64,64)
- if(!reduce){g.globalCompositeOperation='screen';for(let j=0;j<12;j++){let a=j*2.399+now*.002,r=8+f*19+rand(j+Math.floor(now/70))*9;g.globalAlpha=.22+.3*rand(j+19);g.strokeStyle=j%3?'#ffd9a4':'#bdfff2';g.lineWidth=.8;g.strokeRect(X+cos(a)*r-2,Y+sin(a)*r*.48-2,3,3)}}
- g.globalCompositeOperation='source-over';g.globalAlpha=.7;g.strokeStyle='#ffe5a4';g.lineWidth=1.5;g.beginPath();g.arc(X,Y,9,-Math.PI/2,-Math.PI/2+tau*f);g.stroke()
+ if(cutParticles.length>144)cutParticles.splice(0,cutParticles.length-144)
+}
+function drawCutDebris(g,now,X,Y,bright,color){
+ let f=cutProgress(now),p=demolition?demolitionField(demolition,f):cutAnchor;if(!p)return;
+ if(!reduce&&now-lastCutParticle>45){lastCutParticle=now;emitBurnBits(p,now)}
+ g.save();g.globalCompositeOperation='screen';
+ let radius=22+f*12,flare=g.createRadialGradient(X,Y,0,X,Y,radius);
+ flare.addColorStop(0,'#ffffff');flare.addColorStop(.12,'#fffacb');flare.addColorStop(.32,'#ffbd48cc');flare.addColorStop(.62,'#f34e1266');flare.addColorStop(1,'#ff330000');
+ g.globalAlpha=.9;g.fillStyle=flare;g.fillRect(X-radius,Y-radius,radius*2,radius*2);
+ if(!reduce)for(let j=0;j<7;j++){
+ let a=j*2.399+now*.004,rr=5+rand(j+Math.floor(now/85))*13;
+ let xx=X+cos(a)*rr,yy=Y+sin(a)*rr*.43;
+ g.globalAlpha=.45+.35*rand(j+77);g.strokeStyle=j%2?'#ff952d':'#fff4ba';g.lineWidth=1+rand(j)*1.5;
+ g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6,xx+cos(a)*4,yy-12-rand(j+9)*11);g.stroke();
+ }
+ g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,9,-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore()
 }
 function drawCutParticles(g,now){
- cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life)
- if(reduce)return
- g.save();g.globalCompositeOperation='source-over'
- for(let p of cutParticles){let t=(now-p.at)/1000,u=(now-p.at)/p.life,q=project(p.x+p.vx*t,p.y+p.vy*t-.21*t*t,p.z+p.vz*t);if(!q)continue
- let r=clamp((P.mode==='map'?scale():W*.66/q[2])*p.size,1,11)
- g.globalAlpha=(1-u)*(p.hot?1:.8);g.fillStyle=p.hot?(u<.35?'#fff6cb':'#f7a64c'):'#8f7852';g.save();g.translate(q[0],q[1]);g.rotate(t*7+p.x);if(p.voxel){let d=r*(1-u*.85);g.strokeStyle=u<.5?'#f9d5a4':'#b8fff0';g.lineWidth=.8;g.strokeRect(-d,-d,d*2,d*2);if(u<.4)g.fillRect(-d*.6,-d*.6,d*1.2,d*1.2)}else g.fillRect(-r,-r*.5,r*2,r);g.restore()
- if(!p.hot){g.globalAlpha=.10*(1-u);disk(g,q[0],q[1]-r*2,r*(2+u*3),'#b7a994')}
+ cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life);if(reduce)return;
+ g.save();
+ for(let p of cutParticles){
+ let t=(now-p.at)/1000,u=(now-p.at)/p.life,smoke=p.type==='smoke',spark=p.type==='spark';
+ let y=p.y+p.vy*t-(smoke?0:.35)*t*t,q=project(p.x+p.vx*t,y,p.z+p.vz*t);if(!q)continue;
+ let r=clamp((P.mode==='map'?scale():W*.66/q[2])*p.size,.65,9),d=Math.max(.35,r*(1-u*.82));
+ if(smoke){g.globalCompositeOperation='source-over';g.globalAlpha=.18*Math.sin(Math.PI*u);g.fillStyle='#51443b';g.beginPath();g.ellipse(q[0],q[1],r*(1+u*3),r*(.7+u*2),0,0,tau);g.fill();continue}
+ let heat=u<.14?'#fffdf0':u<.32?'#ffe181':u<.55?'#ff9a2f':u<.76?'#e44616':'#4b3029';
+ g.globalCompositeOperation=u<.7?'screen':'source-over';g.globalAlpha=Math.min(1,(1-u)*1.4);
+ if(spark){let tail=Math.min(.055,t),v=project(p.x+p.vx*(t-tail),p.y+p.vy*(t-tail)-.35*(t-tail)**2,p.z+p.vz*(t-tail));if(v){g.strokeStyle=heat;g.lineWidth=Math.max(.6,d*.72);g.beginPath();g.moveTo(v[0],v[1]);g.lineTo(q[0],q[1]);g.stroke()}}
+ else{g.save();g.translate(q[0],q[1]);g.rotate(p.spin+t*6);g.fillStyle=heat;g.beginPath();g.moveTo(-d,-d*.35);g.lineTo(d*.75,-d);g.lineTo(d,d*.45);g.lineTo(-d*.4,d);g.closePath();g.fill();if(u<.48){g.strokeStyle='#fff2b2';g.lineWidth=.7;g.stroke()}g.restore()}
  }
  g.restore()
 }
