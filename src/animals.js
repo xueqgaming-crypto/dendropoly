@@ -85,7 +85,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  bone([-.61,.48,0],[-1.19,-.04,0],.039,0x83653e);return
  }
  if(type==='fish'){
- let tail=(.12+.28*moving)*sin(t*9+sin(t*1.4))
+ let swim=travelPhase??t*9,tail=(.08+.31*moving)*sin(swim-sin(swim*.5)*.15)
  if(skin)skin([[-1.12,0,tail,.01,.013],[-1,0,tail,.14,.06],[-.74,.008,tail*.49,.26,.126],[-.36,.016,tail*.08,.48,.23],[.03,.01,0,.57,.27],[.45,-.018,0,.495,.249],[.75,-.048,0,.31,.175],[.96,-.048,0,.083,.054],[.98,-.048,0,.008,.012]].map(([x,y,z,h,w])=>[x,y,z,0,h,w]),0x608a76,0xe6ac4f)
  else{
  ball(.04,0,0,.94,.56,.27,0x5e8e71);ball(.18,-.23,0,.74,.32,.23,0xd69b3e)
@@ -159,7 +159,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  return
  }
  const bear=type==='bear',deer=type==='deer',rabbit=type==='rabbit',lion=type==='lions',bob=type==='cat'
- let coat={deer:0xad602e,bear:0x443833,cat:0xa67548,cougar:0xc69965,rabbit:0x987155,lions:0xd29748}[type]||0x985932
+ let coat={deer:0xb87b42,bear:0x62472e,cat:0xa67548,cougar:0xcba16c,rabbit:0xb18a65,lions:0xd29748}[type]||0x985932
  let foot=deer?0x39261d:bear?0x211d1c:coat
  let H0=deer?1.23:bear?1.08:rabbit?.49:.8,gait=rabbit?t*1.8*Math.PI*2:travelPhase??phase*(bear?.58:1),sway=sin(gait*2)*.033*moving
  let h=H0+sway+.013*sin(t*2.45),w=bear?.49:rabbit?.4:.348,l=rabbit?.6:.86
@@ -186,12 +186,17 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  for(let s of pair)for(let end of pair){
  let offset=(rabbit?0:s>0?.5:0)+(end>0?0:rabbit?.29:bear?.23:.34)
  let f=((gait/(2*Math.PI)+offset)%1+1)%1
- let stance=rabbit?.38:act==='Evading'?.42:.62
+ let stance=rabbit?.38:act==='Evading'?.42:bear?.72:deer?.61:.66
  let swing=Math.max(0,(f-stance)/(1-stance))
  let step=moving*(f<stance?1-2*f/stance:2*swing*swing*(3-2*swing)-1)
  let reach=rabbit?.27:bear?.27:deer?.367:.31
  let x=end*l*.7,z=s*w*.6,ankle=x+step*reach,up=(bear?.137:.116)+moving*(rabbit?.13:.179)*sin(swing*Math.PI)
- let hip=[x,h,z],knee=[x+.13*step-end*(bear?.06:.136),H0*.55,z],heel=[ankle-(end<0?.11:0),up+.13,z],paw=[ankle+.04,up,z]
+ let hip=[x,h,z],heel=[ankle-(end<0?.11:0),up+.13,z],paw=[ankle+.04,up,z]
+ // Two-link limb constraint: solve the elbow/stifle in the sagittal plane.
+ // The joint bends backwards for the forelimb and forwards for the hindlimb.
+ let vx=heel[0]-hip[0],vy=heel[1]-hip[1],dist=Math.max(.001,Math.hypot(vx,vy)),L1=H0*(deer?.49:rabbit?.66:.54),L2=H0*(deer?.48:rabbit?.61:.48)
+ let d=Math.min(dist,L1+L2-.001),along=(L1*L1-L2*L2+d*d)/(2*d),bend=Math.sqrt(Math.max(0,L1*L1-along*along)),sign=-end
+ let knee=[hip[0]+vx/dist*along-vy/dist*bend*sign,hip[1]+vy/dist*along+vx/dist*bend*sign,z]
  let r=bear?.177:deer?.077:rabbit?.116:.113
  let upper=[x-end*.029,h+.092,z],shin=[knee[0]+.32*(heel[0]-knee[0]),knee[1]*.68+heel[1]*.32,z]
  if(skin){
@@ -258,6 +263,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  bone([X,hy-.12+j*.022,s*.127],[X+.13,hy-.16+j*.038,s*(bear?.275:.415)],.004,cream)
  }
  if(detail&&deer){
+ for(let j=0;j<12;j++){let xx=-.68+(j%6)*.19,yy=h+.12+Math.floor(j/6)*.12;ball(xx,yy,s*w*(.88-.12*Math.floor(j/6)),.034,.027,.012,0xf1d7a6)}
  let node=[hx-.042,hy+.15,s*.103]
  for(let j=0;j<4;j++){
  let next=[node[0]-.145+.069*j,node[1]+.152,node[2]+.087]
@@ -270,7 +276,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  ball(x,y,s*w*(.96-.08*(j%3)),.033,.031,.029,0x422d20)
  }
  }
- if(rabbit||deer)ball(-l-.13,h+.064,0,.156,.18,.159,cream)
+ if(rabbit||deer)ball(-l-.13,h+.064,0,rabbit?.156:.087,rabbit?.18:.14,rabbit?.159:.074,cream)
  else if(!bear){
  let last=[-.74,h+.097,0]
  for(let j=1;j<=(bob?2:8);j++){
