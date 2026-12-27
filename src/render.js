@@ -393,7 +393,7 @@ function drawUnityEvent(g,now){
  g.restore();
  if(w.aftermath){g.save();g.fillStyle='#a6c9ea22';g.fillRect(0,0,W,H);
  let fire=w.aftermath.fireUntil>S.day;if(fire){let haze=g.createLinearGradient(0,0,0,H);haze.addColorStop(0,'#7e241d55');haze.addColorStop(1,'#ff7c2533');g.fillStyle=haze;g.fillRect(0,0,W,H)}
- for(let j=0;j<(reduce?15:65);j++){let x=(rand(j*13)*W+now*(fire?.13:.035))%W,y=(rand(j*31)*H+now*(fire?-.06:.045)%H+H)%H;g.fillStyle=fire?(j%3?'#ff993caa':'#fff0adcc'):'#eaf6ff99';g.beginPath();g.arc(x,y,fire?1.4:1,0,Math.PI*2);g.fill()}g.restore()}
+ for(let j=0;j<(reduce?15:65);j++){let x=(rand(j*13)*W+now*.035)%W,y=(rand(j*31)*H+now*.045)%H;g.fillStyle='#eaf6ff99';g.beginPath();g.arc(x,y,1,0,Math.PI*2);g.fill()}for(let j=0;j<(reduce?12:fire?95:38);j++){let speed=.055+rand(j+9)*.12,x=(rand(j*73+17)*W+now*.018)%W,y=(rand(j*41+7)*H+now*speed)%H,r=.8+rand(j+2)*1.7;g.strokeStyle='#ff542c88';g.lineWidth=r*1.6;g.beginPath();g.moveTo(x-2,y-8-r*3);g.lineTo(x,y);g.stroke();g.fillStyle='#ffbb60';g.beginPath();g.arc(x,y,r,0,tau);g.fill();g.fillStyle='#fff0b9';g.fillRect(x-.5,y-.5,1,1)}g.restore()}
 }
 
 // Geometrized units G=c=M=1. Kerr spherical photon orbits determine the shadow.
