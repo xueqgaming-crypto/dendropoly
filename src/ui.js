@@ -1,15 +1,10 @@
 let lastMoves
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
-// Original looping woodland score: plucked strings, soft bowed viola and cello.
+// Original looping woodland score: soft bowed viola and cello.
 function woodlandScore(){
  const rate=22050,beat=60/72,n=Math.round(rate*beat*32),mix=new Float32Array(n);
  let seed=127351;function rand(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
  const hz=m=>440*Math.pow(2,(m-69)/12),add=(i,v)=>{mix[(i+n)%n]+=v};
- function pluck(note,at,vol){
- let f=hz(note),size=Math.round(rate/f-.5),buf=new Float32Array(size),prev=0,start=Math.round(at*beat*rate);
- for(let i=0;i<size;i++){prev=.48*prev+.52*(rand()*2-1);buf[i]=prev}
- for(let i=0;i<rate*2.3;i++){let j=i%size,v=buf[j];buf[j]=.9974*(.51*v+.49*buf[(j+1)%size]);let t=i/rate;add(start+i,v*vol*Math.min(1,t/.009)*Math.exp(-t/1.45))}
- }
  function bow(note,at,len,vol){
  let f=hz(note),dur=len*beat,phase=rand()*Math.PI*2,start=Math.round(at*beat*rate),vib=rand()*6.28,breath=0;
  for(let i=0;i<rate*dur;i++){let t=i/rate,env=Math.min(1,t/.48,(dur-t)/.65);env=Math.max(0,env);phase+=2*Math.PI*f/rate*(1+.0027*Math.sin(2*Math.PI*4.7*t+vib)*Math.min(1,t/.7));breath=.85*breath+.15*(rand()*2-1);
@@ -18,7 +13,7 @@ function woodlandScore(){
  }
  const chords=[[50,57,62,65],[46,53,58,62],[48,55,60,64],[45,52,57,60],[50,57,62,65],[53,60,65,69],[48,55,60,64],[45,52,57,64]];
  const tune=[69,67,65,62,65,67,69,72,67,65,64,60,62,64,65,64];
- chords.forEach((c,j)=>{let b=j*4;bow(c[0]-12,b,4.1,.065);bow(c[2],b+.12,3.7,.027);[0,1,2,1,3,2,1,2].forEach((k,i)=>pluck(c[k]+12*(i===4?1:0),b+i*.5,.13*(i%2?.62:1)));bow(tune[j*2],b+.35,1.9,.036);bow(tune[j*2+1],b+2.2,1.7,.033)});
+ chords.forEach((c,j)=>{let b=j*4;bow(c[0]-12,b,4.1,.065);bow(c[2],b+.12,3.7,.027);bow(c[1],b+.25,3.45,.022);bow(c[3],b+.5,3.2,.018);bow(tune[j*2],b+.35,1.9,.036);bow(tune[j*2+1],b+2.2,1.7,.033)});
  // Circular room reflections keep tails continuous across the loop.
  const dry=mix.slice();for(let i=0;i<n;i++){mix[i]+=.20*dry[(i+n-Math.round(rate*.079))%n]+.13*dry[(i+n-Math.round(rate*.153))%n]+.075*dry[(i+n-Math.round(rate*.277))%n]}
  const ab=new ArrayBuffer(44+n*2),d=new DataView(ab);let str=(p,s)=>{for(let j=0;j<s.length;j++)d.setUint8(p+j,s.charCodeAt(j))};
