@@ -116,7 +116,7 @@ menu.onclick=async e=>{
 window.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
  e.preventDefault();e.stopImmediatePropagation()
- if(!e.repeat){if(fieldGuide.open)fieldGuide.close();else escapeMenu()}
+ if(!e.repeat){if(fieldGuide.open)fieldGuide.close();else if(interiorRoom&&!menu.open)closeInterior();else escapeMenu()}
  }else if(menu.open)e.stopPropagation()
 },true)
 importSlots()

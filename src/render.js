@@ -23,7 +23,7 @@ function project(x,y,z){
  if(P.mode==='map'){
  x-=cx;z-=cz
  let u=x*cos(angle)-z*sin(angle),v=(z*cos(angle)+x*sin(angle))*sin(mapTilt)-y*cos(mapTilt);
- return [(W>740?(W-245)*.5:W*.5)+(u*cos(mapRoll)-v*sin(mapRoll))*s,H*(W>740?.5:.37)+(u*sin(mapRoll)+v*cos(mapRoll))*s,1]
+ return [(interiorRoom?W*.5:W>740?(W-245)*.5:W*.5)+(u*cos(mapRoll)-v*sin(mapRoll))*s,H*(interiorRoom?.49:W>740?.5:.37)+(u*sin(mapRoll)+v*cos(mapRoll))*s,1]
  }
  x-=pos[0];y-=P.mode==='surface'?cameraY:pos[1];z-=pos[2]
  let f=z*cos(yaw)+x*sin(yaw),d=f*cos(pitch)+y*sin(pitch)

@@ -22,6 +22,8 @@ function clickMapPointer(){
  if(control){if(control.disabled)return;if(control.tagName==='SELECT'){control.selectedIndex=(control.selectedIndex+1)%control.options.length;control.dispatchEvent(new Event('change',{bubbles:true}))}else control.click();return}
  if(el!==canvas)return
  if(wide>0){selectStar({clientX:mapPointerX,clientY:mapPointerY});return}
+ if(interiorRoom&&!cabinGlass(mapPointerX,mapPointerY))return
+ if(greetAt(mapPointerX,mapPointerY)||interiorRoom)return
  let p=surveyPoint(mapPointerX,mapPointerY);if(p){selectPoint(p);if(tab!=='Terrain')tab='Land';render()}
 }
 const dead=x=>Math.abs(x||0)<.18?0:x
@@ -598,7 +600,9 @@ function drawStewardshipBeam(g,now){
  }
  document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')desktopAim(e)},true)
  canvas.addEventListener('pointerdown',e=>{
+ if(interiorRoom&&e.button===0&&!e.altKey){if(cabinGlass(e.clientX,e.clientY))greetAt(e.clientX,e.clientY);e.preventDefault();e.stopImmediatePropagation();return}
  if(e.button===0&&typeof singularityClick==='function'&&singularityClick(e)){e.preventDefault();e.stopImmediatePropagation();return}
+ if(e.button===0&&!e.altKey&&!buildMode&&!P?.weapon&&(e.shiftKey||desktopTool==="grow"||e.pointerType==="touch")&&greetAt(document.pointerLockElement?W/2:e.clientX,document.pointerLockElement?H/2:e.clientY)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
  e.preventDefault();e.stopImmediatePropagation();desktopAim(e);desktopOwn=true;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  desktopMouseButton=e.button;desktopButton=e.button===0?desktopTool:'harvest';desktopAt=performance.now();
@@ -639,6 +643,7 @@ function gamepad(dt,now,device){
  }
  let buttons=pad.buttons.map(x=>x.pressed||x.value>.55),press=i=>buttons[i]&&!padDown[i]
  let [x=0,z=0,u=0,v=0]=pad.axes.map(dead),map=P.mode==='map'
+ if(interiorRoom){if(press(1))closeInterior();else if(press(3))recenterInterior();else{updateMapPointer(x,z,dt);if(press(0))clickMapPointer();if(u){angle+=u*dt;dirty=true}}padDown=buttons;stopBeam();return}
  let rtOnly=buttons[7]&&!buttons[6]&&!buttons[4]&&!buttons[5],manual=!!(x||z||u||v||buttons[9]||buttons[10]||buttons[2]);if(!rtOnly||manual)clearExpansionAssist()
  let quickEligible=['surface','map'].includes(P.mode)&&!buildMode&&!P.weapon&&!wide&&!travel&&!choosing&&!menu.open&&!frontierDialog
  if(quickEligible&&rtOnly&&rtPressedAt===null)rtPressedAt=now
@@ -713,7 +718,7 @@ function gamepad(dt,now,device){
  if(press(11))selectMaterial(chosen+1)
  }else{
  if(P.mode==='surface'&&!P.weapon){if(buttons[6]||rtHeld){if(rtOnly)guideExpansion(dt,now,manual,false);operateBeam(buttons[6]?'harvest':'grow',now)}else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stopBeam();if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
- if(press(11)&&P.mode==='surface')takeOffer()
+ if(press(11)&&P.mode==="surface"&&!greetAt(W/2,H/2))takeOffer()
  }
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()

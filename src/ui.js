@@ -295,7 +295,7 @@ function render(){
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
- if(enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
+ if(!interiorRoom&&enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
  let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
  if(w&&c?.land)body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
  if(tab==='Land')body+=harvestButton(selected)
@@ -311,7 +311,9 @@ document.onclick=e=>{
  if(!op)return
  if(op==='terrainTool'){document.getElementById('terrainOffer')?.remove();return equipTerrainTool(v)}
  if(op==='dismissTerrain'){document.getElementById('terrainOffer')?.remove();return}
+ if(op==='talkCrew')return talkCivilian(+v)
  if(op==='enterInterior')return openInterior(+v)
+ if(op==='lookCabin'){angle+=Number(v);dirty=true;return}
  if(op==='exitInterior')return closeInterior()
  if(op==='recenterInterior')return recenterInterior()
  if(op==='closeProgressPrompt'){document.getElementById('progressPrompt')?.remove();return}
@@ -474,7 +476,7 @@ function updateSingularityPrompt(force=false){
 }
 
 let interiorRoom=null,pendingInterior=null;
-function enterableBuilding(i){let t=S?.w?.tiles?.[i];return !!(t&&!t.stripped&&!['plot','grove','bloom','pool','trail','den'].includes(t.kind)&&plans[t.kind])}
+function enterableBuilding(i){let t=S?.w?.tiles?.[i];return !!(t&&!t.ash&&!t.stripped&&!['plot','grove','bloom','pool','trail','den'].includes(t.kind)&&plans[t.kind])}
 function offerInterior(i){
  if(!enterableBuilding(i)||interiorRoom)return;
  let el=document.getElementById('interiorOffer');if(!el){el=document.createElement('div');el.id='interiorOffer';el.style.cssText='position:fixed;z-index:900;left:50%;bottom:15%;transform:translateX(-50%);background:#34291eeb;color:#fff0ce;padding:10px;border-radius:8px';document.body.append(el)}
@@ -489,48 +491,58 @@ async function openInterior(i){
  if(P.mode==='surface'){await send('return');if(P.mode!=='map'||P.k!==k||!enterableBuilding(i)){tell('Unable to enter building — select it again');return}}
  if(P.mode!=='map'){tell('Return to the planet before entering a building');return}
  interiorRoom={i,k,kind,previous:{cx,cz,zoom,angle,mapTilt,mapRoll},station:true};
- selected=i;cx=tx(i)+.5;cz=tz(i)+.5;wide=lift=desiredLift=0;zoom=1.25;dirty=true;tab='Land';
+ selected=i;cx=tx(i)+.5;cz=tz(i)+.5;wide=lift=desiredLift=0;zoom=2;dirty=true;tab='Land';document.body.classList.add('inCabin');
  document.getElementById('interiorOffer')?.remove();document.getElementById('interiorExit')?.remove();
- let el=document.createElement('div');el.id='interiorExit';el.style.cssText='position:fixed;z-index:9999;left:14px;bottom:18px;display:flex;gap:8px;align-items:center;background:#30251deb;color:#f9dfb4;border:1px solid #9d7951;padding:6px 10px;border-radius:7px';
- el.innerHTML='<span>Cabin station</span>'+btn('Recenter','recenterInterior')+btn('Exit · Esc','exitInterior','','main');document.body.append(el);tell('Entered '+plans[kind][0]);render();
+ let el=document.createElement('div');el.id='interiorExit';el.style.cssText='position:fixed;z-index:9999;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:5px;background:#30251df5;padding:7px;border-radius:12px;white-space:nowrap';
+ el.innerHTML=btn('↶','lookCabin',-.4)+btn('Recenter','recenterInterior')+btn('↷','lookCabin',.4)+btn('Exit · Esc','exitInterior','','main');document.body.append(el);tell('Entered '+plans[kind][0]);render();
 }
-function closeInterior(){pendingInterior=null;if(!interiorRoom)return;interiorRoom=null;document.getElementById('interiorExit')?.remove();dirty=true}
-function recenterInterior(){if(!interiorRoom)return;let i=interiorRoom.i;cx=tx(i)+.5;cz=tz(i)+.5;zoom=1.25;dirty=true}
-function drawInterior(now){
- let room=interiorRoom;if(!enterableBuilding(room.i)){closeInterior();return}
- let g=ctx;g.save();g.fillStyle='#d0b99b';g.fillRect(0,0,W,H);
- poly(g,[[0,0],[W,0],[W*.8,H*.22],[W*.2,H*.22]],'#765541');
- poly(g,[[0,H],[W,H],[W*.8,H*.69],[W*.2,H*.69]],'#926b46');
- for(let j=0;j<12;j++){let y=H*.69+H*.31*(j/11)**1.6;g.strokeStyle='#62462d';g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
- // Live exterior panorama framed by timber mullions.
- let x=W*.28,y=H*.23,w=W*.44,h=H*.32;g.fillStyle='#543d29';g.fillRect(x-12,y-12,w+24,h+24);
- g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.drawImage(cache,x,y,w,h);g.restore();
- g.fillStyle='#67472e';g.fillRect(x+w/2-4,y,8,h);g.fillRect(x,y+h*.55,w,7);
- g.fillStyle='#725038';g.fillRect(W*.13,H*.57,W*.74,H*.13);g.fillStyle='#c89c63';g.fillRect(W*.12,H*.55,W*.76,H*.035);
- let kind=room.kind,science=['lab','ark','tower','nexus','relay','cloud'].includes(kind),energy=['sun','mill','foundry'].includes(kind);
- for(let j=0;j<5;j++){let X=W*(.22+j*.12),Y=H*.54;
- if(science||energy){g.fillStyle='#354c48';g.fillRect(X,Y-H*.095,W*.085,H*.08);g.fillStyle='#8ad6bc';g.fillRect(X+5,Y-H*.083,W*.085-10,H*.05);g.strokeStyle='#d9f6ae';g.beginPath();for(let k=0;k<18;k++){let xx=X+7+k*(W*.085-14)/17,yy=Y-H*.06+sin(k*.8+now*.002+j)*H*.012;k?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke()}
- else {g.fillStyle=['#a46b45','#647c6d','#c5a267'][j%3];g.fillRect(X,Y-H*.07,W*.045,H*.07)}
- }
- g.fillStyle='#4b3726';g.fillRect(W*.08,H*.35,W*.12,H*.28);for(let j=0;j<4;j++){g.fillStyle='#bc976b';g.fillRect(W*.085,H*(.39+j*.065),W*.11,4);for(let k=0;k<6;k++){g.fillStyle=['#8f493b','#c5b071','#466d63'][k%3];g.fillRect(W*(.09+k*.016),H*(.36+j*.065),W*.012,H*.03)}}
- for(let j of [.2,.8]){g.strokeStyle='#544230';g.beginPath();g.moveTo(W*j,0);g.lineTo(W*j,H*.14);g.stroke();disk(g,W*j,H*.15,W*.032,'#ffe2a0',H*.023)}
- g.fillStyle='#e1c3a0';g.fillRect(W*.66,H*.73,W*.22,H*.11);g.fillStyle='#65796c';g.fillRect(W*.67,H*.74,W*.20,H*.075);
- g.fillStyle='#32251b';g.textAlign='center';g.font='bold 20px system-ui';g.fillText(plans[kind]?.[0]||kind,W/2,H*.11);g.font='14px system-ui';g.fillText(science?'Research and observation':energy?'Energy control room':'Stewardship and community',W/2,H*.15);g.restore()
+function closeInterior(){
+ pendingInterior=null
+ if(!interiorRoom)return
+ let {previous,k}=interiorRoom
+ interiorRoom=null;document.body.classList.remove('inCabin')
+ document.getElementById('interiorExit')?.remove()
+ if(P.mode==='map'&&P.k===k){({cx,cz,zoom,angle,mapTilt,mapRoll}=previous);render()}
+ dirty=true
 }
-canvas.addEventListener('pointerdown',e=>{if(!P||wide||e.button!==0||!e.shiftKey)return;let hit=civilianHits.find(p=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<p.r);if(hit){e.preventDefault();e.stopImmediatePropagation();talkCivilian(hit.j)}},true)
+function recenterInterior(){
+ if(!interiorRoom)return
+ let i=interiorRoom.i;cx=tx(i)+.5;cz=tz(i)+.5;zoom=2;angle=.68;mapRoll=0;mapTilt=Math.asin(.55);wide=0;dirty=true
+}
+function cabinWindow(){return [W*.075,H*.205,W*.85,H*.515]}
+function cabinGlass(x,y){
+ let [l,t,w,h]=cabinWindow()
+ return x>l&&x<l+w&&y>t&&y<t+h
+}
 
 function singularityClick(e){let a=S?.w?.singularity;if(!a||a.done||wide||P.mode==='flight'||!singularityHit)return false;let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(document.pointerLockElement===canvas){x=W/2;y=H/2}if(Math.hypot(x-singularityHit.x,y-singularityHit.y)>singularityHit.r)return false;updateSingularityPrompt(true);return true}
 
+// Leave the middle transparent so terrain, people and pointer coordinates stay live.
 function drawCabinStation(g){
- let room=interiorRoom;if(!room)return;
- if(P.k!==room.k||P.mode!=='map'||!enterableBuilding(room.i)){closeInterior();return}
- // The world remains the real interactive canvas; only the peripheral timber frame is overlaid.
- let h=Math.min(45,H*.065),w=Math.min(15,W*.018);
- g.save();
- let wood=g.createLinearGradient(0,0,0,h);wood.addColorStop(0,'#38281f');wood.addColorStop(.42,'#825a3c');wood.addColorStop(1,'#4c3324');
- g.fillStyle=wood;g.fillRect(0,0,W,h);g.fillRect(0,H-h,W,h);g.fillRect(0,0,w,H);g.fillRect(W-w,0,w,H);
- g.strokeStyle='#c39662';g.lineWidth=2;g.strokeRect(w,h,W-w*2,H-h*2);
- g.fillStyle='#f8e1b7';g.textAlign='center';g.font='600 13px system-ui';g.fillText((plans[room.kind]?.[0]||'Cabin')+' · Observation station',W/2,h*.62);
+ let [x,y,w,h]=cabinWindow(),floor=y+h
+ g.save()
+ let wood=g.createLinearGradient(0,0,0,H)
+ wood.addColorStop(0,'#36241f');wood.addColorStop(.45,'#a06541');wood.addColorStop(1,'#412820')
+ g.fillStyle=wood;g.beginPath();g.rect(0,0,W,H);g.rect(x,y,w,h);g.fill('evenodd')
+ for(let i=0;i<18;i++){
+ let z=i*H/18
+ g.fillStyle='#28150f66';g.fillRect(0,z,x,2);g.fillRect(W-x,z,x,2)
+ }
+ g.strokeStyle='#341f17';g.lineWidth=14;g.strokeRect(x-5,y-5,w+10,h+10)
+ g.strokeStyle='#d59961';g.lineWidth=3;g.strokeRect(x,y,w,h)
+ for(let u of [.21,.79]){
+ g.fillStyle='#573324';g.fillRect(x+w*u-4,y,8,h)
+ g.fillStyle='#dfa96f';g.fillRect(x+w*u-4,y,1,h)
+ }
+ poly(g,[[x,floor],[W-x,floor],[W,floor+H*.08],[0,floor+H*.08]],'#bf8859')
+ g.fillStyle='#513324';g.fillRect(0,floor+H*.08,W,9)
+ for(let i=0;i<5;i++){
+ let ht=H*(.05+.022*sin(i*3.7))
+ g.fillStyle=['#253f36','#804132','#d5a04f'][i%3];g.fillRect(x+i*W*.023,floor+15-ht,W*.022,ht)
+ g.fillStyle='#ffe8ad';g.fillRect(x+i*W*.023,floor+6,W*.021,2)
+ }
+ g.fillStyle='#f9edcb';g.textAlign='center';g.font='bold 18px Georgia';g.fillText(plans[interiorRoom.kind][0]+' · Observation cabin',W/2,y-18)
+ g.font='14px system-ui';g.fillText('Look around · Zoom · Tap a researcher',W/2,H*.84)
  g.restore()
 }
 
