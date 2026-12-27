@@ -298,7 +298,7 @@ function makeValley(){
  let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[pos[0],pos[2]]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
  let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
- pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
+ !!S.w?.aftermath,pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
  changed=true
@@ -345,6 +345,7 @@ function makeValley(){
  color=color.map((v,j)=>v*cover+([.77,.599,.412][j]+band*.046)*(1-cover))
  }
  if(S.w?.picked?.[i]&&!water&&Math.hypot(X-x-.5,Z-z-.5)<.11*stress+.08*R(u*a+v))color=color.map((c,j)=>c*.53+[.24,.147,.078][j])
+ if(S.w?.aftermath)color=[.77,.84,.89];
  color=color.map(q=>q*sun)
  if(Math.min(A[1],B[1],C[1],D[1])<0){
  for(let v of [[A,B,C],[A,C,D]])for(let wet of [false,true]){
