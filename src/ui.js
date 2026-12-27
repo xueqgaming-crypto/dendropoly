@@ -213,7 +213,7 @@ async function send(op='sync',opts={}){
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
- finally{busy=false;if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
+ finally{busy=false;if(pendingInterior){let target=pendingInterior;pendingInterior=null;if(P?.k===target.k&&performance.now()-target.at<10000)queueMicrotask(()=>openInterior(target.i));}if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
 }
 function btn(label,op,v='',cls=''){return '<button class="'+cls+'" data-op="'+op+'" data-v="'+v+'">'+label+'</button>'}
 function options(arr,sel){return arr.map(r=>'<option '+(r===sel?'selected':'')+'>'+r+'</option>').join('')}
@@ -472,7 +472,7 @@ function updateSingularityPrompt(force=false){
  document.body.append(modal);
 }
 
-let interiorRoom=null;
+let interiorRoom=null,pendingInterior=null;
 function enterableBuilding(i){let t=S?.w?.tiles?.[i];return !!(t&&!t.stripped&&!['plot','grove','bloom','pool','trail','den'].includes(t.kind)&&plans[t.kind])}
 function offerInterior(i){
  if(!enterableBuilding(i)||interiorRoom)return;
@@ -480,18 +480,20 @@ function offerInterior(i){
  el.innerHTML=btn('Enter '+plans[S.w.tiles[i].kind][0]+' · I','enterInterior',i,'main');selected=i;clearTimeout(el.timer);el.timer=setTimeout(()=>el.remove(),3500)
 }
 async function openInterior(i){
- if(!enterableBuilding(i)||busy||interiorRoom)return;
+ if(!enterableBuilding(i)){tell('This building is no longer available');return}
+ if(interiorRoom){interiorRoom.i=i;interiorRoom.kind=S.w.tiles[i].kind;recenterInterior();return}
  let k=P.k,kind=S.w.tiles[i].kind;
+ if(busy&&P.mode==='surface'){pendingInterior={i,k,at:performance.now()};tell('Opening observation station…');return}
  releasePointer();stopBeam();keys={};
- if(P.mode==='surface'){await send('return');if(P.mode!=='map'||P.k!==k||!enterableBuilding(i))return}
- if(P.mode!=='map')return;
+ if(P.mode==='surface'){await send('return');if(P.mode!=='map'||P.k!==k||!enterableBuilding(i)){tell('Unable to enter building — select it again');return}}
+ if(P.mode!=='map'){tell('Return to the planet before entering a building');return}
  interiorRoom={i,k,kind,previous:{cx,cz,zoom,angle,mapTilt,mapRoll},station:true};
  selected=i;cx=tx(i)+.5;cz=tz(i)+.5;wide=lift=desiredLift=0;zoom=1.25;dirty=true;tab='Land';
  document.getElementById('interiorOffer')?.remove();document.getElementById('interiorExit')?.remove();
  let el=document.createElement('div');el.id='interiorExit';el.style.cssText='position:fixed;z-index:9999;left:14px;bottom:18px;display:flex;gap:8px;align-items:center;background:#30251deb;color:#f9dfb4;border:1px solid #9d7951;padding:6px 10px;border-radius:7px';
- el.innerHTML='<span>Cabin station</span>'+btn('Recenter','recenterInterior')+btn('Exit · Esc','exitInterior','','main');document.body.append(el);render();
+ el.innerHTML='<span>Cabin station</span>'+btn('Recenter','recenterInterior')+btn('Exit · Esc','exitInterior','','main');document.body.append(el);tell('Entered '+plans[kind][0]);render();
 }
-function closeInterior(){if(!interiorRoom)return;interiorRoom=null;document.getElementById('interiorExit')?.remove();dirty=true}
+function closeInterior(){pendingInterior=null;if(!interiorRoom)return;interiorRoom=null;document.getElementById('interiorExit')?.remove();dirty=true}
 function recenterInterior(){if(!interiorRoom)return;let i=interiorRoom.i;cx=tx(i)+.5;cz=tz(i)+.5;zoom=1.25;dirty=true}
 function drawInterior(now){
  let room=interiorRoom;if(!enterableBuilding(room.i)){closeInterior();return}
