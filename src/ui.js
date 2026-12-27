@@ -2,7 +2,37 @@ let lastMoves
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
 const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio('/air')
 music.loop=true;music.volume=.38
-$('sound').onclick=()=>{if(music.paused){startWind();music.play()}else music.pause();weather(performance.now(),true);$('sound').textContent=music.paused?'♫ Off':'♫ On'}
+let soundEnabled=localStorage.getItem('dendropoly-sound')!=='off', rewardAudio;
+function soundLabel(){ $('sound').textContent=soundEnabled?'♫ On':'♫ Off' }
+function unlockSound(){
+ if(!soundEnabled)return;
+ if(music.paused)music.play().catch(()=>{});
+ try{startWind()}catch{}
+ try{rewardAudio ||= new (window.AudioContext||window.webkitAudioContext)();if(rewardAudio.state==='suspended')rewardAudio.resume().catch(()=>{})}catch{}
+}
+music.autoplay=soundEnabled;
+soundLabel();
+if(soundEnabled)music.play().catch(()=>{});
+for(const event of ['pointerdown','keydown','touchend'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#sound'))unlockSound()},{capture:true,passive:true});
+$('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendropoly-sound',soundEnabled?'on':'off');music.autoplay=soundEnabled;if(soundEnabled)unlockSound();else music.pause();weather(performance.now(),true);soundLabel()};
+function rewardEffect(claim,i,gains){
+ try{
+ const a=rewardAudio;
+ if(soundEnabled&&a?.state==='running'){
+ const notes=claim?[523.25,659.25,783.99,1046.5]:[185,280,420];
+ notes.forEach((f,j)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+j*(claim?.065:.035);o.type=claim?'sine':'triangle';o.frequency.setValueAtTime(f,t);if(!claim)o.frequency.exponentialRampToValueAtTime(f*.65,t+.09);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+(claim?.28:.12));o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+(claim?.3:.14))});
+ }
+ if(reduce)return;
+ const rect=canvas.getBoundingClientRect(), entry=P.mode==='map'&&Array.isArray(hit)?hit.find(h=>h[0]===i):null;
+ let x=rect.left+rect.width*.5,y=rect.top+rect.height*.5;
+ if(entry&&Array.isArray(entry[1])&&entry[1].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]))){const pts=entry[1];x=rect.left+pts.reduce((v,p)=>v+p[0],0)/pts.length*rect.width/canvas.width;y=rect.top+pts.reduce((v,p)=>v+p[1],0)/pts.length*rect.height/canvas.height}
+ const root=document.createElement('div');root.style.cssText='position:fixed;pointer-events:none;z-index:9999;left:'+x+'px;top:'+y+'px';document.body.append(root);
+ const color=claim?'#e9ff9a':'#e4bd78';
+ const ring=document.createElement('div');ring.style.cssText='position:absolute;width:64px;height:32px;left:-32px;top:-16px;border:2px solid '+color+';border-radius:50%;box-shadow:0 0 12px '+color;root.append(ring);ring.animate([{transform:'scale(.3)',opacity:1},{transform:'scale(2.4)',opacity:0}],{duration:claim?650:350,easing:'ease-out',fill:'forwards'});
+ for(let j=0;j<(claim?16:9);j++){const p=document.createElement('i'),angle=j*2.399; p.style.cssText='position:absolute;width:5px;height:5px;background:'+color+';border-radius:'+(claim?'50%':'1px')+';box-shadow:0 0 5px '+color;root.append(p);p.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+Math.cos(angle)*55+'px,'+(Math.sin(angle)*24-38)+'px) scale(.2)',opacity:0}],{duration:claim?650:420,fill:'forwards',easing:'ease-out'})}
+ const label=document.createElement('div');label.textContent=claim?'✦ Land claimed':gains||'Harvested';label.style.cssText='position:absolute;white-space:nowrap;transform:translateX(-50%);font:bold 15px system-ui;color:'+color+';text-shadow:0 2px 5px #000';root.append(label);label.animate([{transform:'translate(-50%,-12px)',opacity:1},{transform:'translate(-50%,-65px)',opacity:0}],{duration:850,fill:'forwards'});setTimeout(()=>root.remove(),900);
+ }catch{}
+}
 const params=new URLSearchParams(location.search)
 let code=params.get('world')||(!params.has('new')&&localStorage.recent)||''
 function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()=>$('feed').textContent='',3300)}
@@ -40,7 +70,10 @@ async function send(op='sync',opts={}){
  if(landChanged||JSON.stringify(S?.w?.life)!==JSON.stringify(data.w?.life))refresh=true
  let before=S?.now
  if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
+ const rewardClaim=['claim','buy'].includes(op),rewardHarvest=['harvest','gather','forage','mine'].includes(op);
+ const rewardGains=rewardHarvest&&P?Object.keys(data.p.bag||{}).map(k=>[k,(data.p.bag[k]||0)-(P.bag[k]||0)]).filter(a=>a[1]>0).map(a=>'+'+a[1]+' '+a[0]).join(' · '):'';
  S=data;P=data.p
+ if(!data.error&&(rewardClaim||rewardHarvest))rewardEffect(rewardClaim,opts.i,rewardGains)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
  if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
