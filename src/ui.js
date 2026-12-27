@@ -60,18 +60,19 @@ function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()
 function focusLot(){walkPoint=null;selected=P.mode==='map'&&validPlot(P.focus)?P.focus:spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true}
 let frontierDialog=null
 function spaceReady(){return P&&S?.w&&P.era===5&&!P.launched&&!milestones(P,S.w,S.colonies.length).some(g=>!g[1])}
+function spaceInvitationDue(){return P&&S?.w&&frontierDue(P,S.w,S.colonies.length)}
 function openSpaceDecision(){
  if(frontierDialog)return
  if(document.pointerLockElement)releasePointer();keys={};padKeys={};stewardshipBeam=null;guideQueued=0
  let d=document.createElement('dialog');frontierDialog=d
  d.style.cssText='max-width:min(440px,90vw);border:1px solid #a5be96;border-radius:18px;padding:28px;background:#17352d;color:#f5f4db;box-shadow:0 18px 90px #0008;font:15px/1.6 system-ui'
- d.innerHTML='<small style="letter-spacing:.18em;color:#bfdb9f">A NEW FRONTIER</small><h1 style="font-size:25px;line-height:1.2">Push the boundaries of technology?</h1><p>Your civilization has grown from a living valley into a regional network. Your researchers believe it is possible to reach beyond this world.</p><p>Would you like to pursue space exploration, or continue developing your home?</p><div style="display:grid;gap:10px"><button id="frontierYes" autofocus> A · Pursue space exploration</button><button id="frontierNo"> B · Stay on this world</button></div>'
- function choose(v){if(frontierDialog!==d)return;frontierDialog=null;d.close();d.remove();send('spaceChoice',{v}).then(()=>{if(v==='accepted'&&P.spaceChoice==='accepted'&&P.era===5&&spaceReady())send('next');else if(v==='later')tell('Your world remains open for development')})}
+ d.innerHTML='<small style="letter-spacing:.18em;color:#bfdb9f">A NEW FRONTIER</small><h1 style="font-size:25px;line-height:1.2">Push the boundaries of technology?</h1><p>Your civilization has grown from a living valley into a regional network. Your researchers believe it is possible to reach beyond this world.</p><p>Would you like to pursue space exploration, or keep expanding your homeworld? Staying unlocks further regional development. You can reconsider later.</p><div style="display:grid;gap:10px"><button id="frontierYes" autofocus> A · Pursue space exploration</button><button id="frontierNo"> B · Stay on this world</button></div>'
+ function choose(v){if(frontierDialog!==d)return;frontierDialog=null;d.close();d.remove();send('spaceChoice',{v}).then(()=>{if(v==='accepted'&&P.spaceChoice==='accepted'&&P.era===5&&spaceReady())send('next');else if(v==='later')tell('Terrestrial development continues · more regions and research await')})}
  d.querySelector('#frontierYes').addEventListener('click',()=>choose('accepted'));d.querySelector('#frontierNo').addEventListener('click',()=>choose('later'));d.addEventListener('cancel',e=>{e.preventDefault();choose('later')})
  document.body.append(d);d.showModal()
 }
 async function send(op='sync',opts={}){
- if((op==='next'&&P?.era===5&&spaceReady()||op==='fly'&&P&&!P.launched)&&P?.spaceChoice!=='accepted'){openSpaceDecision();return}
+ if((op==='next'&&spaceInvitationDue()||op==='fly'&&P&&!P.launched)&&P?.spaceChoice!=='accepted'){openSpaceDecision();return}
 
  if(cinema||choosing||menu.open&&!['pause','resume'].includes(op)){
  if(opts.controllerZoom)finishTravel(false)
@@ -104,6 +105,7 @@ async function send(op='sync',opts={}){
  if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Yuzu created '+gifts[h.effect]+' · '+sector(h.i))}
  if(landChanged||JSON.stringify(S?.w?.life)!==JSON.stringify(data.w?.life))refresh=true
  let before=S?.now
+ if(P&&terrestrialTier(data.p)>terrestrialTier(P))tell('✦ Terrestrial milestone '+terrestrialTier(data.p)+' · Regional development supplies awarded');
  if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
  const rewardClaim=['claim','buy'].includes(op),rewardHarvest=['harvest','gather','forage','mine'].includes(op);
  const rewardGains=rewardHarvest&&P?Object.keys(data.p.bag||{}).map(k=>[k,(data.p.bag[k]||0)-(P.bag[k]||0)]).filter(a=>a[1]>0).map(a=>'+'+a[1]+' '+a[0]).join(' · '):'';
@@ -151,7 +153,7 @@ async function send(op='sync',opts={}){
  if(op==='scan'&&!data.error)tell(planet(P.k).species+' catalogued • +5 data')
  if(buildMode&&refresh)updateBelt()
  if(refresh)render()
- if(spaceReady()&&!P.spaceChoice&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
+ if(spaceInvitationDue()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
