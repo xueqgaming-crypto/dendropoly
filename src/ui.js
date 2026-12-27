@@ -58,7 +58,21 @@ const params=new URLSearchParams(location.search)
 let code=params.get('world')||(!params.has('new')&&localStorage.recent)||''
 function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()=>$('feed').textContent='',3300)}
 function focusLot(){walkPoint=null;selected=P.mode==='map'&&validPlot(P.focus)?P.focus:spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true}
+let frontierDialog=null
+function spaceReady(){return P&&S?.w&&P.era===5&&!P.launched&&!milestones(P,S.w,S.colonies.length).some(g=>!g[1])}
+function openSpaceDecision(){
+ if(frontierDialog)return
+ if(document.pointerLockElement)releasePointer();keys={};padKeys={};stewardshipBeam=null;guideQueued=0
+ let d=document.createElement('dialog');frontierDialog=d
+ d.style.cssText='max-width:min(440px,90vw);border:1px solid #a5be96;border-radius:18px;padding:28px;background:#17352d;color:#f5f4db;box-shadow:0 18px 90px #0008;font:15px/1.6 system-ui'
+ d.innerHTML='<small style="letter-spacing:.18em;color:#bfdb9f">A NEW FRONTIER</small><h1 style="font-size:25px;line-height:1.2">Push the boundaries of technology?</h1><p>Your civilization has grown from a living valley into a regional network. Your researchers believe it is possible to reach beyond this world.</p><p>Would you like to pursue space exploration, or continue developing your home?</p><div style="display:grid;gap:10px"><button id="frontierYes" autofocus> A · Pursue space exploration</button><button id="frontierNo"> B · Stay on this world</button></div>'
+ function choose(v){if(frontierDialog!==d)return;frontierDialog=null;d.close();d.remove();send('spaceChoice',{v}).then(()=>{if(v==='accepted'&&P.spaceChoice==='accepted'&&P.era===5&&spaceReady())send('next');else if(v==='later')tell('Your world remains open for development')})}
+ d.querySelector('#frontierYes').addEventListener('click',()=>choose('accepted'));d.querySelector('#frontierNo').addEventListener('click',()=>choose('later'));d.addEventListener('cancel',e=>{e.preventDefault();choose('later')})
+ document.body.append(d);d.showModal()
+}
 async function send(op='sync',opts={}){
+ if((op==='next'&&P?.era===5&&spaceReady()||op==='fly'&&P&&!P.launched)&&P?.spaceChoice!=='accepted'){openSpaceDecision();return}
+
  if(cinema||choosing||menu.open&&!['pause','resume'].includes(op)){
  if(opts.controllerZoom)finishTravel(false)
  if(opts.wheel)changingView=false
@@ -128,7 +142,7 @@ async function send(op='sync',opts={}){
  if(changed&&P.mode==='surface'&&pos[1]===0)pos[1]=Math.max(0,surfaceY(pos[0],pos[2],P.k))+EYE
  if(!data.error&&op==='homestead'){buildMode=true;tab='Explore';pos=P.pos.slice();resetFeet();yaw=0;pitch=-.37;updateBelt()}
  if(changed&&P.mode==='surface'){selected=indexAt(pos[0],pos[2]);if(S.w?.miso)trackCat=true}
- if(!data.error&&op==='stock'&&P.mode==='surface'){
+ if(!data.error&&op==='stock'&&P.mode==='surface'&&!opts.beam){
  if(names[opts.v])findResident(opts.v);else tell(web[opts.v][0]+' established')
  }
  if(!data.error&&op==='cabin'){pitch=.16;tell('Cottage built • walk through the center door')}
@@ -137,6 +151,7 @@ async function send(op='sync',opts={}){
  if(op==='scan'&&!data.error)tell(planet(P.k).species+' catalogued • +5 data')
  if(buildMode&&refresh)updateBelt()
  if(refresh)render()
+ if(spaceReady()&&!P.spaceChoice&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
@@ -198,7 +213,7 @@ function render(){
  }else if(tab==='Era'){
  body=techTree()
  }else if(tab==='Orbit'){
- body=(!c?.port?'<p>Build an orbital dock on an owned parcel to assemble your rocket.</p>':'')+title('Fleet  /  '+P.parts.length+' of 8','Shipyard')+'<p>'+shipCount(P)+' / 48 stages · Complete all eight modules for your first flight.</p>'+btn('Launch spacecraft','fly','','main')+parts.map(x=>{if(P.parts.includes(x))return '<p>✓ '+x+'</p>';let task=shipTask(P,x);return btn(task.label+' · '+costText(task.cost),'part',x)}).join('')+bag
+ body=(P.era>=5&&!P.launched&&P.spaceChoice!=='accepted'?btn('Consider the next frontier','spaceDecision','','main'):'')+(!c?.port?'<p>Build an orbital dock on an owned parcel to assemble your rocket.</p>':'')+title('Fleet  /  '+P.parts.length+' of 8','Shipyard')+'<p>'+shipCount(P)+' / 48 stages · Complete all eight modules for your first flight.</p>'+btn('Launch spacecraft','fly','','main')+parts.map(x=>{if(P.parts.includes(x))return '<p>✓ '+x+'</p>';let task=shipTask(P,x);return btn(task.label+' · '+costText(task.cost),'part',x)}).join('')+bag
  }else if(tab==='Crew'){
  body=title('Private world  /  '+S.crew.length+' of 4','Stewards')+btn('Copy invitation','copy','','main')+btn('Shared building & boarding · '+(P.shared?'On':'Off'),'share')+'<p>Sharing lets others replace projects on your land. Seats are saved in this browser.</p>'
  for(let q of S.crew)body+='<h2>Steward '+(q.id+1)+(id===q.id?' · You':'')+'</h2><p>'+planet(q.k).name+' · '+q.mode+'</p>'+(id===q.id?'':btn('Send 5 '+from,'give',q.id)+(map?btn('Give selected land','land',q.id):'')+(q.mode==='flight'?btn('Board ship','ride',q.id):''))
@@ -231,6 +246,7 @@ document.onclick=e=>{
  }
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
+ if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
  if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
  let key=[P.k,selected,S.w.tiles[selected].kind,v].join()
