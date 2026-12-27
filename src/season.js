@@ -18,8 +18,8 @@ function seasonUpdate(data){
  }
  }}
  let t=w.twister
- if(t?.saved&&!prev.twister?.saved)tell('Miso scattered the tornado • '+t.lost+' trees down')
- else if(t&&prev.twister?.start!==t.start)tell('Tornado near '+sector(indexAt(t.x,t.z))+' • Miso is running to intercept')
+ if(t?.saved&&!prev.twister?.saved)tell('Yuzu scattered the tornado • '+t.lost+' trees down')
+ else if(t&&prev.twister?.start!==t.start)tell('Tornado near '+sector(indexAt(t.x,t.z))+' • Yuzu is running to intercept')
  let h=data.p.harvest
  if(h&&h.n!==P.harvest?.n){
  receipt={...h,at:performance.now(),bag:data.p.bag}
