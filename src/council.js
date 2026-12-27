@@ -1,5 +1,5 @@
 function costText(cost){return Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')}
-function recommend({p,w,colonies,day,selected}){
+function recommend({p,w,colonies,day,selected,projectCost}){
  let e=p.era,b=p.bag,k=p.k,u=w?.life,c=w&&counts(w,p.id),own=Object.keys(w?.tiles||{}).map(Number).filter(i=>w.tiles[i].id===p.id)
  let step=(label,op,opts={},why='')=>({label,op,opts,why}),wait=label=>step(label,'wait')
  if(p.ride!=null)return wait('Your pilot controls the ship')
@@ -38,6 +38,7 @@ function recommend({p,w,colonies,day,selected}){
  return wait(why+' · Check Economy')
  }
  }
+ if(projectCost)return need(projectCost)??null
  function construct(v,spread=false){
  // Favor connected sites and cluster related uses without moving existing buildings.
  let neighbors={pool:['grove'],bloom:['grove'],trail:['bloom','grove'],den:['grove','trail'],home:['trail','bloom'],lab:['home','bloom'],sun:['pool','lab'],mill:['sun'],tower:['lab','mill'],port:['mill','tower'],relay:['home','tower'],ark:['grove','lab'],cloud:['sun','pool'],nexus:['home','grove']}[v]||[]

@@ -69,7 +69,7 @@ function makeValley(){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
  let shadowKey='',center=[0,0,0]
  function sunlight(cut){
- let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*8):-1)+':'+(cut?.site?cut.i:'')
+ let id=geometryRevision+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*8):-1)+':'+(cut?.site?cut.i:'')
  if(id===shadowKey)return
  shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,1536,1536)
@@ -299,7 +299,7 @@ function makeValley(){
  let quad=gl.createBuffer(),buffer=gl.createBuffer(),count=0,key='',lastQuality=0
  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
  const atlas=document.createElement('canvas');atlas.width=896;atlas.height=960
- for(let j=0;j<10;j++)atlas.getContext('2d').drawImage(crowns[j]??=makeTree(j),j%4*224,(j/4|0)*320)
+ for(let j=0;j<12;j++)atlas.getContext('2d').drawImage(crowns[j]??=makeTree(j),j%4*224,(j/4|0)*320)
  const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex)
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
  for(let v of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,v,gl.CLAMP_TO_EDGE)
@@ -324,7 +324,7 @@ function makeValley(){
   inst.vertexAttribDivisorANGLE(0,0);inst.vertexAttribDivisorANGLE(1,0)
   gl.enableVertexAttribArray(3)
  }
- let parcels=new Map()
+ let parcels=new Map(),geometryRevision=0
  function build(){
  let out=[],stems=[],k=P.k,growth=succession(S.w)
  function vertex(p,c,m=0,u=0,v=0){out.push(p[0],p[1],p[2],c[0],c[1],c[2],u,v,m)}
@@ -335,6 +335,46 @@ function makeValley(){
  let j=[x+r1*sin(a),y,z+r1*cos(a)],l=[x+r1*sin(b),y,z+r1*cos(b)],u=[x+r2*sin(a),y+h,z+r2*cos(a)],v=[x+r2*sin(b),y+h,z+r2*cos(b)]
  tri(j,l,v,shade,mat);tri(j,u,v,shade,mat)
  }}
+ // Ground plants are built once with the parcel. Fronds have paired leaflets
+ // and curved midribs. Wetlands use floating, notched pads.
+ function undergrowth(X,Y,Z,seed,kind){
+  const a=seed*tau
+  if(kind==='pad'){
+   const r=.022+seed*.024
+   for(let n=1;n<11;n++){
+    let point=i=>[X+r*cos(a+i*tau/11),Y+.003,Z+r*sin(a+i*tau/11)]
+    tri([X,Y+.002,Z],point(n),point(n+1),[.22,.46+.06*cos(n),.18],3)
+   }
+   return
+  }
+  const fern=kind==='fern',count=fern?6:13
+  for(let i=0;i<count;i++){
+   let theta=a+i*2.4,c=cos(theta),s=sin(theta),len=.066+.032*sin(i*17+seed)
+   let leaf=(t,w)=>[X+len*(c*t-s*w),Y+len*(1.58*t-t*t)+(fern?0:i*.006),Z+len*(s*t+c*w)]
+   for(let side of [-1,1]){
+    if(fern)for(let j=1;j<=5;j++){
+     let t=j*.15
+     tri(leaf(t,0),leaf(t+.21,side*(.22-.12*t)),leaf(t+.16,0),[.13+.018*j,.3+.063*j,.105],3)
+    }
+    else tri(leaf(0,0),leaf(.58,side*.32),leaf(1,0),[.12+.01*i,.26+.019*i,.11],3)
+   }
+  }
+ }
+ function stormLog(X,Y,Z,angle){
+  let c=cos(angle),s=sin(angle),end=surfaceY(X+c*.34,Z+s*.34,k)
+  if(Math.abs(end-Y)>.12)return
+  function ring(j,t){
+   let r=.045-.012*t,u=j*tau/8
+   return [X+t*.34*c-r*s*cos(u),Y+t*(end-Y)+r*(.7+sin(u)),Z+t*.34*s+r*c*cos(u)]
+  }
+  for(let j=0;j<8;j++){
+   let a=ring(j,0),b=ring(j+1,0),c1=ring(j,1),d=ring(j+1,1)
+   let color=j<4?[.26,.33,.12]:[.32,.2,.12]
+   tri(a,b,c1,color,11);tri(c1,b,d,color,11)
+   tri([X,Y+.032,Z],a,b,[.71,.52,.27],11)
+   tri([X+c*.34,end+.022,Z+s*.34],c1,d,[.68,.44,.21],11)
+  }
+ }
  let next=new Map(),length=0,changed=false
  let X0=Math.floor(pos[0]/5)*5,Z0=Math.floor(pos[2]/5)*5
  for(let z=Z0-9;z<Z0+14;z++)for(let x=X0-9;x<X0+14;x++){
@@ -344,7 +384,7 @@ function makeValley(){
  let distance=Math.hypot(X0+2-x,Z0+2-z),detail=distance<5.5,far=distance>7
  let near=Math.hypot(x-pos[0],z-pos[2])<4.2,tuft=near&&stress<2?[Math.floor(pos[0]),Math.floor(pos[2])]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
- let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
+ let signature=JSON.stringify([treeStage(t,1,stress),S.w?.windfall?.[i]?.loss,valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
  !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,far,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
@@ -372,6 +412,10 @@ function makeValley(){
  let col=[[.78,.67,.43],[.54,.57,.26],[.77-.23*growth,.599-.01*growth,.412-.18*growth]][b]
  let A=rows[b][j],B=rows[b][l],C=rows[b+1][l],D=rows[b+1][j]
  tri(A,B,C,col);tri(A,C,D,col)
+ }
+ if(near&&j%13===0&&stress<2){
+  const p=rows[0][j]
+  undergrowth(mid[0]*.29+p[0]*.71,mid[1],mid[2]*.29+p[2]*.71,R(j+610),'pad')
  }
  if(R(j+222)>.61+.1*strain(S.w,i)){
  let [X,Y,Z]=rows[1][j]
@@ -422,7 +466,14 @@ function makeValley(){
  if(S.w?.erased?.[i]||stress>=4)return
  if(!S.w?.picked?.[i]&&cover<.65&&R(66)>.72&&h<2)for(let j=0;j<3;j++){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
- if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
+ if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,cover>.39?[.31,.43,.18]:[.75,.61,.42])}
+ }
+ if(near&&S.w?.windfall?.[i]?.loss)stormLog(x+.5,h,z+.5,R(437)*tau)
+ if(near&&cover>.45&&stress<2&&(forest||kind==='bloom')){
+  for(let j=0;j<3;j++){
+   let X=x+.12+.76*R(420+j),Z=z+.12+.76*R(430+j),Y=surfaceY(X,Z,k)
+   if(Y>.035)undergrowth(X,Y,Z,R(j+230),j===2?'bush':'fern')
+  }
  }
  if(!far&&S.w?.felled?.[i]){
  for(let slot=0;slot<12;slot++)if(S.w.felled[i]&(1<<slot)){
@@ -433,7 +484,7 @@ function makeValley(){
  if(forest)for(let j of treeSlots(S.w,i,k,terrainTiles)){
  let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k)
  if(Y<.025)continue
- let Ht=(.59+R(j+34)*.78)*(.58+.42*cover),info=[Ht*.7,Math.floor(R(j+70)*(kind==='grove'?10:8)),.9+R(j+61)*.23]
+ let profile=canopyProfile(t,j,stress,R),Ht=(.59+R(j+34)*.78)*(.58+.42*cover)*profile.factor,info=[Ht*.7,profile.id,.9+R(j+61)*.23]
  if(near&&stress<2&&j<2)for(let l=0;l<4;l++){
  let a=R(81+j)*tau+l*1.57,d=.08+.06*R(91+l)
  let U=X+d*cos(a),V=Z+d*sin(a),L=surfaceY(U,V,k)
@@ -467,6 +518,7 @@ function makeValley(){
  }
  }
  if(!changed)return
+ geometryRevision++
  let packed=new Float32Array(length),offset=0
  for(let part of next.values()){part.first=offset/9;packed.set(part.mesh,offset);offset+=part.mesh.length}
  if(inst){
@@ -512,7 +564,7 @@ function makeValley(){
  let resolution=1,lastFrame=0,samples=0,elapsed=0
  let buildings=gl.createBuffer(),revision=-1,blockCount=0
  return time=>{
- let next=[P.k,P.era,valleySeed,worldRevision,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
+ let next=[P.k,P.era,valleySeed,worldRevision,S.day,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
  if(next!==key){let start=performance.now();build();key=next;groundMs=performance.now()-start}
  let interval=time-lastFrame;lastFrame=time
  if(interval>0&&interval<2500){

@@ -3,6 +3,7 @@ const crowns=[]
 function makeTree(id){
  let c=document.createElement('canvas');c.width=224;c.height=320
  let g=c.getContext('2d'),n=id*251,R=()=>rand(++n),broad=id>=5
+ if(id>=10){woodlandSnag(g,R,id===11);return c}
  let hue=broad?[77,98,84,351,69][id-5]:[113,97,124,90,104,122][id]
  let bark=g.createLinearGradient(105,0,118,0)
  bark.addColorStop(0,'#bd9866');bark.addColorStop(.5,'#725639');bark.addColorStop(1,'#3b3f33')
@@ -130,4 +131,38 @@ function weather(now,force=false){
  bolt.animate([{opacity:.95,background:'#a8cbff48'},{opacity:0,background:'transparent'}],650)
  thunderAt=now+9500+rand(now+1)*4500
  }
+}
+
+// A grove's planting date and ecological growth survive a save. Unmanaged
+// woodland starts at mixed ages and retains a stable canopy between visits.
+function treeStage(t,slot,stress){
+ const age=t?.kind==='grove'&&Number.isFinite(t.built)?Math.max(0,S.day-t.built):null
+ if(age==null)return stress>=3&&slot%3===0?4:2
+ if(stress>=3&&slot%3===0)return 4
+ if(age<3)return 0
+ if(age<9)return 1
+ if(age>120&&slot%4===1)return 3
+ return 2
+}
+function canopyProfile(t,slot,stress,R){
+ let stage=treeStage(t,slot,stress)
+ let id=stage===4?10:stage===3?11:Math.floor(R(slot+70)*(t?.kind==='grove'?10:8))
+ return {id,factor:[.37,.68,1,1.07,.83][stage]}
+}
+function woodlandSnag(g,R,aging){
+ function limb(x,y,a,length,width,depth){
+  let u=x+sin(a)*length,v=y-cos(a)*length
+  g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.lineWidth=width;g.strokeStyle='#544438';g.stroke()
+  g.beginPath();g.moveTo(x-width*.26,y);g.lineTo(u-width*.22,v);g.lineWidth=width*.22;g.strokeStyle='#bca785';g.stroke()
+  if(depth){
+   limb(u,v,a*.52+R()*.53-.25,length*.74,width*.7,depth-1)
+   limb(u,v,a+(R()>.5?1:-1)*(.38+R()*.62),length*.61,width*.54,depth-1)
+  }else if(aging)for(let j=0;j<44;j++){
+   let s=R()*tau,d=R()*24
+   disk(g,u+cos(s)*d,v+sin(s)*d,2+R()*4,'hsl('+(34+R()*48)+' 41% '+(25+R()*29)+'%)',3)
+  }
+ }
+ limb(112,315,.04,84,21,6)
+ limb(111,240,-.65,54,9,4)
+ limb(112,210,.74,55,10,4)
 }

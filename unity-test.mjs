@@ -12,9 +12,11 @@ function send(op,opts){act(s,P,{op,...opts},1000)}
 P.era=4
 for(let i=122;i<=133;i++)w.tiles[i]={id:0,kind:'plot'}
 assert.match(unityPanel(w),/unityHide/)
+assert.equal(unityStep().op,'unityPlan')
 setUnityCollapsed(true)
 unityHidden.clear()
 assert.equal(unityPanel(w),'')
+assert.equal(unityStep(),null)
 code='second'
 assert.match(unityPanel(w),/unityStart/)
 code='first';tab='Build'
@@ -24,6 +26,7 @@ busy=true;requestUnity('unityStart')
 assert(!w.unity)
 busy=false;flushUnity()
 P.bag.ore=0;P.bag.data=0
+assert(unityStep().supply)
 assert.match(unityPanel(w),/Still needed · 8 ore · 4 data/)
 assert.doesNotMatch(unityPanel(w),/data-op="unityNode"/)
 assert.throws(()=>send('unityNode',{i:unityNext(w)}),/Need 8 ore/)
@@ -40,7 +43,15 @@ assert.match(unityPanel(w),/Resume Geometric Unity · 1/)
 setUnityCollapsed(false)
 for(let i=1;i<13;i++){
  if(i===12)assert.match(unityPanel(w),/trigger collapse/)
- requestUnity('unityNode',unityNext(w))
+ if(i<12){
+  assert.equal(unityStep().op,'unityNode')
+  assert(advanceUnity())
+  assert.equal(w.unity.nodes.length,i+1)
+ }else{
+  assert.equal(unityStep().op,'unityFinish')
+  assert(!w.singularity)
+  requestUnity('unityNode',unityNext(w))
+ }
 }
 assert.equal(w.unity.nodes.length,13)
 assert(w.singularity)

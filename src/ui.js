@@ -172,7 +172,12 @@ async function send(op='sync',opts={}){
  if(JSON.stringify(S?.w?.unity)!==JSON.stringify(data.w?.unity)||!!S?.w?.singularity!==!!data.w?.singularity)refresh=true
  S=data;P=data.p
  if(op==='unityCancel'&&!data.error){setUnityCollapsed(true);tell('Blueprint abandoned · Available in Build')}
- if(op==='unityStart'&&!data.error)setUnityCollapsed(false)
+ if(op==='unityStart'&&!data.error){setUnityCollapsed(false);panel.scrollTop=0}
+ if(op==='unityNode'&&!data.error){
+  selected=opts.i;dirty=true;panel.scrollTop=0
+  beginFormation(opts.i,'build')
+  tell('Geometric Unity · '+data.w.unity.nodes.length+'/13')
+ }
  if(['unityNode','unityStart','unityCancel'].includes(op)&&data.error){
   const reasons=['No suitable site for the blueprint','Site belongs to another steward','Site obstructed','State refreshed']
   unityNotice={key:unityKey(),message:reasons.includes(data.error)?data.error:'Project changed. Review the current node and supplies.'}
@@ -228,7 +233,7 @@ async function send(op='sync',opts={}){
  if(op==='scan'&&!data.error)tell(planet(P.k).species+' catalogued • +5 data')
  if(buildMode&&refresh)updateBelt()
  if(refresh)render()
- if(!collapsing&&spaceInvitationDue()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
+ if(!collapsing&&spaceInvitationDue()&&!unityStep()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
@@ -253,21 +258,73 @@ function setUnityCollapsed(hidden){
  try{if(hidden)localStorage.setItem(key,'hidden');else localStorage.removeItem(key)}catch{}
  unityNotice=null
 }
+function unityStep(){
+ const w=S?.w,u=w?.unity
+ if(!w||w.singularity||!['map','surface'].includes(P.mode)||
+    (u?u.owner!==P.id:!unityAvailable(w,P))||unityCollapsed())return null
+ if(!u)return {op:'unityPlan',label:'Geometric Unity · Plan the array'}
+ const i=unityNext(w),n=u.nodes.length,cost=unityCost(n)
+ const supply=recommend({...S,p:P,selected:undefined,projectCost:cost})
+ if(supply)return {...supply,supply:true}
+ return {op:n===12?'unityFinish':'unityNode',label:'Geometric Unity · Assemble node '+(n+1)+'/13',opts:{i}}
+}
+function unityChoice(final){
+ if(frontierDialog)return
+ const key=unityKey(),index=final?unityNext(S.w):null
+ if(document.pointerLockElement)releasePointer()
+ stopBeam();keys={};padKeys={};guideQueued=rtQueue=0
+ const d=document.createElement('dialog');frontierDialog=d
+ d.style.cssText='max-width:min(440px,90vw);border:1px solid #86cec1;border-radius:18px;padding:26px;background:#143730;color:#f6f4de;font:15px/1.55 system-ui'
+ d.innerHTML='<small>Civilization project</small><h2>Geometric Unity</h2><p>'+
+  (final?'Twelve nodes are in place. Completing node 13 forms a black hole. The collapse will consume nearby parcels and cannot be undone.':
+  'Form a 13-node array. Each development tap gathers supplies or assembles the next node. Nodes can replace existing buildings. The last node requires your confirmation.')+
+  '</p><button id="frontierYes">A · '+(final?'Complete array and trigger collapse':'Plan array')+'</button><button id="frontierNo">B · '+(final?'Keep the array unfinished':'Continue ordinary development')+'</button>'
+ function choose(yes){
+  if(frontierDialog!==d)return
+  frontierDialog=null;d.close();d.remove()
+  if(key!==unityKey()||S.w?.singularity)return
+  if(!yes){setUnityCollapsed(true);render();return}
+  if(final){
+   if(S.w.unity?.nodes.length===12&&unityNext(S.w)===index)requestUnity('unityNode',index)
+  }else if(unityAvailable(S.w,P))requestUnity('unityStart')
+ }
+ d.querySelector('#frontierYes').onclick=()=>choose(true)
+ d.querySelector('#frontierNo').onclick=()=>choose(false)
+ d.oncancel=e=>{e.preventDefault();choose(false)}
+ document.body.append(d);d.showModal()
+}
+function advanceUnity(){
+ const step=unityStep()
+ if(!step)return false
+ if(unityNotice?.key===unityKey()){
+  tell(unityNotice.message);unityNotice=null
+  tab=P.mode==='map'?'Build':'Explore';panel.scrollTop=0;render();return true
+ }
+ if(step.supply){
+  if(step.op==='wait')tell(step.label)
+  else send(step.op,{...step.opts,guided:true})
+ }else if(step.op==='unityNode')requestUnity('unityNode',step.opts.i)
+ else unityChoice(step.op==='unityFinish')
+ return true
+}
 function unityPanel(w){
  if(w.singularity||!['map','surface'].includes(P.mode))return ''
  let u=w.unity
  if(u?u.owner!==P.id:!unityAvailable(w,P))return ''
- if(unityCollapsed())return tab==='Build'?btn(u?'Resume Geometric Unity · '+u.nodes.length+'/13':'Review Geometric Unity','unityShow'):''
+ if(unityCollapsed())return tab==='Build'||u?btn(u?'Resume Geometric Unity · '+u.nodes.length+'/13':'Review Geometric Unity','unityShow'):''
  let n=u?.nodes.length||0,next=u?unityNext(w):null,cost=unityCost(n)
  let missing=Object.entries(cost).filter(([r,q])=>P.bag[r]<q).map(([r,q])=>(q-P.bag[r])+' '+r)
  let body='<h2>Geometric Unity'+(u?' · '+n+'/13':'')+'</h2>'
  if(!u){
-  body+='<p>Optional experiment · The 13 nodes can replace buildings. Completing the array triggers an irreversible collapse.</p><p>First node · '+costText(cost)+'</p>'
-  body+=btn('Plan array','unityStart')+btn('Not now','unityHide')
+  body+='<p>Civilization project · The 13 nodes can replace buildings. Completing the array triggers an irreversible collapse.</p><p>First node · '+costText(cost)+'</p>'
+  body+=btn('Plan array','unityStart','','main')+btn('Not now','unityHide')
  }else{
   body+='<progress max="13" value="'+n+'"></progress><p>Next · '+sector(next)+' · '+costText(cost)+'</p>'
-  if(missing.length)body+='<p role="status">Still needed · '+missing.join(' · ')+'</p>'+btn('Open economy','tab','Trade')
-  else body+=btn(n===12?'Build final node and trigger collapse':'Assemble node '+(n+1),'unityNode',next,'main')
+  if(missing.length){
+   let supply=unityStep()
+   if(supply?.supply&&supply.op!=='wait')body+=btn(supply.label,'unitySupply','','main')
+   body+='<p role="status">Still needed · '+missing.join(' · ')+'</p>'+btn('Open economy','tab','Trade')
+  }else body+=btn(n===12?'Build final node and trigger collapse':'Assemble node '+(n+1),'unityNode',next,'main')
   body+=btn('Hide blueprint','unityHide')+btn('Abandon blueprint','unityCancel')
  }
  if(unityNotice?.key===unityKey())body+='<p role="status">'+unityNotice.message+'</p>'
@@ -363,8 +420,7 @@ function render(){
  if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
  if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
- // Leave the normal guided action first, including on small screens.
- body+=unityPanel(w)
+
  if(w.singularity&&!w.singularity.done){
   let event=w.singularity,age=clamp(S.day-event.start,0,36)
   body='<div class="agenda"><h2>Black hole · '+sector(event.center)+'</h2><progress max="36" value="'+age+'"></progress><p>Day '+age+' of 36 · '+event.consumed+' parcels consumed</p>'+btn('Locate black hole','focusBlackHole')+((event.owner??w.unity?.owner)===id&&!event.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body
@@ -375,6 +431,10 @@ function render(){
  if(!interiorRoom&&enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
  let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
  if(w&&c?.land)body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
+ if(w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
+  let project=unityPanel(w)
+  if(project)body=project+body
+ }
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
@@ -406,6 +466,8 @@ document.onclick=e=>{
  if(op==='focusBlackHole')return focusBlackHole()
  if(op==='showSingularity')return updateSingularityPrompt(true)
  if(op==='closeSingularity'){document.getElementById('singularityPrompt')?.remove();return}
+ if(op==='unitySupply')return advanceUnity()
+ if(op==='unityNode'&&S.w.unity?.nodes.length===12)return unityChoice(true)
  if(op==='unityHide'||op==='unityShow'){
   pendingUnity=null
   setUnityCollapsed(op==='unityHide')

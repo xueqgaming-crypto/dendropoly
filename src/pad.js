@@ -117,7 +117,7 @@ function beamObjective(now){
  if(objectiveCache&&objectiveKey===key&&now-objectiveAt<900)return objectiveCache
  objectiveAt=now;objectiveKey=key
  let w=S.w,first=P.k===0&&!counts(w,P.id).land,state={...S,p:first?{...P,mode:'map'}:P}
- let a=recommend({...state,selected:undefined}),reserve=P.beamReserve??3
+ let a=unityStep()||recommend({...state,selected:undefined}),reserve=P.beamReserve??3
  let own=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===P.id||S.crew[w.tiles[i].id]?.shared)
  let origin=P.mode==='map'?[cx,cz]:[pos[0],pos[2]],dist=i=>Math.hypot(tx(i)+.5-origin[0],tz(i)+.5-origin[1])
  let nearest=arr=>arr.sort((a,b)=>dist(a)-dist(b))[0]
@@ -161,6 +161,7 @@ function queueRT(now){if(busy||rtGuideBusy)return;rtQueue=1;rtQueuedAt=now;drain
 function drainRT(now){
  if(rtQueue&&now-rtQueuedAt>400)rtQueue=0;
  if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
+ if(typeof advanceUnity==='function'&&advanceUnity()){rtQueue=0;beamNext=now+300;return}
  let state={...S,p:P.k===0&&!counts(S.w,P.id).land?{...P,mode:'map'}:P},a=recommend({...state,selected:undefined})
  rtQueue--;if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}
  if(['ecologyPrompt','genesisPrompt'].includes(a.op)){rtQueue=0;openProgressPrompt(a.op);return}

@@ -87,9 +87,9 @@ Use Esc or ☰ to open the menu. The menu pauses solo world time until resume or
 
 Scroll into the terrain under the cursor or select a point and choose Walk here. Scroll back through the elevated view and regional map to inspect all 32 planets. The system chart is a schematic. Flight still uses the ship and power. Right-click land for a bearing and range. Shift + right-click clears it. In construction mode use right-click to remove blocks, and in flight right-click to face the target planet.
 
-Open /?new&wildlife for the rotatable field guide. Miso uses the same 3D rig across views with a sprite fallback. The other 13 original procedural models use instanced WebGL geometry with articulated joints. The map uses larger scale for visibility. Without WebGL the game falls back to illustrated animals. The viewer requires WebGL. Predators and prey respond locally within habitat bounds, while the population equations operate at world scale. Distant forage and movement are simplified. A bear visitor appears on the starting planet. To establish bears plant a grove, establish fungus, earthworms and willow oak, then introduce bears with 5 food.
+Open /?new&wildlife for the rotatable WebGL field guide. Yuzu retains the project illustration. See [wildlife sources and build instructions](docs/wildlife-assets.md) for the close meshes and distant atlas. Predators and prey respond locally within habitat bounds, while the population equations operate at world scale. Distant forage and movement are simplified. A bear visitor appears on the starting planet. To establish bears plant a grove, establish fungus, earthworms and willow oak, then introduce bears with 5 food.
 
-The reference list in src/guide.js pairs each animal with an external listing. Some are broader taxonomic matches. The listings are for comparison only. No external mesh, texture, animation or third-party license is bundled. Run node wild-test.mjs for save protections, bear populations and geometry checks.
+Run node wild-test.mjs for save protections, bear populations and geometry checks. Run node field-test.mjs for mesh validation.
 
 
 ### Harvest and wildlife

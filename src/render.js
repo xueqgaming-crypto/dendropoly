@@ -166,7 +166,7 @@ function ground(g){
  if(Y<0||water){if(surfaceClass(X,Z,k,terrainTiles)!=='water')continue;disk(g,A,B,r*.056,'#c9fff965',r*.006);continue}
  if(Y>3)continue
  if(forest){
- let Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover),w=Ht*.215
+ let profile=canopyProfile(t,j,strain(S.w,i),R),Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover)*profile.factor,w=Ht*.215
  if(!map&&(p[2]<.24||B-Ht>H))continue
  if(map)treeHits.push({A,B,Ht,X,Z,i,slot:j})
  let progress=cutting?.site==='tree'?clamp(cutting.f*1.3-R(j+902)*.3,0,1):0
@@ -178,7 +178,7 @@ function ground(g){
  }
  let loss=cutting?.site?progress:cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):forming?1-clamp(forming.f*1.6-Math.hypot(X-forming.x,Z-forming.z)*.45,0,1):0
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
- tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
+ tree(g,A,B,Ht,profile.id)
  if(loss>0){
  if(progress){let line=B-Ht*(1-loss);let burn=g.createLinearGradient(0,line,0,line+Math.max(3,Ht*.18));burn.addColorStop(0,'#fff3bb');burn.addColorStop(.13,'#f88d26aa');burn.addColorStop(.45,'#502015aa');burn.addColorStop(1,'#24120a00');g.fillStyle=burn;g.fillRect(A-w,line,w*2,Ht*.18);g.strokeStyle='#ffe4b3';g.lineWidth=1;g.beginPath();g.moveTo(A-w*.8,line);g.lineTo(A+w*.8,line);g.stroke()}
  g.restore()
@@ -410,6 +410,11 @@ function drawTermites(g){
  let future=project(...termitePosition(a,j,time+90,S.w)),[x,y]=q,r=P.mode==='map'?clamp(scale()*.10,4,16):clamp(W*.027/q[2],4,55);
  if(x<-r*3||y<-r*3||x>W+r*3||y>H+r*3)continue;
  let heading=future?Math.atan2(future[1]-y,future[0]-x):j*2.399,frame=reduce?0:Math.floor(time/75+j*2)%8;
+ if(P.mode==='surface'&&surfaceField&&!failedGL){
+  const dest=termitePosition(a,j,time+90,S.w),type=j%4===0?'soldier':'worker'
+  if(surfaceField.draw({a,type,x:p[0],y:p[1]-.065,z:p[2],r,size:.074,seed:j,
+   heading:Math.atan2(dest[2]-p[2],dest[0]-p[0]),gait:reduce?0:time*.011+j},time))continue
+ }
  g.save();g.translate(x,y);g.globalAlpha=.28;disk(g,0,r*.26,r*1.15,'#201a16',r*.32);g.globalAlpha=1;g.rotate(heading);g.drawImage(termiteSprite(frame,j%4===0),-r*2.04,-r*1.41,r*4.39,r*2.82);g.restore();
  disk(g,x,y-r*1.45,Math.max(2,r*.12),'#ff9257');
  }}
@@ -449,6 +454,36 @@ function drawUnityEvent(g,now){
  if(w.unity&&!w.singularity&&P.mode==='map'&&(w.unity.owner!==P.id||!unityCollapsed())){
  let next=unityNext(w);
  for(let i of unitySites(w.unity.center)){let b=rim(i);if(b.some(p=>!p))continue;let active=i===next,done=w.unity.nodes.includes(i);poly(g,b,done?'#92f9ed44':active?'#fff9bb66':'#a9cfff18',active?'#fff9bb':'#a9e9ff',active?3:1)}
+ }
+ // Each completed edge remains lit as the array fills. The next link
+ // pulses without exposing the project in worlds that have not reached it.
+ const array=w.unity
+ if(array&&!w.singularity&&array.owner===P.id&&!unityCollapsed()){
+  const n=array.nodes.length,next=unityNext(w)
+  if(P.mode==='map'){
+   function center(i){
+    const x=tx(i)+.5,z=tz(i)+.5
+    return project(x,Math.max(0,surfaceY(x,z,P.k))+.06,z)
+   }
+   const sites=unitySites(array.center)
+   g.save();g.lineWidth=2.1;g.lineCap='round'
+   for(let i=1;i<sites.length&&i<=n;i++){
+    let end=center(sites[i]),from=center(sites[i>8?i-8:0])
+    if(!from||!end)continue
+    g.strokeStyle=i===n?'#ffe194':'#b3ffef'
+    g.globalAlpha=i===n?.68+.25*sin(now*.005):.76
+    g.beginPath();g.moveTo(from[0],from[1]);g.lineTo(end[0],end[1]);g.stroke()
+    disk(g,end[0],end[1],i===n?5:3,g.strokeStyle)
+   }
+   g.restore()
+  }
+  if(P.mode==='surface'&&!buildMode&&!P.weapon){
+   let label='Geometric Unity  ·  '+n+'/13  ·  '+sector(next)
+   g.font='600 13px system-ui';g.textAlign='center'
+   let width=g.measureText(label).width+30
+   g.fillStyle='#0a231eda';g.fillRect((W-width)/2,86,width,27)
+   g.fillStyle='#b7f4df';g.fillText(label,W/2,104)
+  }
  }
  let c=w.compression;if(c&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
  let a=w.singularity;

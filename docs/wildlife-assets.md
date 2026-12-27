@@ -1,10 +1,10 @@
 # Wildlife in the current build
 
-The production renderer uses a shared, mipmapped 2048×2048 WebP atlas. The map, first-person view and specimen viewer share the same source regions for large mammals, fish and herons. Each 128 px square uses UV coordinates in half-resolution units. The WebGL batch draws animated impostors. The meshes used to render them are offline sources. Close views have the same side-view limitation as distant ones.
+Nearby animals use lazy-loaded gzip GLBs in src/field, with weighted skinning in the game's existing WebGL context. The renderer limits detailed draws to four animals, two at reduced resolution. A shared mipmapped atlas and existing geometry cover the remaining animals, including heron flight. The rotatable field guide at /?new&wildlife requests one mesh at a time.
 
 ## Attribution and slots
 
-The following items are derived from [Mint's CC0 1.0 model library](https://mint.gg/free-3d-models). The first nine blocks in woodland.webp contain 25 cells each, ordered by state then phase. The three deer skins use separate meshes. Young bears use a scaled adult.
+The following items are derived from [Mint's CC0 1.0 model library](https://mint.gg/free-3d-models). The first nine blocks in woodland.webp contain 25 cells each, ordered by state then phase. The three deer skins use separate meshes. The atlas uses a scaled adult for young bears.
 
 | Block | Source |
 | --- | --- |
@@ -20,8 +20,8 @@ The following items are derived from [Mint's CC0 1.0 model library](https://mint
 
 The last row used by the atlas includes twelve cells from the project's supplied “Macro motion atlas: worms, Daphnia, termites” artwork. These are worm, water flea and soldier termite sequences, four cells each. The supplied art and existing Yuzu illustration retain their project rights. No independent public domain grant is implied. Workers use workers.webp, eight views rendered from the Mint termite worker asset identified in scripts/fetch-wildlife-models.mjs. Existing articulated geometry remains for bees, side-view swallows, bobcats, raids and fallback rendering.
 
-## Build
+## Close models and rebuild
 
-The game no longer runs a GLB loader or a second Three.js rendering pass to prepare skins. Docker builds and the local server bundle the finished WebP files directly. The GLB fetch helper and Three.js baker are offline tools only. The existing Quaternius stylized Deer.glb (Ultimate Animated Animal Pack, CC0) remains in source for reference. It is no longer served by the production build.
+The first nine sources above also supply the close models. Additional Mint CC0 sources include the [brown bear cub](https://mint.gg/free-3d-models/brown-bear-cub) with darker fur, the [honey bee](https://mint.gg/free-3d-models/honey-bee) reshaped for a fuller body and the termite worker for both castes. The soldier has a modified head. The cub, bee and grey heron are visual approximations of the requested species. Earthworm and Daphnia meshes are original project work.
 
-The grey heron is a visual substitute for a great blue heron. The atlas bakes vertex motion from static sources, without runtime skeletal animation or terrain foot IK. Never describe this build as fully rigged. For new authored motion, preserve cell order and foot line (91% of the cell for standing poses, 50% for fish and flight). Confirm that transparent edges do not sample adjacent cells.
+Run node scripts/field-meshes.mjs DIR with unpacked source GLBs named as in the script, then node scripts/pond-meshes.mjs and node field-test.mjs. The offline build uses ImageMagick. Runtime animation uses generated weights and procedural poses. Ground contacts are approximate. Texture compression uses embedded images and HTTP gzip. KTX2 is not included.

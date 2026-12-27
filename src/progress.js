@@ -1,5 +1,6 @@
 let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
 function agenda(){
+ if(unityStep())return ''
  advice=recommend({...S,selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
  let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[]
@@ -40,6 +41,7 @@ function drainGuide(){
  if(!guideQueued)return
  if(busy){if(!guideRetry)guideRetry=setTimeout(()=>{guideRetry=0;drainGuide()},90);return}
  if(!P||!S||cinema||choosing||menu.open){guideQueued=0;return}
+ if(advanceUnity()){guideQueued=0;return}
  let a=recommend({...S,selected:undefined})
  if(!a||['wait','done'].includes(a.op)){guideQueued=0;return}
  guideQueued--

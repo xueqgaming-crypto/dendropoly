@@ -83,6 +83,11 @@ try {
         guardianView(ctx, 17e11 + iTime, false);
       };
       frame();
+      // Give the lazy GLB loader two task turns before timed draws.
+      for (let warm = 0; warm < 3; warm++) {
+        await new Promise(resolve => setTimeout(resolve, 240));
+        frame();
+      }
       valley.hidden = false;
       cache.hidden = true;
       let gl = valley.getContext("webgl"), ext = gl.getExtension("EXT_disjoint_timer_query");

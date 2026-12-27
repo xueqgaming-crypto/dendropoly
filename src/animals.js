@@ -383,10 +383,17 @@ function wildlifeRenderer(gl){
  gl.bindBuffer(gl.ARRAY_BUFFER,geo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);size=v.length/3
  }
  const paintSheet=sheetPainter(gl,ext)
+ let field
+ try{field=fieldRenderer(gl);if(gl.canvas===valley)surfaceField=field}catch(e){console.warn(e.message)}
  return (list,time,mode=0,spin=0,tilt=.22)=>{
  let n=0,hi=mode===2||mode===3,skinN=0,ic=0
  const sprites=[]
+ // Reserve live geometry for the nearest visible animals. Retain back-to-front
+ // blending for the remaining atlas quads.
+ field?.begin()
+ if(field&&!mode)list.reverse()
  for(let a of list){
+ if(field&&mode!==3&&field.draw(a,time,mode,spin,tilt))continue
  if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2){sprites.push(a);continue}
  let {type,x,y,z,heading,seed,activity,moving}=a,materialID=type==='fish'?2:type==='heron'||type==='bird'?1:['bee','insects','flea'].includes(type)?3:0,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
@@ -427,6 +434,7 @@ function wildlifeRenderer(gl){
  }
  anatomy(type,time*.001+seed*1.73,moving,type==='heron'&&a.sprite?.row===4?'Flying':activity,hi||a.r>10,a.slope||a.bank?tiltPart:put,a.gait,(hi||a.r>16)&&skinN<850000?skin:null)
  }
+ if(field&&!mode)sprites.reverse()
  if(!n&&!ic){gl.enable(gl.DEPTH_TEST);paintSheet(sprites,mode);return}
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND)
  let orbit=hi?spin:mode?angle:yaw,b=hi?tilt:mode?.582:pitch
