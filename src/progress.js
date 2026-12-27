@@ -1,4 +1,4 @@
-let advice,replaceKey='',replaceUntil=0,guide=true
+let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
 function agenda(){
  advice=recommend({...S,selected:P.mode==='map'||P.mode==='surface'?selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
@@ -32,13 +32,20 @@ function economy(){
  '<p>At home, growers add food to clover meadows and scholars add lab data. Every three smiths add a forge batch.</p><p>Reactor → 3 power<br>Forge → 1 ore + 1 power → 2 alloy<br>Spire → 1 power → 1 tech<br>Lab → 2 data daily and 1 sample every fourth day. The forge conserves power below 12 when you have 16 alloy.</p>'+btn('Restore watershed · 4 credits ('+P.coins+')','restore')+'<hr>'
 }
 function follow(){
- let a=advice
- if(!a)return
- if(a.op==='tab'){tab=a.opts.v;render();return}
+ guideQueued=Math.min(guideQueued+1,20)
+ drainGuide()
+}
+function drainGuide(){
+ if(!guideQueued)return
+ if(busy){if(!guideRetry)guideRetry=setTimeout(()=>{guideRetry=0;drainGuide()},90);return}
+ if(!P||!S||cinema||choosing||menu.open){guideQueued=0;return}
+ let a=recommend({...S,selected:P.mode==='map'||P.mode==='surface'?selected:undefined})
+ if(!a||['wait','done'].includes(a.op)){guideQueued=0;return}
+ guideQueued--
+ if(a.op==='tab'){tab=a.opts.v;render();guideQueued=0;return}
  if(['build','buy','mine'].includes(a.op)){
- if(a.opts.i!==selected){render();return}
- dirty=true;watching=null
+ selected=a.opts.i;dirty=true;watching=null
  }
  panel.scrollTop=0;padIndex=0
- send(a.op,{...a.opts,guided:true})
+ Promise.resolve(send(a.op,{...a.opts,guided:true})).finally(()=>{if(guideQueued&&!guideRetry)guideRetry=setTimeout(()=>{guideRetry=0;drainGuide()},90)})
 }
