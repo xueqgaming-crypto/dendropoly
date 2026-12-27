@@ -10,16 +10,79 @@ function routeMiso(w,m,k,day,focus){
  let near=focus??(built.length?built[Math.floor(rand(day+k)*built.length)]:133)
  let home=lot(near,k)
  for(let i=0;i<324;i++){
- if(w.tiles[i]||spawn.includes(i)||i===m.to)continue
+ if(w.tiles[i]||spawn.includes(i)||i===m.to||w.erased?.[i])continue
  let l=lot(i,k)
  if(l.h<.055||l.h>1.45)continue
  let weight=Math.hypot(origin.x-l.x,origin.z-l.z)*.36+Math.hypot(home.x-l.x,home.z-l.z)+rand(i*41+day+k)*3+(w.marks[i]?6:0)
+ if(focus==null){const intent=m.mind?.intent;if(intent==='sleep'||intent==='rest')weight+=Math.abs(l.h-origin.h)*1.3;else if(intent==='investigate')weight-=Math.min(2,Math.abs(l.h-origin.h))*.7}
  if(weight<score){best=i;score=weight}
  }
  return best
 }
+// Persistent utility-based drives. One authoritative decision per world tick;
+// no frame-random choices, network traffic, or changes to blessing deadlines.
+function guardianNeeds(previous,observation,elapsed=1){
+ const limit=x=>Math.max(0,Math.min(1,x)),d=Math.max(0,Math.min(4,elapsed)),o=observation
+ const n={hunger:.25,fatigue:.18,curiosity:.66,playfulness:.54,fear:.06,comfort:.64,attachment:.40,alertness:.30,territory:.45,...previous}
+ const approach=(v,t,r)=>limit(v+(t-v)*(1-Math.exp(-r*d)))
+ n.hunger=limit(n.hunger+.034*d-(o.fed? .35:0))
+ n.fatigue=limit(n.fatigue+(o.moving?.065:-.16)*d)
+ n.fear=approach(n.fear,o.threat||0,.80)
+ n.alertness=approach(n.alertness,limit(.26+.58*(o.threat||0)+.24*(o.prey||0)),.70)
+ n.comfort=approach(n.comfort,limit(.80-.50*(o.threat||0)+.10*(o.shelter||0)-.28*(o.wet||0)),.40)
+ n.attachment=approach(n.attachment,o.nearPerson?.85:.36,.15)
+ n.curiosity=approach(n.curiosity,limit(.54+.32*(o.novelty||0)-.25*n.fatigue),.22)
+ n.playfulness=approach(n.playfulness,limit(.74-.56*n.fatigue-.45*n.fear),.35)
+ n.territory=approach(n.territory,o.novelty?.70:.38,.12)
+ return n
+}
+function guardianIntent(n,o,previous,age=99){
+ const scores={
+  alert:n.fear*1.5+n.alertness*.22,
+  sleep:n.fatigue*.98+n.comfort*.18-n.fear*.65,
+  groom:n.comfort*.35+n.fatigue*.22+(o.wet||0)*.42-n.fear*.5,
+  investigate:n.curiosity*.80+(o.novelty||0)*.23-n.fatigue*.40,
+  watch:n.alertness*.43+(o.prey||0)*.43+n.hunger*.28,
+  play:n.playfulness*.77+(o.nearPerson?.14:0)-n.fatigue*.3,
+  socialize:n.attachment*.67+(o.nearPerson?.19:-.22)-n.fear*.45,
+  rest:n.comfort*.45+n.fatigue*.36
+ }
+ if(o.threat>.66)return 'alert'
+ if(o.fed)return 'groom'
+ if(age<2&&Object.hasOwn(scores,previous))return previous
+ const ranked=Object.keys(scores).sort((a,b)=>scores[b]-scores[a])
+ return Object.hasOwn(scores,previous)&&scores[previous]+.08>=scores[ranked[0]]?previous:ranked[0]
+}
+function updateGuardianMind(s,w,k,m){
+ const at=guardianAt(m,k,s.day),old=m.mind||{},elapsed=Math.max(0,s.day-(old.day??s.day-1))
+ if(!elapsed)return
+ let prey=0
+ for(const type of ['rabbit','bird','fish','deer']){
+  for(const p of Object.values(w.migration?.[type]||{})){
+   const d=Math.hypot(p.x-at.x,p.z-at.z);if(d<2)prey=Math.max(prey,1-d/2)
+  }
+ }
+ const nearPerson=s.players.some(p=>p.k===k&&p.mode==='surface'&&Math.hypot(p.pos[0]-at.x,p.pos[2]-at.z)<2.8)
+ const a=w.singularity,gravity=a&&!a.done?Math.max(0,1-Math.hypot(at.x-(a.x??tx(a.center)+.5),at.z-(a.z??tz(a.center)+.5))/Math.max(2,(a.radius||.3)+2)):0
+ const i=indexAt(at.x,at.z),kind=(w.tiles[i]||w.marks?.[i]||w.wildGrowth?.[i])?.kind
+ const meal=m.meal?.at||0,fed=meal>0&&meal!==(old.meal||0)
+ const o={moving:at.u>0&&at.u<1,nearPerson,prey,threat:Math.max(gravity,w.twister&&w.twister.end==null?.76:w.storm?.35:.04),wet:w.storm?1:0,shelter:kind==='grove'?1:0,novelty:old.site!==i?.8:.15,fed}
+ const needs=guardianNeeds(old.needs,o,elapsed),intent=guardianIntent(needs,o,old.intent,s.day-(old.since??-100))
+ m.mind={day:s.day,needs,intent,since:intent===old.intent?old.since??s.day:s.day,site:i,meal}
+}
+// Accelerate and brake over the first/last 15% of the travel interval;
+// near-constant velocity through the middle, same arrival time and route.
+function guardianTravel(u){
+ u=Math.max(0,Math.min(1,u));const r=.15,v=1/(1-r)
+ if(u<r)return v*u*u/(2*r)
+ if(u>1-r)return 1-v*(1-u)*(1-u)/(2*r)
+ return v*(u-r/2)
+}
+
 function stepGuardian(s,w,k){
  let day=s.day,m=w.miso
+ if(!m)return
+ updateGuardianMind(s,w,k,m)
  guardianHarvest(s,w,k,day);
  for(let id of Object.keys(m.away||{}))if(m.away[id]<=day)delete m.away[id]
  m.power=Math.max(1,...s.players.filter(p=>counts(w,p.id).land).map(p=>p.era))
@@ -56,7 +119,7 @@ function funnelAt(t,day){
  return {x:t.x+t.u*d-t.v*b,z:t.z+t.v*d+t.u*b,f}
 }
 function guardianAt(m,k,day){
- let a=lot(m.from,k),b=lot(m.to,k),u=clamp(((day-m.start)/(m.arrive-m.start)-.15)/.73,0,1)
+ let a=lot(m.from,k),b=lot(m.to,k),u=guardianTravel(clamp(((day-m.start)/Math.max(.001,m.arrive-m.start)-.15)/.73,0,1))
  return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u+.33*Math.sin(u*Math.PI),u}
 }
 function chaseAt(t,day){
