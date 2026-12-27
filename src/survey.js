@@ -34,19 +34,21 @@ function walkArgs(i){
 // Zoom is camera-only. The authenticated walk / return actions cross the surface boundary.
 let orbitYaw=0,orbitTilt=.3,orbitRoll=0;
 let lift=0,wide=0,focusWorld=0,starHits=[],wheelGoal=0,changingView=false
+let wheelLockUntil=0,desiredLift=0;
 function changeView(e){
  if(!P||travel||choosing||e.ctrlKey||!e.deltaY)return
  e.preventDefault()
  if(buildMode){selectMaterial(chosen+Math.sign(e.deltaY));return}
- if(P.mode==='flight'||P.ride!=null||changingView)return
+ if(P.mode==='flight'||P.ride!=null||changingView||performance.now()<wheelLockUntil)return
+ if(interiorRoom){if(e.deltaY>0)closeInterior();return}
  if(P.mode==='map'&&e.altKey){if(wide){orbitRoll+=e.deltaY*.002}else{mapRoll+=e.deltaY*.002;dirty=true}return}
  let amount=clamp(e.deltaY*(e.deltaMode===1?15:e.deltaMode===2?550:1),-156,156)
  if(cinema||e.shiftKey){if(P.mode==='map'){zoom=clamp(zoom*Math.exp(-amount*.0017),.5,3.25);dirty=true}return}
  if(P.mode==='surface'){
- lift=clamp(lift+amount*.00245,0,1)
- if(lift===1){
+ desiredLift=clamp(Math.max(0,desiredLift)+amount*.0018,0,1)
+ if(desiredLift===1){
  if(P.k&&!counts(S.w||{tiles:{}},P.id).land){lift=.92;tell('Settle before opening the planetary map');return}
- changingView=true;send('return',{wheel:true})
+ changingView=true;wheelLockUntil=performance.now()+700;send('return',{wheel:true})
  }
  return
  }
@@ -57,6 +59,7 @@ function changeView(e){
  return
  }
  let start=scale(),target=surveyPoint(e.clientX,e.clientY)
+ if(amount<0&&target&&enterableBuilding(target.i)){offerInterior(target.i);if(zoom>=2.9)return}
  zoom=clamp(zoom*Math.exp(-amount*.00212),.5,3.25)
  if(target){
  let ratio=start/scale()
@@ -68,7 +71,7 @@ function changeView(e){
  if(zoom<3.25||amount>=0)return
  if(P.k&&!counts(S.w,P.id).land){tell('Harvest a parcel to enter first person');return}
  if(!target){tell('Point at the valley to walk there');return}
- changingView=true;send('walk',{...walkArgs(target.i),wheel:true})
+ changingView=true;wheelLockUntil=performance.now()+700;send('walk',{...walkArgs(target.i),wheel:true})
 }
 function selectStar(e){
  let b=starHits.find(([x,y,r])=>Math.hypot(x-e.clientX,y-e.clientY)<r+8)
