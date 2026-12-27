@@ -594,29 +594,90 @@ function termiteDay(s,w,k,time){
  }
 }
 
-function stepSingularity(s,w,k){
- let a=w.singularity;
- if(!a?.done&&(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<(a.duration||36)))return;
- if(a&&!a.done){
- // Stretch the clock without multiplying habitat damage or changing the loss order.
- let elapsed=s.day-a.start,stride=(a.duration||36)/36
- let age=elapsed/stride
- if(age<2||!Number.isInteger(age))return
- a.infall=[];a.infallDay=s.day
- a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
- let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5;
- for(let [key,t] of Object.entries(w.tiles)){
- let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)>a.radius)continue;
- if(t.kind==='home'){let p=s.players.find(p=>p.id===t.id);if(p)p.pop=Math.max(0,p.pop-3)}
- // Leave the ownership grid and terrain edits in place for reconstruction.
- w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{}),...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})};
- if(w.houses)delete w.houses[i];if(w.marks)delete w.marks[i];if(w.wildGrowth)delete w.wildGrowth[i];
- if(!t.ash){if(a.infall.length<24)a.infall.push([i,t.kind]);a.consumed++;a.mass+=2;w.erased??={};w.erased[i]=1}
+// Shared collapse envelope: the client interpolates the same damage front
+// that the server commits on its existing slow simulation clock.
+function gravityEnvelope(a,day){
+ const duration=a.duration||36,age=Math.max(0,(day-a.start)*36/duration)
+ const radius=Math.max(a.radius||.35,.6+Math.max(0,age-2)*.55+Math.sqrt(a.consumed||0)*.16)
+ return {x:a.x??tx(a.center)+.5,z:a.z??tz(a.center)+.5,radius:Math.min(80,radius),horizon:Math.max(.18,.14+.87*Math.min(1,age/36)+.014*Math.sqrt(a.consumed||0))}
+}
+function gravityAnimalLoss(s,w,k,a,x,z,radius){
+ const inside=(X,Z)=>Number.isFinite(X)&&Number.isFinite(Z)&&Math.hypot(X-x,Z-z)<=radius
+ const species=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear']
+ a.animalInfall=(a.animalInfall||[]).filter(b=>s.day-b.day<4)
+ const emit=(type,X,Z,seed)=>{
+  if(a.animalInfall.length<180)a.animalInfall.push({type,x:X,z:Z,seed,day:s.day})
+  a.animalsConsumed=(a.animalsConsumed||0)+1
  }
- for(let key of Object.keys(w.wildGrowth||{})){let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)<=a.radius)delete w.wildGrowth[i]}
- for(let type of Object.keys(w.life))w.life[type]*=.86;
- w.soil=Math.max(8,w.soil-3);w.clean=Math.max(12,w.clean-2);
- if(age>=36){a.done=true;w.aftermath={day:s.day,fireUntil:s.day+3};w.bareStart=true;w.soil=Math.min(18,w.soil);w.clean=Math.min(32,w.clean);for(let p of s.players){if(p.k!==k)continue;p.bag.wood=Math.max(12,p.bag.wood);p.bag.seed=Math.max(8,p.bag.seed);p.bag.food=Math.max(8,p.bag.food)}}
+ for(const type of species){
+  const count=Math.min(72,Math.floor(w.life[type]||0)),groups=w.migration?.[type],lost=[]
+  const habitat=type==='worm'?'grove':web[type][1]
+  const landscape={...w.wildGrowth,...w.marks,...w.tiles}
+  const sites=Object.keys(landscape).map(Number).filter(i=>landscape[i].kind===habitat&&!w.erased?.[i])
+  for(let j=0;j<count;j++){
+   const m=w.moves?.[type+j],old=groups?.[j],site=sites[j%sites.length]
+   const p=m&&(!old||m.at>(old.releaseAt||0))?m:old||(site!=null?{x:tx(site)+.5,z:tz(site)+.5}:null)
+   if(p&&inside(p.x,p.z)){lost.push(j);emit(type,p.x,p.z,50000+species.indexOf(type)*1000+j)}
+  }
+  let last=count-1
+  for(const j of lost.reverse()){
+   for(const table of [w.moves,groups]){
+    if(!table)continue
+    const key=table===w.moves?type+j:j,tail=table===w.moves?type+last:last
+    if(key!==tail&&table[tail])table[key]=table[tail];else delete table[key]
+    delete table[tail]
+   }
+   last--
+  }
+  if(lost.length)w.life[type]=Math.max(0,w.life[type]-lost.length)
+ }
+ if(k===0){
+  a.wildLost??={}
+  const candidates=[]
+  for(const i of [133,136,187,190])for(let j=0;j<4;j++)candidates.push({id:i*4+j,x:tx(i)+.5+(j%2?1:-1)*.76,z:tz(i)+.5+(j<2?-.64:.7)})
+  const forest=Object.keys(w.tiles).find(i=>w.tiles[i].kind==='grove')??134
+  candidates.push({id:9001,x:tx(+forest)+.5,z:tz(+forest)+.5})
+  for(let j=0;j<6;j++)candidates.push({id:j,x:8.65,z:8.6})
+  for(const p of candidates){
+   if(a.wildLost[p.id]||!visiting(w,p.id)||w.miso?.away?.[p.id])continue
+   const m=w.moves?.['wild'+p.id],X=m?.x??p.x,Z=m?.z??p.z
+   if(inside(X,Z)){a.wildLost[p.id]=1;emit(visitorType(p.id),X,Z,p.id)}
+  }
+ }
+ w.herd=w.life.deer;w.cats=w.life.cat;w.bees=w.life.bee
+}
+function stepSingularity(s,w,k){
+ let a=w.singularity
+ if(a&&!a.done&&(a.choice==='rebirth'||a.choice==='tundra'&&s.day-a.start<(a.duration||36)))return
+ if(a&&!a.done){
+  const elapsed=s.day-a.start,stride=(a.duration||36)/36,age=elapsed/stride
+  if(age<2||!Number.isInteger(age))return
+  a.infall=[];a.infallDay=s.day
+  const {x,z,radius}=gravityEnvelope(a,s.day);a.radius=radius
+  // Record wildlife before habitats disappear, so their silhouettes can
+  // continue spiralling after the authoritative population update.
+  gravityAnimalLoss(s,w,k,a,x,z,radius)
+  w.erased??={};w.felled??={}
+  for(let Z=Math.floor(z-radius-1);Z<=Math.ceil(z+radius);Z++)for(let X=Math.floor(x-radius-1);X<=Math.ceil(x+radius);X++){
+   if(!inBounds(X,Z)||Math.hypot(X+.5-x,Z+.5-z)>radius)continue
+   const i=indexAt(X,Z),t=w.tiles[i],kind=t?.kind||w.wildGrowth?.[i]?.kind||w.marks?.[i]?.kind||'plot'
+   if(t&&!t.ash){
+    if(t.kind==='home'){const p=s.players.find(p=>p.id===t.id);if(p)p.pop=Math.max(0,p.pop-3)}
+    w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{}),...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})}
+   }
+   if(w.houses)delete w.houses[i];if(w.marks)delete w.marks[i];if(w.wildGrowth)delete w.wildGrowth[i];if(w.windfall)delete w.windfall[i]
+   if(!w.erased[i]){
+    if(a.infall.length<48)a.infall.push([i,kind])
+    // Keep the original mass/size progression tied to owned parcels.
+    if(t&&!t.ash){a.consumed=(a.consumed||0)+1;a.mass=(a.mass||0)+2}
+    w.erased[i]=1;w.felled[i]=1023
+   }
+  }
+  // Vegetation and microbial populations experience ecological stress;
+  // individual mobile wildlife is removed only when locally captured.
+  for(const type of ['fungus','oak','clover','algae'])if(w.life[type]!=null)w.life[type]*=.94
+  w.soil=Math.max(8,w.soil-3);w.clean=Math.max(12,w.clean-2)
+  if(age>=36){a.done=true;w.aftermath={day:s.day,fireUntil:s.day+3};w.bareStart=true;w.soil=Math.min(18,w.soil);w.clean=Math.min(32,w.clean);for(const p of s.players){if(p.k!==k)continue;p.bag.wood=Math.max(12,p.bag.wood);p.bag.seed=Math.max(8,p.bag.seed);p.bag.food=Math.max(8,p.bag.food)}}
  }
  if(w.aftermath){
  let n=s.day-w.aftermath.day;
