@@ -11,7 +11,7 @@ let referenceFace,referenceLoading
 function loadReferenceFace(){
  if(!referenceLoading)referenceLoading=new Promise(resolve=>{
   const im=new Image();im.onload=()=>{
-   referenceFace=new THREE.Texture(im);referenceFace.flipY=false;referenceFace.colorSpace=THREE.NoColorSpace;referenceFace.needsUpdate=true;resolve()
+   referenceFace=new THREE.Texture(im);referenceFace.flipY=false;referenceFace.colorSpace=THREE.NoColorSpace;referenceFace.minFilter=THREE.LinearFilter;referenceFace.magFilter=THREE.LinearFilter;referenceFace.generateMipmaps=false;referenceFace.needsUpdate=true;resolve()
   };im.onerror=()=>resolve();im.src='data:image/webp;base64,'+referenceFace64
  })
  return referenceLoading
