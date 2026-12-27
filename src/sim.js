@@ -103,6 +103,7 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='spaceChoice'){check(w&&p.era>=5&&['accepted','later'].includes(v),'Reach the technological frontier first');p.spaceChoice=v;return}
  if(w?.houses?.[i]&&['earth','land','build'].includes(op))check(false,'Remove the building plot first')
  if(op==='homestead'){
  check((m==='map'||m==='surface')&&w&&tile()&&t?.id===p.id,'Select your own parcel')
@@ -229,7 +230,7 @@ function actCore(s,p,a,now){
  p.mode='map';return}
  if(op==='return'&&(c?.land||!p.k)){p.focus=indexAt(p.pos[0],p.pos[2]);p.weapon=null;p.mode='map';return}
  }
- if(op==='fly'&&m!=='flight'){check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
+ if(op==='fly'&&m!=='flight'){if(!p.launched&&p.k===0){let d=developedDistrict(w,p);check(d.count>=48&&d.span>=18,'Build a wider regional network before departure');check(p.spaceChoice==='accepted','Choose to pursue the technological frontier')}check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
  check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
  if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
@@ -326,6 +327,7 @@ function actCore(s,p,a,now){
  let e=p.era,num=Object.values(s.worlds).filter(y=>counts(y,p.id).land).length
  let blocked=milestones(p,w,num).filter(x=>!x[1])
  check(e<10&&!blocked.length,'Still needed · '+blocked.map(x=>x[2]).join(', '))
+ if(e===5&&!p.launched)check(p.spaceChoice==='accepted','Choose whether to pursue the technological frontier')
  pay({data:e*3});credit(p,grants[e]);p.era++;break}
  case 'part':check(c.port&&p.era>=6&&parts.includes(v)&&!p.parts.includes(v),'Orbital dock required');pay(shipTask(p,v).cost)
  p.assembly??={}
