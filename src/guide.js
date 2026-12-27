@@ -58,7 +58,7 @@ function openFieldGuide(){
  last=t
  let type=records[bookIndex][0],activity=type==='heron'?'Fishing':type==='bear'?'Foraging':'Roaming'
  let height={miso:1,deer:1.4,bear:.98,worm:.15,rabbit:.88,bee:0,insects:0,fish:0,bird:0,heron:1.27,flea:1.06}[type]??.72
- if(type==='miso'&&!bookPainter){portrait.hidden=false;plate.hidden=true;misoPortrait(t)}
+ if(type==='miso'){portrait.hidden=false;plate.hidden=true;misoPortrait(t)}
  else if(!bookPainter)document.getElementById('notes').textContent='3D inspection requires WebGL.'
  else bookPainter([{type,activity,x:0,y:-height,z:0,heading:0,size:1,seed:0,moving:.73}],t,2,azimuth,altitude)
  bookFrame=requestAnimationFrame(loop)
