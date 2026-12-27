@@ -6,6 +6,7 @@ function advance(s,steps){
  for(let p of s.players){p.flow={...p.bag};p.alerts=[]}
  for(let [key,w] of Object.entries(s.worlds)){
  let k=+key,c={}
+ stepSingularity(s,w,k)
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
  let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
  let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
@@ -106,6 +107,21 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='unityStart'){
+ check(w&&['map','surface'].includes(m)&&unityAvailable(w,p),'Unity requires era 4 and 12 parcels');
+ let center=unityCenter(w,p);check(center!=null,'No suitable site for the blueprint');
+ w.unity={owner:p.id,center,nodes:[],mass:0};return
+ }
+ if(op==='unityNode'){
+ let u=w?.unity;check(u&&u.owner===p.id&&!w.singularity&&['map','surface'].includes(m),'No active Unity project');
+ let site=unityNext(w);check(site!=null&&i===site,'Follow the next highlighted geometry');
+ let old=w.tiles[site];check(!old||old.id===p.id,'Site belongs to another steward');check(!w.houses?.[site]&&!old?.yard,'Site obstructed');
+ pay(unityCost(u.nodes.length));w.tiles[site]={id:p.id,kind:'tower',unity:true,built:s.day};
+ u.nodes.push(site);u.mass+=u.nodes.length===1?16:7;
+ if(u.nodes.length===unityOffsets.length)w.singularity={center:u.center,start:s.day,radius:0,mass:u.mass,consumed:0};
+ return
+ }
+ if(op==='unityCancel'){check(w?.unity?.owner===p.id&&!w.singularity,'Cannot stop a formed singularity');delete w.unity;return}
  if(op==='soilStart'){
  check(w&&p.ecoOpening&&!p.ecoRestored&&['map','surface'].includes(m),'Soil already restored');
  check(c.land===0||p.era===1,'Opening already complete');
@@ -534,5 +550,34 @@ function termiteDay(s,w,k,time){
    w.termites[id]={id:s.day+'-'+id,k,site,start:time,due:time+25000,hp:Array(Math.min(12,5+Math.floor(p.era/2))).fill(1),waves:3};
    w.termiteNext[id]=s.day+7;p.alerts.push('Termite invasion! Aim the harvest laser at the swarm.')
   }
+ }
+}
+
+function stepSingularity(s,w,k){
+ let a=w.singularity;
+ if(a&&!a.done){
+ let age=s.day-a.start;if(age<2)return;
+ a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
+ let x=tx(a.center)+.5,z=tz(a.center)+.5;
+ for(let [key,t] of Object.entries(w.tiles)){
+ let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)>a.radius)continue;
+ if(t.kind==='home'){let p=s.players.find(p=>p.id===t.id);if(p)p.pop=Math.max(0,p.pop-3)}
+ // Leave the ownership grid and terrain edits in place for reconstruction.
+ w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})};
+ if(w.houses)delete w.houses[i];if(w.marks)delete w.marks[i];if(w.wildGrowth)delete w.wildGrowth[i];
+ if(!t.ash){a.consumed++;a.mass+=2}
+ }
+ for(let key of Object.keys(w.wildGrowth||{})){let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)<=a.radius)delete w.wildGrowth[i]}
+ for(let type of Object.keys(w.life))w.life[type]*=.86;
+ w.soil=Math.max(8,w.soil-3);w.clean=Math.max(12,w.clean-2);
+ if(age>=36){a.done=true;w.aftermath={day:s.day,fireUntil:0};w.bareStart=true;w.soil=Math.min(18,w.soil);w.clean=Math.min(32,w.clean);for(let p of s.players){if(p.k!==k)continue;p.bag.wood=Math.max(12,p.bag.wood);p.bag.seed=Math.max(8,p.bag.seed);p.bag.food=Math.max(8,p.bag.food)}}
+ }
+ if(w.aftermath){
+ let n=s.day-w.aftermath.day;
+ if(n%12===5)w.aftermath.fireUntil=s.day+3;
+ if(w.aftermath.fireUntil>s.day){
+ let targets=Object.entries(w.tiles).filter(([i,t])=>['grove','bloom','home','trail'].includes(t.kind));
+ if(targets.length){let [i,t]=targets[Math.floor(rand(s.day+k*31)*targets.length)];if(rand(s.day*17+k)<.55){w.tiles[i]={id:t.id,kind:'plot',ash:true};if(w.houses)delete w.houses[i];w.soil=Math.max(8,w.soil-1)}}
+ }
  }
 }
