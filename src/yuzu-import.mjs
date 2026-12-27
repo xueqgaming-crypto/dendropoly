@@ -33,7 +33,7 @@ function makeFurDetail(){
   const grain=sample(u*32,v*32)-128
   const bend=3*Math.sin(v*6.283)+1.4*Math.sin(v*12.566+u*6.283)
   const strand=6*Math.sin(u*6.283*81+bend)+3.5*Math.sin(u*6.283*143+bend*1.7)+2.2*Math.sin(u*6.283*211-v*12.566)
-  const value=128+grain*.73+strand
+  const value=128+grain*.48+strand*.55
   im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255
  }
  g.putImageData(im,0,0)
@@ -51,9 +51,9 @@ vec3 guardianPigment(vec3 rgb, float detail, float fur, float eye){
  float l=dot(rgb,vec3(.299,.587,.114));
  float warm=smoothstep(.06,.24,l)*(1.-smoothstep(.66,.96,l));
  vec3 coat=rgb+vec3(.038,.008,-.023)*warm;
- coat=mix(vec3(l),coat,1.12);
+ coat=mix(vec3(l),coat,1.04);
  coat*=.91+.14*smoothstep(.16,.75,l);
- coat*=1.+(detail-.5)*.46;
+ coat*=1.+(detail-.5)*.18;
  return clamp(mix(rgb,coat,fur),0.,1.);
 }
 `
@@ -74,7 +74,7 @@ function installGuardianFinish(m){
    diffuseColor.rgb=pow(gp,vec3(2.2));
   `)
  }
- m.customProgramCacheKey=()=> 'guardian-finish-v2-'+isFur+'-'+isEye+'-'+ref
+ m.customProgramCacheKey=()=> 'guardian-finish-v3-'+isFur+'-'+isEye+'-'+ref
  m.needsUpdate=true
 }
 function loadReferenceFace(){
@@ -113,9 +113,13 @@ function materialize(model){
    m.normalMap=original.normalMap
    if(m.map)m.map.anisotropy=8
    // Preserve original alpha cutoff for authored fur cards.
-   if(m.transparent&&m.map){m.alphaTest=Math.max(.30,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
+   const card=role==='fur'&&!!m.map&&(m.transparent||m.alphaTest>.02)
+   m.userData.yuzuSoftCard=card
+   if(card){m.alphaTest=Math.max(.12,Math.min(.40,m.alphaTest||.28));m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.alphaToCoverage=true}
    if(role==='fur'&&m.roughness!==undefined){m.roughness=.91;m.metalness=0}
-   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(.11)
+   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(.075)
+   if(/whisker/i.test(m.name+' '+o.name)&&m.color)m.color.multiplyScalar(.70)
+   if(/nose/i.test(m.name+' '+o.name)&&m.roughness!==undefined){m.roughness=.57;m.metalness=0}
    if(role==='eye'&&m.roughness!==undefined){m.roughness=.24;m.metalness=0}
    installGuardianFinish(m)
    return m
@@ -167,7 +171,7 @@ function faceSmooth(a,b,v){let t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*
 function faceCoordinates(x,y,z,n,b){
  const u=(x-b[0])/(b[1]-b[0]),v=(b[3]-y)/(b[3]-b[2]),d=(z-b[4])/(b[5]-b[4])
  const edge=faceSmooth(0,.08,u)*faceSmooth(0,.08,1-u)*faceSmooth(0,.08,v)*faceSmooth(0,.08,1-v)
- const profile=faceSmooth(.18,.45,Math.abs(u-.5)),w=.83*edge*faceSmooth(-.22,.48,n+profile*.40)*faceSmooth(-.13,.45,d+profile*.30)
+ const profile=faceSmooth(.18,.45,Math.abs(u-.5)),w=.72*edge*faceSmooth(-.22,.48,n+profile*.40)*faceSmooth(-.13,.45,d+profile*.30)
  return [Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)),Math.max(0,Math.min(1,1-d)),w]
 }
 // Rest-pose proportional correction. The same continuous deformation is
@@ -309,6 +313,78 @@ function addScarf(model,box,forward){
  bell.position.set(0,-r*.73,r*1.03);group.add(bell)
  model.add(group);model.updateMatrixWorld(true);neck.attach(group)
 }
+// Bounded rest-pose surface smoothing. UV seam duplicates share the same
+// spatial node only if their skin influences agree. Open fur strips and
+// material boundaries are pinned, preserving the silhouette and all UVs.
+function polishSurfaceData(pos,norm,index,skinKeys,epsilon,extent,relax){
+ const count=pos.length/3,lookup=new Map(),nodes=[],ids=new Int32Array(count)
+ for(let i=0;i<count;i++){
+  const k=i*3,key=Math.round(pos[k]/epsilon)+','+Math.round(pos[k+1]/epsilon)+','+Math.round(pos[k+2]/epsilon)+'/'+skinKeys[i]
+  let id=lookup.get(key)
+  if(id===undefined){id=nodes.length;lookup.set(key,id);nodes.push({p:[pos[k],pos[k+1],pos[k+2]],members:[],edges:new Map(),pin:false})}
+  ids[i]=id;nodes[id].members.push(i)
+ }
+ const edge=(a,b)=>{if(a===b)return;const e=nodes[a].edges;e.set(b,(e.get(b)||0)+1)}
+ for(let i=0;i<index.length;i+=3){
+  const a=ids[index[i]],b=ids[index[i+1]],c=ids[index[i+2]]
+  if(a===b||b===c||c===a)continue
+  edge(a,b);edge(b,a);edge(b,c);edge(c,b);edge(c,a);edge(a,c)
+ }
+ for(const node of nodes)node.pin=node.edges.size<3||[...node.edges.values()].some(n=>n!==2)
+ const p=nodes.map(n=>n.p.slice()),cap=extent*.0018
+ // Taubin pair removes small tessellation kinks without shrinking the head.
+ for(const step of relax?[.29,-.27,.22,-.20]:[]){
+  const next=p.map((a,i)=>{
+   const n=nodes[i];if(n.pin)return a
+   let x=0,y=0,z=0;for(const j of n.edges.keys()){x+=p[j][0];y+=p[j][1];z+=p[j][2]}
+   const d=n.edges.size
+   let q=[a[0]+step*(x/d-a[0]),a[1]+step*(y/d-a[1]),a[2]+step*(z/d-a[2])]
+   const delta=q.map((v,k)=>v-n.p[k]),l=Math.hypot(...delta)
+   if(l>cap)q=n.p.map((v,k)=>v+delta[k]*cap/l)
+   return q
+  })
+  for(let i=0;i<p.length;i++)p[i]=next[i]
+ }
+ const out=new Float32Array(pos),nn=new Float32Array(norm)
+ for(let i=0;i<count;i++){
+  const k=i*3,node=nodes[ids[i]]
+  out.set(p[ids[i]],k)
+  const x=norm[k],y=norm[k+1],z=norm[k+2];let a=x,b=y,c=z,weight=1
+  // Average compatible authored normals across UV duplicates, never across
+  // opposing sides of a hair card or deliberately hard creases.
+  for(const j of node.members){
+   if(j===i)continue;const q=j*3,d=x*norm[q]+y*norm[q+1]+z*norm[q+2]
+   if(d<.72)continue;const w=.65*d;a+=norm[q]*w;b+=norm[q+1]*w;c+=norm[q+2]*w;weight+=w
+  }
+  const l=Math.hypot(a,b,c);if(l>1e-8)nn.set([a/l,b/l,c/l],k)
+ }
+ return {positions:out,normals:nn}
+}
+function polishGuardianSurface(model){
+ model.traverse(o=>{
+  if(!o.isMesh)return
+  const mats=Array.isArray(o.material)?o.material:[o.material]
+  if(!mats.every(m=>m.userData?.yuzuRole==='fur'||/nose|muzzle/i.test(m.name+' '+o.name)))return
+  const g=o.geometry,p=g.attributes.position,n=g.attributes.normal
+  if(!p||!n||p.count>240000||p.count<3||g.morphAttributes.position?.length)return
+  g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z)
+  if(!Number.isFinite(extent)||extent<1e-8)return
+  const pos=new Float32Array(p.count*3),normal=new Float32Array(p.count*3),skinKeys=[]
+  const si=g.attributes.skinIndex,sw=g.attributes.skinWeight,component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
+  for(let i=0;i<p.count;i++){
+   pos.set([p.getX(i),p.getY(i),p.getZ(i)],i*3);normal.set([n.getX(i),n.getY(i),n.getZ(i)],i*3)
+   let keys=[];if(si&&sw)for(let k=0;k<4;k++){const w=Math.round(component(sw,i,k)*1000);if(w)keys.push(component(si,i,k)+':'+w)}
+   skinKeys.push(keys.sort().join(','))
+  }
+  const index=g.index?g.index.array:Uint32Array.from({length:p.count},(_,i)=>i)
+  if(index.length%3)return
+  const relax=mats.every(m=>!m.userData?.yuzuSoftCard)&&mats.length===1
+  const result=polishSurfaceData(pos,normal,index,skinKeys,extent*.000025,extent,relax)
+  const copy=g.clone();copy.setAttribute('position',new THREE.Float32BufferAttribute(result.positions,3));copy.setAttribute('normal',new THREE.Float32BufferAttribute(result.normals,3))
+  copy.computeBoundingBox();copy.computeBoundingSphere();o.geometry=copy
+ })
+}
+
 function makeActor(renderer){
  const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
  materialize(model)
@@ -317,6 +393,7 @@ function makeActor(renderer){
  if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid guardian model bounds')
  const forward=nativeForward(model,box)
  try{sculptGuardianHead(model,box,forward)}catch(e){console.warn('Yuzu anatomical fit:',e.message)}
+ try{polishGuardianSurface(model)}catch(e){console.warn('Yuzu surface polish:',e.message)}
  try{referenceFaceFit(model,box,forward)}catch(e){console.warn('Reference face fit:',e.message)}
  addScarf(model,box,forward)
  const factor=.96/size.y,center=box.getCenter(new THREE.Vector3())
@@ -348,6 +425,7 @@ const surfaces=new WeakMap(),surfaceErrors=new WeakMap()
 function nativeSurface(gl){
  if(!gl.getExtension('OES_texture_float')||!gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS))throw Error('GPU skinning unavailable')
  const uint=gl.getExtension('OES_element_index_uint'),derivatives=gl.getExtension('OES_standard_derivatives')
+ const coverage=gl.getParameter(gl.SAMPLES)>1
  const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
  const instancing=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
  const pr=gl.createProgram()
@@ -371,7 +449,7 @@ function nativeSurface(gl){
   depth=v.z;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
  }`)
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
- uniform sampler2D coat,normalMap,faceMap,sideMap,detailMap;uniform float referenceEnabled,sideEnabled,furFinish;uniform mat3 uvMatrix,normalUV;uniform vec4 tint;
+ uniform sampler2D coat,normalMap,faceMap,sideMap,detailMap;uniform float referenceEnabled,sideEnabled,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV;uniform vec4 tint;
  uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
  varying mediump vec3 N,V;varying mediump vec4 yuzuRef;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  ${guardianPigmentGLSL}
@@ -379,7 +457,17 @@ function nativeSurface(gl){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
   // glTF COLOR_0 is linear RGB, while the sampled coat and tint are sRGB.
   c.rgb*=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));c.a*=pigment.a;
-  if(c.a<cutoff)discard;
+  float coverageAlpha=1.;
+  if(softCard>.5){
+   float width=${derivatives?'clamp(fwidth(c.a)*.85,.035,.16)':'0.055'};
+   coverageAlpha=smoothstep(cutoff-width,cutoff+width,c.a);
+   if(coverageEnabled<.5){
+    // Stable 4x4 ordered coverage only at the edge; interior remains opaque.
+    vec2 p=mod(floor(gl_FragCoord.xy),4.);float h=mod(p.x*2.+p.y*3.,4.)*4.+mod(p.x+p.y*2.,4.);
+    if(coverageAlpha<(h+.5)/16.)discard;
+    coverageAlpha=1.;
+   }else if(coverageAlpha<.005)discard;
+  }else if(c.a<cutoff)discard;
   vec4 frontRef=texture2D(faceMap,yuzuRef.xy),sideRef=texture2D(sideMap,vec2(yuzuRef.z,yuzuRef.y));
   vec4 ref=mix(frontRef,sideRef,smoothstep(.18,.45,abs(yuzuRef.x-.5))*sideEnabled);
   c.rgb=pow(mix(pow(max(c.rgb,vec3(0.)),vec3(2.2)),pow(ref.rgb,vec3(2.2)),ref.a*yuzuRef.w*referenceEnabled),vec3(1./2.2));
@@ -393,17 +481,17 @@ function nativeSurface(gl){
    n=normalize(n+(T*d.x+B*d.y)*inversesqrt(max(1.e-8,max(dot(T,T),dot(B,B))))*.58);
   }`:''}
   vec3 light=normalize(vec3(-.45,.74,-.48)),eye=-normalize(V);
-  float lambert=max(0.,dot(n,light)),rim=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
+  float nl=dot(n,light);float lambert=mix(max(0.,nl),.40+.40*abs(nl),softCard),rim=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
   float spec=pow(max(0.,dot(n,normalize(light+eye))),mix(42.,7.,roughness));
-  vec3 rgb=c.rgb*(.72+.44*lambert+.09*max(0.,n.y))+vec3(1.,.92,.78)*(.085*rim+.20*(1.-roughness)*spec);
+  vec3 rgb=c.rgb*(.77+.33*lambert+.065*max(0.,n.y)*(1.-softCard))+vec3(1.,.92,.78)*(.045*rim+.18*(1.-roughness)*spec);
   rgb+=vec3(.95,.92,.84)*eyeDetail*.13*pow(max(0.,dot(n,normalize(light+eye))),32.);
   rgb*=1.-storm*.15;
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
-  gl_FragColor=vec4(mix(rgb,vec3(.62,.70,.65),haze),1.);
+  gl_FragColor=vec4(mix(rgb,vec3(.62,.70,.65),haze),coverageAlpha);
  }`)
  const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord','referenceCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','faceMap','referenceEnabled','sideMap','sideEnabled','detailMap','furFinish'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','faceMap','referenceEnabled','sideMap','sideEnabled','detailMap','furFinish','softCard','coverageEnabled'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -493,6 +581,8 @@ function nativeSurface(gl){
      gl.uniform1f(loc.hasVertexPigment,g.hasColor&&m.vertexColors?1:0)
      gl.uniform1f(loc.referenceEnabled,referenceFace&&m.userData?.yuzuReference?1:0)
      gl.uniform1f(loc.furFinish,m.userData?.yuzuRole==='fur'?1:0)
+     const card=!!m.userData?.yuzuSoftCard;gl.uniform1f(loc.softCard,card?1:0);gl.uniform1f(loc.coverageEnabled,coverage?1:0)
+     if(card&&coverage)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
      gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.map?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
      gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.normalMap?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(6,2,gl.FLOAT,false,0,0)
      gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,m.map?imageTexture(m.map):white)
@@ -509,7 +599,7 @@ function nativeSurface(gl){
    }
   }finally{
    for(let i=1;i<maxAttrs;i++)gl.disableVertexAttribArray(i)
-   gl.activeTexture(gl.TEXTURE0);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true)
+   gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.activeTexture(gl.TEXTURE0);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true)
   }
   return draws>0
  }
