@@ -43,7 +43,13 @@ function showSpecimen(i){
  document.getElementById('specimen').value=bookIndex
  let guardian=type==='miso'
  portrait.hidden=true;plate.hidden=false
- document.getElementById('rotate').hidden=false
+ const illustrated=!!wildlifeFrames[type]
+ document.getElementById('rotate').hidden=guardian||illustrated
+ portrait.setAttribute('aria-label',name)
+ if(illustrated){
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / 14</small><p>'+behavior+'</p>'
+ return
+ }
  document.getElementById('notes').innerHTML=guardian?'<small>World guardian · 14 / 14</small><p>'+behavior+'</p>':'<small>'+habitat+' · '+(bookIndex+1)+' / 14</small><p>'+behavior+'</p><p>Drag to turn · Original model, shown enlarged. <a target="_blank" rel="noopener noreferrer" href="'+modelSources[bookIndex]+'">Online reference ↗</a></p>'
  azimuth=-.44;altitude=.16
 }
@@ -59,7 +65,15 @@ function openFieldGuide(){
  let type=records[bookIndex][0],activity=type==='heron'?'Fishing':type==='bear'?'Foraging':'Roaming'
  let height={miso:1,deer:1.4,bear:.98,worm:.15,rabbit:.88,bee:0,insects:0,fish:0,bird:0,heron:1.27,flea:1.06}[type]??.72
  if(type==='miso'){portrait.hidden=false;plate.hidden=true;misoPortrait(t)}
- else if(!bookPainter)document.getElementById('notes').textContent='3D inspection requires WebGL.'
+ else if(wildlifeFrames[type]&&wildlifeSheet.naturalWidth){
+ portrait.hidden=false;plate.hidden=true
+ let g=portrait.getContext('2d'),rows=wildlifeFrames[type],row=Math.floor(t/2300)%5
+ let frames=rows[row],frame=frames[Math.floor(t/(row===0?320:154))%frames.length]
+ g.clearRect(0,0,850,490);g.save()
+ let [,h,anchor]=spriteMetrics(type,frame,126,row)
+ g.translate(425,245+(anchor-.5)*h)
+ drawWildFrame(g,type,frame,126,row);g.restore()
+ }else if(!bookPainter)document.getElementById('notes').textContent='3D inspection requires WebGL.'
  else bookPainter([{type,activity,x:0,y:-height,z:0,heading:0,size:1,seed:0,moving:.73}],t,2,azimuth,altitude)
  bookFrame=requestAnimationFrame(loop)
  }

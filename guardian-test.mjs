@@ -24,7 +24,7 @@ advance(s,4)
 assert(!w.marks[i]&&w.tiles[i].id===0)
 advance(s,6)
 assert(!w.miso.away[534])
-let {pose}=new Function('const {sin,cos}=Math;'+fs.readFileSync('src/wildlife.js','utf8')+';return {pose}')()
+let {pose}=new Function('const {sin,cos}=Math;class Image{};'+['world','fauna','wildlife'].map(f=>fs.readFileSync('src/'+f+'.js','utf8')).join('\n')+';return {pose}')()
 let tile={kind:'pool',pond:true}
 for(let pond of [true,false]){
  tile.pond=pond

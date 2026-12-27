@@ -37,9 +37,10 @@ function populate(){
 }
 function wander(a,t){
  let {type,x,z,seed,wild}=a,phase=t*.001+seed*1.73,walk=.38*phase+sin(phase*.76)*.39
+ if(wildlifeFrames[type]){phase=trailClock(a,t).seconds+seed*1.73;walk=.38*phase+sin(phase*.76)*.39}
  if(a.migration){
- let m=a.migration,progress=clamp((t-Math.max(m.at,(m.born||0)+1600))/5000,0,1),x=(m.fromX??m.x)+(m.x-(m.fromX??m.x))*progress,z=(m.fromZ??m.z)+(m.z-(m.fromZ??m.z))*progress
- let lift=type==='bee'?.23+.045*sin(phase*4):type==='heron'?.08:type==='rabbit'?.035*Math.abs(sin(phase*7)):type==='fish'||type==='flea'||type==='worm'?.004:0
+ let m=a.migration,progress=routeProgress(a,t),x=(m.fromX??m.x)+(m.x-(m.fromX??m.x))*progress,z=(m.fromZ??m.z)+(m.z-(m.fromZ??m.z))*progress
+ let lift=type==='bee'?.23+.045*sin(phase*4):type==='fish'||type==='flea'||type==='worm'?.004:0
  return [x,z,lift]
  }
  if(type==='worm'||type==='flea')return [x+.21*sin(walk),z+.24*cos(walk),.004]
@@ -51,9 +52,8 @@ function wander(a,t){
  return [x+.273*sin(swim),z+.241*cos(swim*1.35),.003+.002*sin(phase*3)]}
  if(type==='heron')return [x+.33*sin(walk*.35),z+.32*cos(walk*.35),.01]
  if(type==='rabbit'){
- let ticks=phase*1.8,part=ticks-Math.floor(ticks),f=Math.min(1,part*1.6)
- walk=(Math.floor(ticks)+f)*.45
- return [x+(wild?.63:.32)*sin(walk),z+(wild?.54:.29)*cos(walk*1.4),.09*sin(Math.PI*f)]
+ walk=phase*.51
+ return [x+(wild?.63:.32)*sin(walk),z+(wild?.54:.29)*cos(walk*1.4),0]
  }
  let u=sin(walk)
  return [x+(wild?.82:.39)*u,z+(wild?.56:type==='deer'?.1:.38)*(wild?cos(walk*1.38):sin(2.4*u)),0]
@@ -61,8 +61,9 @@ function wander(a,t){
 const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
 function encounter(a,t,cache){
  let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
- if(a.migration)return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
- for(let other of residents){
+ if(a.migration&&!wildlifeFrames[a.type])return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
+ const nearby=cache.grid?cache.grid.get(Math.floor(x/2)+32*Math.floor(z/2))||[]:residents
+ for(let other of nearby){
  if(other===a||other.wild&&S.w?.miso?.away?.[other.seed])continue
  let hunter=chains[other.type]===a.type
  if(other.type!==prey&&!hunter)continue
@@ -74,16 +75,23 @@ function encounter(a,t,cache){
  if(target){
  let {X,Z,hunter}=target,mode=hunter?-1:1
  let step=mode*Math.min(.21,near*.51)*(.31+.69*weight)/Math.max(.01,near)
+ if(a.migration){
+ // Offset a migrating path only within its valid corridor, fading at both ends.
+ let fade=sin(Math.PI*routeProgress(a,t))
+ step*=fade*fade*.6
+ if(!acceptsAnimal(a.type,x+(X-x)*step,z+(Z-z)*step,P.k,terrainTiles))step=0
+ }
  x+=(X-x)*step;z+=(Z-z)*step
  action=hunter?'Evading':a.type==='heron'?'Fishing':a.type==='bear'?'Foraging':'Stalking'
  }else{
  action=({deer:'Grazing',bear:'Foraging',rabbit:'Grazing',heron:'Fishing',bee:'Pollinating',worm:'Tunneling',flea:'Filtering',bird:'Gliding',fish:'Schooling'})[a.type]||'Patrolling'
- if(a.type==='deer'||a.type==='bear'||a.type==='rabbit'){
- let rest=.5+.5*sin(phase*.65)
+ if(!a.migration&&(a.type==='deer'||a.type==='bear'||a.type==='rabbit')){
+ let rest=.5+.5*sin(trailClock(a,t).seconds*.65)
  x=a.x+(x-a.x)*(.53+.47*rest);z=a.z+(z-a.z)*(.53+.47*rest)
  if(rest>.72)action='Roaming'
  }
  }
+ if(a.migration)return [x,z,y,action]
  if(a.moved){
  let factor=clamp((t-a.moved)/3200,0,.72)
  x=a.x+(x-a.x)*factor;z=a.z+(z-a.z)*factor
@@ -109,6 +117,10 @@ function encounter(a,t,cache){
 }
 function pose(a,t){return encounter(a,t,new Map(residents.map(v=>[v,wander(v,t)])))}
 function creature(g,type,r,phase,moving){
+ if(wildlifeFrames[type]&&wildlifeSheet.naturalWidth){
+ g.save();g.translate(0,type==='fish'?0:1)
+ drawWildFrame(g,type,wildlifeFrames[type][0][0],1,0);g.restore();return
+ }
  const oval=(x,y,w,h,c)=>disk(g,x,y,w,c,h)
  function line(c,w,...points){
  g.strokeStyle=c;g.lineCap='round';g.lineJoin='round';g.lineWidth=w;g.beginPath()
@@ -165,11 +177,24 @@ function creature(g,type,r,phase,moving){
  poly(g,[[.83,-1.41],[1.82,-1.27],[.84,-1.23]],'#df8e27')
  }
 }
+function herdPositions(time){
+ let cache=new Map(),grid=cache.grid=new Map()
+ for(let a of residents){
+ let point=wander(a,time),[x,z]=point
+ cache.set(a,point)
+ let cell=Math.floor(x/2)+32*Math.floor(z/2)
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+ let key=cell+i+32*j
+ if(!grid.has(key))grid.set(key,[])
+ grid.get(key).push(a)
+ }
+ }
+ return cache
+}
 function fauna(g,time,map){
  let list=[],over
- const current=new Map(),future=new Map()
+ const current=herdPositions(time),future=herdPositions(time+125)
  let nearResidents=residents.filter(a=>{let x=a.migration?.fromX??a.x,z=a.migration?.fromZ??a.z;return Math.hypot(x-(map?cx:pos[0]),z-(map?cz:pos[2]))<(map?Math.max(10,16/zoom):13)||a===watching})
- for(let a of residents){current.set(a,wander(a,time));future.set(a,wander(a,time+125))}
  for(let a of nearResidents){
  let focus=watching&&watching.seed===a.seed&&watching.type===a.type&&time<watchUntil
  let [x,z,y,activity]=encounter(a,time,current),type=a.type,air=type==='bird'||type==='bee'
@@ -196,11 +221,13 @@ function fauna(g,time,map){
  let moving=clamp(Math.hypot(dx,dz)*52,0,1)
  let X=p[0],Y=p[1]-r*(type==='rabbit'?.55:type==='fish'?0:1)
  let size=map?r/scale():animalSize[type]*birthScale
- let key=type+'-'+a.seed,old=animalTurns.get(key),heading=Math.atan2(dz,dx)
+ let key=P.k+'-'+type+'-'+a.seed,old=animalTurns.get(key),heading=moving>.018?Math.atan2(dz,dx):old?.heading??a.migration?.angle??tau*rand(a.seed)
  let dt=old?clamp((time-old.time)/1000,0,.16):0
  let distance=old?Math.min(dt*1.8,Math.hypot(x-old.x,z-old.z)):0
  let stride=type==='bear'?.86:type==='deer'?1.18:type==='heron'?.68:1
- let gait=(old?.gait??a.seed)+(Math.PI*2)*distance/(stride*animalSize[type])
+ let cycles=distance/(stride*animalSize[type])
+ if(wildlifeFrames[type])cycles=Math.min(cycles,dt*(type==='rabbit'?3.9:2.7))
+ let gait=(old?.gait??a.seed)+tau*cycles
  let turn=0
  if(old&&dt){
  turn=Math.atan2(sin(heading-old.heading),cos(heading-old.heading))
@@ -213,19 +240,36 @@ function fauna(g,time,map){
  slope=clamp(Math.atan2(surfaceY(x+u,z+v,P.k)-surfaceY(x-u,z-v,P.k),animalSize[type]*1.26),-.54,.54)
  }
  if(old){slope=old.slope+(slope-old.slope)*(1-Math.exp(-dt*11));bank=old.bank+(bank-old.bank)*(1-Math.exp(-dt*6))}
- animalTurns.set(key,{x,z,time,heading,gait,moving,slope,bank})
- list.push({X,Y,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank})
+ let sprite=null
+ if(wildlifeFrames[type]){
+ let speed=Math.hypot(dx,dz)*8
+ sprite=fieldPose(a,time,speed,activity,gait,old?.sprite,cos(heading+(map?angle:yaw)),r)
+ y+=sprite.lift
+ p=project(x,Math.max(0,h)+y,z)
+ if(!p)continue
+ X=p[0]
+ let [,height,anchor]=spriteMetrics(type,sprite.frame,r,sprite.row)
+ Y=p[1]-height*(anchor-.5)
+ if(activity!=='Evading'&&activity!=='Stalking')activity=sprite.state[0].toUpperCase()+sprite.state.slice(1)
  }
- list.sort((a,b)=>a.Y-b.Y)
- if(map)for(let {x,z,r,lift,type} of list){
+ animalTurns.set(key,{x,z,time,heading,gait,moving,slope,bank,sprite})
+ list.push({X,Y,foot:p[1],sprite,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank})
+ }
+ list.sort((a,b)=>map?a.foot-b.foot:b.depth-a.depth)
+ for(let {x,z,r,lift,type,sprite} of list){
+ if(!map&&!sprite)continue
  if(['bird','fish','flea','bee'].includes(type))continue
- let q=project(x,surfaceY(x,z,P.k),z)
- disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
+ let q=project(x,type==='heron'?waterLevel(indexAt(x,z),P.k,terrainTiles[indexAt(x,z)]||{pond:true}):surfaceY(x,z,P.k),z)
+ if(q)disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
  }
  renderedAnimals=wildModels(g,list,time,map)
  beamAnimals=list;if(map)visibleAnimals=list
- for(let {X,Y,r,type,dir,moving,a,lift:y} of list){
- if(renderedAnimals){
+ for(let {X,Y,foot,sprite,slope,r,type,dir,moving,a,lift:y} of list){
+ if(!renderedAnimals&&sprite&&wildlifeSheet.naturalWidth){
+ g.save();g.translate(X,foot);g.rotate(-slope*sprite.facing);g.scale(sprite.facing,1)
+ drawWildFrame(g,type,sprite.frame,r,sprite.row);g.restore()
+ }
+ if(renderedAnimals||sprite&&wildlifeSheet.naturalWidth){
  if(map&&Math.hypot(pointerX-X,pointerY-Y)<r*1.6+5)over={X,Y,r,a}
  continue
  }

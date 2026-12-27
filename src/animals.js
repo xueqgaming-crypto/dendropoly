@@ -360,9 +360,12 @@ function wildlifeRenderer(gl){
  }
  gl.bindBuffer(gl.ARRAY_BUFFER,geo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);size=v.length/3
  }
+ const paintSheet=sheetPainter(gl,ext)
  return (list,time,mode=0,spin=0,tilt=.22)=>{
  let n=0,hi=mode===2,skinN=0,ic=0
+ const sprites=[]
  for(let a of list){
+ if(a.sprite&&wildlifeSheet.naturalWidth){sprites.push(a);continue}
  let {type,x,y,z,heading,seed,activity,moving}=a,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
  if(n>=data.length)return
@@ -402,7 +405,7 @@ function wildlifeRenderer(gl){
  }
  anatomy(type,time*.001+seed*1.73,moving,activity,hi||a.r>10,a.slope||a.bank?tiltPart:put,a.gait,(hi||a.r>16)&&skinN<850000?skin:null)
  }
- if(!n&&!ic)return
+ if(!n&&!ic){gl.enable(gl.DEPTH_TEST);paintSheet(sprites,mode);return}
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND)
  let orbit=hi?spin:mode?angle:yaw,b=hi?tilt:mode?.582:pitch
  gl.uniform4f(view,sin(orbit),cos(orbit),sin(b),cos(b));gl.uniform1f(survey,mode)
@@ -427,6 +430,7 @@ function wildlifeRenderer(gl){
  gl.drawElements(gl.TRIANGLES,ic,gl.UNSIGNED_SHORT,0)
  }
  for(let j=1;j<6;j++)gl.disableVertexAttribArray(j)
+ paintSheet(sprites,mode)
  }
 }
 let surfaceZoo,mapZoo,animalCanvas=document.createElement('canvas')
