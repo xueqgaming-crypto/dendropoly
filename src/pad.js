@@ -120,6 +120,29 @@ function beamObjective(now){
  if(a.op==='done')return objectiveCache={kind:'wait',button:'',label:a.label,detail:'Explore your world',action:a}
  return objectiveCache={kind:'grow',button:'RT',label:a.label,detail:a.why,i:a.opts?.i,action:a}
 }
+// A short RT tap follows the original council agenda. Holding RT remains a directed beam.
+let rtPressedAt=null,rtQueue=0,rtPulse=null,rtGuideBusy=false
+function queueRT(now){rtQueue=Math.min(20,rtQueue+1);drainRT(now)}
+function drainRT(now){
+ if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
+ let state={...S,p:P.k===0&&!counts(S.w,P.id).land?{...P,mode:'map'}:P},a=recommend({...state,selected:undefined})
+ rtQueue--;if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}
+ if(a.op==='next'&&frontierDue(P,S.w,S.colonies.length)){rtQueue=0;openSpaceDecision();return}
+ if(['fly','rescue','settle','return','walk','tab'].includes(a.op)){rtQueue=0;beamHint(a.label,now);return}
+ let opts={...a.opts,guided:true},kind='grow',target=opts.i
+ // Taps retain the original council's resource and ecological dependencies, rather than spending manual-beam charges.
+ if(['stock','nursery'].includes(a.op)){
+ let v=opts.v,hab=web[v][1],sites=Object.keys(S.w.tiles).map(Number).filter(i=>S.w.tiles[i].id===P.id&&(!hab||S.w.tiles[i].kind===hab))
+ if(!sites.length){rtQueue=0;return}
+ target=sites.sort((i,j)=>Math.hypot(tx(i)+.5-(P.mode==='map'?cx:pos[0]),tz(i)+.5-(P.mode==='map'?cz:pos[2]))-Math.hypot(tx(j)+.5-(P.mode==='map'?cx:pos[0]),tz(j)+.5-(P.mode==='map'?cz:pos[2])))[0]
+ kind=['fungus','worm','oak','clover','bee','algae','flea'].includes(v)?'flora':'fauna'
+ opts={...opts,i:target,x:tx(target)+.5,z:tz(target)+.5,beam:kind,quickGuide:true}
+ }else opts={...opts,beam:'grow',quickGuide:true}
+ if(!validPlot(target))target=selected
+ if(validPlot(target)){let x=tx(target)+.5,z=tz(target)+.5,y=Math.max(0,surfaceY(x,z,P.k));opts.impact={x,y,z};if(opts.i==null)opts.i=target;selected=target;dirty=true;watching=null;rtPulse={kind,point:{i:target,x,y,z},at:now}}
+ rtGuideBusy=true;beamNext=now+380
+ Promise.resolve(send(a.op,opts)).finally(()=>{rtGuideBusy=false})
+}
 function introduceAtBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  let point=P.mode==='map'?mapBeamPoint():beamRay();stewardshipBeam={kind,point,at:now}
@@ -137,7 +160,7 @@ function introduceAtBeam(kind,now){
  }
  let eligible=local.filter(v=>(S.w.life[v]||0)<1&&!missing(S.w,v))
  let v=eligible.find(v=>P.bag[web[v][4]]>=web[v][3])
- if(!v){let repeat=local.filter(v=>names[v]&&(S.w.life[v]||0)>=1&&S.w.life[v]<5000&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
+ if(!v){let repeat=local.filter(v=>(S.w.life[v]||0)>=1&&S.w.life[v]<5000&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
  if(!v){
  let reinforce=local.find(v=>S.w.life[v]>=1&&S.w.life[v]<3&&!missing(S.w,v)&&P.bag.food>=2)
  if(reinforce){send('nursery',{i,v:reinforce,beam:kind});return}
@@ -278,9 +301,9 @@ function formationField(now){
  if((P.mode==='map'||failedGL)&&now-formationPaint>85){formationPaint=now;dirty=true}
  return {...formation,f}
 }
-function beginFormation(i,op){
+function beginFormation(i,op,impact){
  if(!validPlot(i)||!['buy','claim','build','renew','restore'].includes(op))return
- let point=stewardshipBeam?.point,x=point?.i===i?point.x:tx(i)+.5,z=point?.i===i?point.z:tz(i)+.5
+ let point=impact?{...impact,i}:stewardshipBeam?.point,x=point?.i===i?point.x:tx(i)+.5,z=point?.i===i?point.z:tz(i)+.5
  formation={i,k:P.k,x,z,y:Math.max(0,surfaceY(x,z,P.k)),ground:Math.max(0,surfaceY(tx(i)+.5,tz(i)+.5,P.k)),op,at:performance.now()}
  beamNext=Math.max(beamNext,formation.at+FORM_MS);dirty=true
 }
@@ -301,7 +324,7 @@ function drawFormation(g,now){
 }
 function beamSuccess(kind,i,species,op,impact){
  if(!validPlot(i))return
- if(kind==='grow')beginFormation(i,op)
+ if(kind==='grow'||kind==='flora'&&!names[species])beginFormation(i,kind==='flora'?'renew':op,impact)
  beamRumble(performance.now(),true)
  if(species&&names[species]&&(kind==='flora'||kind==='fauna'))tell('✧ '+names[species]+' summoned · '+sector(i))
  const point=impact&&indexAt(impact.x,impact.z)===i?{...impact,i}:stewardshipBeam?.point
@@ -422,7 +445,7 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
 }
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
- const b=stewardshipBeam,active=b&&now-b.at<150
+ const b=stewardshipBeam||(rtPulse&&now-rtPulse.at<450?rtPulse:null),active=b&&now-b.at<(b===rtPulse?450:150)
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
  drawFormation(g,now)
@@ -471,13 +494,19 @@ function gamepad(dt,now,device){
  if(pad)pad=normalizedPad(pad)
  }
  if(!pad){
- stewardshipBeam=null;clearExpansionAssist();hideMapPointer();
+ rtPressedAt=null;rtQueue=0;rtPulse=null;stewardshipBeam=null;clearExpansionAssist();hideMapPointer();
  if(padActive){padActive=false;focusPad();$('pad').hidden=true}
  padDown=[];padKeys={};return
  }
  let buttons=pad.buttons.map(x=>x.pressed||x.value>.55),press=i=>buttons[i]&&!padDown[i]
  let [x=0,z=0,u=0,v=0]=pad.axes.map(dead),map=P.mode==='map'
  let rtOnly=buttons[7]&&!buttons[6]&&!buttons[4]&&!buttons[5],manual=!!(x||z||u||v||buttons[9]||buttons[10]||buttons[2]);if(!rtOnly||manual)clearExpansionAssist()
+ let quickEligible=['surface','map'].includes(P.mode)&&!buildMode&&!P.weapon&&!wide&&!travel&&!choosing&&!menu.open&&!frontierDialog
+ if(quickEligible&&rtOnly&&rtPressedAt===null)rtPressedAt=now
+ if(!rtOnly&&rtPressedAt!==null){if(quickEligible&&!buttons[6]&&!buttons[4]&&!buttons[5]&&now-rtPressedAt<280)queueRT(now);rtPressedAt=null}
+ if(!quickEligible){rtPressedAt=null;rtQueue=0;rtPulse=null}
+ let rtHeld=rtOnly&&rtPressedAt!==null&&now-rtPressedAt>=280
+ if(quickEligible&&!rtOnly)drainRT(now)
  if(frontierDialog){if(press(0))frontierDialog.querySelector('#frontierYes')?.click();else if(press(1))frontierDialog.querySelector('#frontierNo')?.click();padDown=buttons;padKeys={};stopBeam();return}
  let moved=buttons.some(Boolean)||x||z||u||v
  if(!padActive&&moved){if(document.pointerLockElement)releasePointer();padActive=true;$('pad').hidden=false;focusPad()}
@@ -532,7 +561,7 @@ function gamepad(dt,now,device){
  if(v){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
- if((buttons[6]||buttons[7])&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
+ if((buttons[6]||rtHeld)&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
  padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
@@ -541,7 +570,7 @@ function gamepad(dt,now,device){
  if(press(6))editBlock(true)
  if(press(11))selectMaterial(chosen+1)
  }else{
- if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7]){if(rtOnly)guideExpansion(dt,now,manual,false);operateBeam(buttons[6]?'harvest':'grow',now)}else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stopBeam();if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
+ if(P.mode==='surface'&&!P.weapon){if(buttons[6]||rtHeld){if(rtOnly)guideExpansion(dt,now,manual,false);operateBeam(buttons[6]?'harvest':'grow',now)}else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stopBeam();if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
  if(press(11)&&P.mode==='surface')takeOffer()
  }
  if(press(3)&&P.mode==='surface')send('scan')
