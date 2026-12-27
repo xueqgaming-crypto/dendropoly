@@ -374,13 +374,56 @@ function drawUnityEvent(g,now){
  if(a&&!a.done){
  let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
  if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.22+a.radius*.20),9,W*.48);
- g.translate(X,Y);let glow=g.createRadialGradient(0,0,r*.35,0,0,r*2);glow.addColorStop(0,'#03030b');glow.addColorStop(.45,'#fcad68bb');glow.addColorStop(.7,'#8d6eff55');glow.addColorStop(1,'#0000');g.fillStyle=glow;g.fillRect(-r*2,-r*2,r*4,r*4);
- for(let j=0;j<5;j++){g.save();g.rotate(now*.001+j*.6);g.strokeStyle=['#ffe6a9','#ff9f64','#9c80ff','#fff3cc','#ab8aff'][j];g.globalAlpha=.6;g.lineWidth=1.5+j*.45;g.beginPath();g.ellipse(0,0,r*(1+j*.14),r*(.35+j*.07),0,0,Math.PI*1.75);g.stroke();g.restore()}
- g.globalAlpha=1;g.fillStyle='#020208';g.beginPath();g.arc(0,0,r*.72,0,Math.PI*2);g.fill();g.strokeStyle='#fff0c0';g.lineWidth=1.5;g.stroke();
+ drawKerrSingularity(g,X,Y,r,now);
  }
  }
  g.restore();
  if(w.aftermath){g.save();g.fillStyle='#a6c9ea22';g.fillRect(0,0,W,H);
  let fire=w.aftermath.fireUntil>S.day;if(fire){let haze=g.createLinearGradient(0,0,0,H);haze.addColorStop(0,'#7e241d55');haze.addColorStop(1,'#ff7c2533');g.fillStyle=haze;g.fillRect(0,0,W,H)}
  for(let j=0;j<(reduce?15:65);j++){let x=(rand(j*13)*W+now*(fire?.13:.035))%W,y=(rand(j*31)*H+now*(fire?-.06:.045)%H+H)%H;g.fillStyle=fire?(j%3?'#ff993caa':'#fff0adcc'):'#eaf6ff99';g.beginPath();g.arc(x,y,fire?1.4:1,0,Math.PI*2);g.fill()}g.restore()}
+}
+
+// Geometrized units G=c=M=1. Kerr spherical photon orbits determine the shadow.
+// Disk images use a bounded strong-deflection approximation, not DNGR ray bundles.
+const kerrCache=new Map();
+function kerrImage(inclination){
+ const spin=.94,theta=inclination,st=Math.max(.08,Math.sin(theta)),ct=Math.cos(theta),n=256,key=Math.round(theta*12);
+ if(kerrCache.has(key))return kerrCache.get(key);
+ const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d'),im=g.createImageData(n,n),d=im.data;
+ const pro=2*(1+Math.cos(2*Math.acos(-spin)/3)),retro=2*(1+Math.cos(2*Math.acos(spin)/3));
+ let contour=[];
+ for(let j=0;j<=512;j++){
+ let r=pro+(retro-pro)*j/512,xi=(r*r*(r-3)+spin*spin*(r+1))/(spin*(1-r)),eta=r*r*r*(4*spin*spin-r*(r-3)**2)/(spin*spin*(r-1)**2);
+ let beta2=eta+spin*spin*ct*ct-xi*xi*ct*ct/(st*st);
+ if(beta2>=0)contour.push([-xi/st,Math.sqrt(beta2)]);
+ }
+ // Convex shadow envelope sampled from the exact distant-observer critical curve.
+ let hull=contour.concat(contour.slice().reverse().map(([x,y])=>[x,-y]));
+ if(hull.length<6)hull=Array.from({length:128},(_,j)=>[5.1*cos(j*tau/128),5.1*sin(j*tau/128)]);
+ let bounds=Array.from({length:256},()=>0);
+ for(let j=0;j<256;j++){let ang=j*tau/256,ux=cos(ang),uy=sin(ang),best=0;
+ for(let k=0;k<hull.length;k++){let [ax,ay]=hull[k],[bx,by]=hull[(k+1)%hull.length],dx=bx-ax,dy=by-ay,den=ux*dy-uy*dx;if(Math.abs(den)<1e-7)continue;let t=(ax*dy-ay*dx)/den,u=(ax*uy-ay*ux)/den;if(t>0&&u>=0&&u<=1)best=Math.max(best,t)}
+ bounds[j]=best||5.1}
+ const horizon=1+Math.sqrt(1-spin*spin),isco=2.02;
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+ let X=(x+.5-n/2)*30/n,Y=(y+.5-n/2)*30/n,b=Math.hypot(X,Y),phi=Math.atan2(Y,X),idx=((Math.round(phi/tau*256)%256)+256)%256,critical=bounds[idx],gap=b-critical,i=(y*n+x)*4;
+ if(gap<0){d[i]=2;d[i+1]=2;d[i+2]=3;d[i+3]=255;continue}
+ let direct=Math.hypot(X,Y/Math.max(.10,Math.abs(ct))),band=Math.exp(-Math.pow((direct-8.3)/3.4,4));
+ let bend=-Math.log(Math.max(.008,gap/critical)),arc=Math.exp(-Math.pow((gap-.78-1.18*Math.abs(sin(phi)))/.68,2));
+ let lensed=arc*(.25+.75*Math.abs(sin(phi)))*Math.exp(-Math.max(0,gap-2)*.6);
+ let ring=Math.exp(-gap*13),radius=Math.max(isco,direct),omega=1/(radius**1.5+spin),red=Math.sqrt(Math.max(.04,1-2/radius+spin*spin/(radius*radius))),doppler=1/Math.max(.6,1-omega*X*st);
+ let shift=clamp(red*doppler,.25,1.8),texture=.79+.13*sin(radius*7+phi*3)+.08*sin(radius*19+phi*11+bend*2);
+ let intensity=clamp((band*.8+lensed*.95+ring*.75)*texture*shift**3,0,2),glow=.035*Math.exp(-gap*.55);
+ if(direct<isco||direct>16)band=0;
+ d[i]=Math.min(255,255*intensity+glow*255);d[i+1]=Math.min(255,170*intensity*shift**.32+glow*115);d[i+2]=Math.min(255,82*intensity*shift**.65+glow*45);
+ d[i+3]=clamp(Math.max(band,lensed,ring,glow)*1.5,0,1)*255;
+ }
+ g.putImageData(im,0,0);if(kerrCache.size>=16)kerrCache.delete(kerrCache.keys().next().value);kerrCache.set(key,c);return c;
+}
+function drawKerrSingularity(g,X,Y,r,now){
+ let inclination=P.mode==='map'?clamp(Math.PI/2-mapTilt,.12,1.55):clamp(Math.PI/2-Math.abs(pitch),.12,1.55);
+ let img=kerrImage(inclination),size=r*4.8;
+ g.save();g.translate(X,Y);g.rotate(P.mode==='map'?mapRoll:0);
+ // Cached optical image: constant draw cost as mass and on-screen radius grow.
+ g.drawImage(img,-size/2,-size/2,size,size);g.restore();
 }
