@@ -72,7 +72,7 @@ function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotic
 let objectiveCache=null,objectiveKey='',objectiveAt=0
 function beamObjective(now){
  if(!S?.w||!P)return null
- let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,Math.floor(pos[0]*2),Math.floor(pos[2]*2)].join(':')
+ let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,Math.floor(pos[0]*2),Math.floor(pos[2]*2),P.spaceChoice].join(':')
  if(objectiveCache&&objectiveKey===key&&now-objectiveAt<900)return objectiveCache
  objectiveAt=now;objectiveKey=key
  let w=S.w,first=P.k===0&&!counts(w,P.id).land,state={...S,p:first?{...P,mode:'map'}:P}
@@ -145,7 +145,7 @@ function operateBeam(kind,now){
  if(kind==='harvest'){if(!point){cutTarget=-1;cutAt=now}else if(cutTarget!==point.i){cutTarget=point.i;cutAt=now}if(now-cutAt<680)return}else{cutTarget=-1;cutAt=0}
  if(now<beamNext||busy)return
  beamNext=now+(kind==='grow'?520:850)
- if(!point){beamHint(kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
+ if(!point){beamHint(P.mode==='map'?'Move the cursor over a land parcel':kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
  const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
