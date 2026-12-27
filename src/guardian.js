@@ -67,7 +67,7 @@ function galeStep(w,k,day,cycle){
  for(let i in w.windfall)if(w.windfall[i].until<=day)delete w.windfall[i]
  let m=w.miso,t=w.twister
  if(t&&day>=t.start+5){delete w.twister;t=null}
- if(!t&&cycle===14&&rand(valleySeed+day*71+k*17)<.43){
+ if(!t&&cycle===14&&rand(valleySeed+day*71+k*17)<.28){
  let sites=Object.keys({...w.marks,...w.tiles}).map(Number).filter(i=>(w.tiles[i]||w.marks[i]).kind==='grove')
  if(!sites.length)sites=Object.keys(w.tiles).map(Number)
  if(!sites.length)return
