@@ -1,5 +1,27 @@
 // Standard browser Gamepad layout. Poll once per rendered frame.
 let padDown=[],padRepeat=0,padIndex=0,padArea='panel',padActive=false,padCursor=0,padLast=0,padKeys={}
+let mapPointer=null,mapPointerX=0,mapPointerY=0,mapPointerMode=true,mapPointerMoved=false
+function hideMapPointer(){if(mapPointer)mapPointer.hidden=true}
+function updateMapPointer(x,z,dt){
+ if(!mapPointer){
+ mapPointer=document.createElement('div');mapPointer.setAttribute('aria-hidden','true')
+ mapPointer.style.cssText='position:fixed;z-index:2147483647;width:24px;height:24px;border:2px solid #f4f4cf;border-radius:50%;box-shadow:0 0 0 2px #173c35,0 0 12px #d8f99a;pointer-events:none;transform:translate(-50%,-50%);background:radial-gradient(circle,#e8ffb0 0 2px,transparent 3px);'
+ document.body.append(mapPointer);mapPointerX=W*.45;mapPointerY=H*.45
+ }
+ if(x||z){mapPointerMode=true;mapPointerMoved=true;mapPointerX=clamp(mapPointerX+x*Math.abs(x)*dt*750,12,innerWidth-12);mapPointerY=clamp(mapPointerY+z*Math.abs(z)*dt*750,12,innerHeight-12)}
+ mapPointer.hidden=!mapPointerMode;mapPointer.style.left=mapPointerX+'px';mapPointer.style.top=mapPointerY+'px'
+ if(!wide&&mapPointerMode&&(x||z)&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas){
+ let edge=48,dx=mapPointerX<edge?-(edge-mapPointerX)/edge:mapPointerX>W-edge?(mapPointerX-W+edge)/edge:0,dz=mapPointerY<edge?-(edge-mapPointerY)/edge:mapPointerY>H-edge?(mapPointerY-H+edge)/edge:0
+ if(dx||dz){cx=clamp(cx+(dx*cos(angle)+dz*sin(angle))*dt*8,MIN,MAX);cz=clamp(cz+(-dx*sin(angle)+dz*cos(angle))*dt*8,MIN,MAX);dirty=true}
+ }
+}
+function clickMapPointer(){
+ let el=document.elementFromPoint(mapPointerX,mapPointerY),control=el?.closest('button,a,select')
+ if(control){if(control.tagName==='SELECT'){control.selectedIndex=(control.selectedIndex+1)%control.options.length;control.dispatchEvent(new Event('change',{bubbles:true}))}else control.click();return}
+ if(el!==canvas)return
+ if(wide>0){selectStar({clientX:mapPointerX,clientY:mapPointerY});return}
+ let p=surveyPoint(mapPointerX,mapPointerY);if(p){selectPoint(p);if(tab!=='Terrain')tab='Land';render()}
+}
 const dead=x=>Math.abs(x||0)<.18?0:x
 function focusPad(){
  document.querySelectorAll('.gamefocus').forEach(el=>el.classList.remove('gamefocus'))
@@ -26,6 +48,7 @@ function gamepad(dt,now,device){
  if(pad)pad=normalizedPad(pad)
  }
  if(!pad){
+ hideMapPointer();
  if(padActive){padActive=false;focusPad();$('pad').hidden=true}
  padDown=[];padKeys={};return
  }
@@ -34,6 +57,8 @@ function gamepad(dt,now,device){
  let moved=buttons.some(Boolean)||x||z||u||v
  if(!padActive&&moved){if(document.pointerLockElement)releasePointer();padActive=true;$('pad').hidden=false;focusPad()}
  if(!padActive)return
+ if(moved&&typeof unlockSound==='function')unlockSound();
+ if(!map||choosing||travel)hideMapPointer();else updateMapPointer(x,z,dt);
  if(press(9))startAt=now
  if(startAt!=null&&typeof choosing!=='undefined'&&choosing){startAt=null;padDown=buttons;startView();return}
  if(startAt!=null){
@@ -57,30 +82,28 @@ function gamepad(dt,now,device){
  if(press(15))trackCat=!trackCat
  if(press(0))padMenu('Explore')
  }else{
- if(press(8)){padArea=padArea==='header'?'panel':'header';padIndex=0;focusPad()}
+ if(press(8)){mapPointerMode=false;hideMapPointer();padArea=padArea==='header'?'panel':'header';padIndex=0;focusPad()}
  if(press(4)||press(5)){
+ mapPointerMode=false;hideMapPointer();
  let tabs=[...nav.querySelectorAll('button')],j=tabs.findIndex(a=>a.dataset.v===tab)
  padIndex=0;padArea='panel';tabs[(j+(press(5)?1:-1)+tabs.length)%tabs.length].click();focusPad()
  }
  let dx=(+!!buttons[15])-(+!!buttons[14]),dy=(+!!buttons[13])-(+!!buttons[12])
  if((dx||dy)&&(now>padRepeat||[12,13,14,15].some(press))){
- padRepeat=now+220
+ mapPointerMode=false;hideMapPointer();padRepeat=now+220
  let el=focusPad()
  if(dx&&el?.tagName==='SELECT'){
  el.selectedIndex=clamp(el.selectedIndex+dx,0,el.options.length-1)
  el.dispatchEvent(new Event('change',{bubbles:true}))
  }else{padIndex+=dy||dx;focusPad()}
  }
- if(press(0)){let el=focusPad();if(el?.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change',{bubbles:true}))}else{padIndex=0;el?.click()}focusPad()}
+ if(press(0)&&map&&mapPointerMode&&mapPointerMoved){clickMapPointer()}else if(press(0)){let el=focusPad();if(el?.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change',{bubbles:true}))}else{padIndex=0;el?.click()}focusPad()}
  if(press(1)){tab=map?'Land':'Explore';padIndex=0;padArea='panel';render()}
  }
  if(map){
- if((Math.abs(x)>.4||Math.abs(z)>.4)&&now>padCursor){
- let a=Math.round((Math.atan2(z,x)-angle)/(Math.PI/4))*Math.PI/4
- walkPoint=null;selected=indexAt(clamp(tx(selected)+Math.round(cos(a)),MIN,MAX-1),clamp(tz(selected)+Math.round(sin(a)),MIN,MAX-1))
- cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true;padCursor=now+190;if(tab!=='Terrain')tab='Land';padArea='panel';padIndex=0;render()
- }
- if(u||v){angle+=u*dt*1.8;zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}
+ if(press(10)){mapPointerMode=!mapPointerMode;if(!mapPointerMode)hideMapPointer();else{mapPointerMoved=true;updateMapPointer(0,0,dt)}}
+ if(u&&!wide){angle+=u*dt*1.8;dirty=true}
+ if(v){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
  if(press(7)){overlay=!overlay;dirty=true}
@@ -98,11 +121,11 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'Start zoom out · ↑ Life  ↓ Land  ← Harvest  → Yuzu  B menus':P.mode==='surface'?'Start zoom out · B full view    LS move    RS aim    X jump    LB / RB tabs':map?'LS parcel    RS rotate / zoom    D-pad menus    A select    LB / RB tabs    Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'Start zoom out · ↑ Life  ↓ Land  ← Harvest  → Yuzu  B menus':P.mode==='surface'?'Start zoom out · B full view    LS move    RS aim    X jump    LB / RB tabs':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
-document.addEventListener('pointerdown',()=>{padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
+document.addEventListener('pointerdown',()=>{hideMapPointer();mapPointerMoved=false;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
 
 // Raw mapping is local to the browser and the controller's reported model.
 let attached=null,padError='',custom=null,learning=-1,neutral=[],released=false,bindings=[],padWalk=false
@@ -170,7 +193,7 @@ function startView(){
  if(P.ride!=null)return tell('Pilot controls the view')
  if(!S.w||P.k!==0&&!counts(S.w,P.id).land)return tell('Found a colony to open its map')
  let inward=P.mode==='map'
- if(inward){wide=0;returnZoom=zoom}
+ if(inward){wide=0;returnZoom=zoom;hideMapPointer()}
  travel={inward,start:performance.now(),level:inward?zoom:lift,x:cx,z:cz,target:walkArgs(selected)}
  padKeys={}
 }
