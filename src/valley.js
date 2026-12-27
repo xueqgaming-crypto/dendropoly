@@ -216,7 +216,9 @@ function makeValley(){
  float blades=mottling(p*vec2(31.,13.));
  float pebble=smoothstep(.25,.43,grit.b+fine*.48);
  vec3 dirt=c*(.91+.34*soil+.32*grit.r+.18*fine)+vec3(.055,.027,.009)*patch;
- vec3 grass=c*(.94+.40*patch+.29*grit.g)+vec3(-.025,.034,-.014)*soil;
+ float meadow=mottling(p*.31+vec2(.17,.63));
+ vec3 grass=c*(.94+.40*patch+.29*grit.g+.28*meadow)+vec3(-.025,.034,-.014)*soil;
+ grass+=vec3(.085,-.012,-.045)*smoothstep(.06,.37,meadow)-vec3(.035,.012,-.018)*smoothstep(.06,.37,-meadow);
  grass*=1.+nearDetail*(.24*blades+.20*fine);
  dirt=mix(dirt,dirt*1.24+vec3(.035,.025,.012),pebble*.55*nearDetail);
  c=mix(dirt,grass,green);
@@ -397,11 +399,14 @@ function makeValley(){
  for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(forest||stress?26:near?185:61);j++){
  let X=x+R(333+j),Z=z+R(555+j),Y=surfaceY(X,Z,k)
  if(Y<.035||Y>2.4)continue
- let tall=.012+R(j+776)*.024,w=.0013+R(j+399)*.0019
+ let patch=.5+.25*sin(X*4.1+Z*2.7+valleySeed)+.25*cos(Z*5.3-X*2.1)
+ let tall=(.009+R(j+776)*.039)*(.65+.7*patch),w=.001+R(j+399)*.0028
  let blade=cover<.32?[.51,.34,.15]:forest?[.17,.25,.07]:[.27,.34,.07],tip=cover<.32?[.93,.76,.45]:[.63+.18*R(j+111),.69,.24]
+ let tone=R(j+1201),dry=cover>.32&&tone>.88
+ if(dry){blade=[.40,.35,.13];tip=[.78,.69,.35]}else{blade=blade.map((c,b)=>c*(.77+.44*tone)+(b===1?.035*patch:0));tip=tip.map((c,b)=>c*(.83+.23*tone)+(b===2?.045*(1-patch):0))}
  let tuft=stress>=2?1:Math.abs(X-pos[0])<2&&Math.abs(Z-pos[2])<2?5:1
  for(let n=0;n<tuft;n++){
- let a=n*2.4+j,dx=.007*cos(a),dz=.007*sin(a)
+ let a=n*2.4+j,lean=.003+.009*R(j+1300+n),dx=lean*cos(a),dz=lean*sin(a)
  vertex([X-w-dz*.25,Y-.006,Z+dx*.25],blade,3);vertex([X+w+dz*.25,Y-.006,Z-dx*.25],blade,3)
  vertex([X+dx,Y+tall*(.8+.26*cos(a)),Z+dz],tip,3,0,1)
  }
