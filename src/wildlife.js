@@ -20,11 +20,11 @@ function populate(){
  }
  if(!w)return
  for(let [type,kind] of Object.entries(habitats)){
- let sites=Object.keys(w.tiles).filter(i=>w.tiles[i].kind===kind)
+ let sites=Object.keys(w.tiles).filter(i=>w.tiles[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
  if(!sites.length)continue
  let preferred=sites.indexOf(String(w.releases?.[type]))
  if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
- for(let j=0;j<Math.min(Math.floor(w.life[type]),Math.min(15,sites.length*4));j++){
+ for(let j=0;j<Math.min(Math.floor(w.life[type]),15);j++){
  let i=+sites[j%sites.length],l=lot(i,P.k)
  residents.push({type,x:l.x,z:l.z,seed:i*33+j+type.length,site:i,ordinal:j})
  }
@@ -32,7 +32,7 @@ function populate(){
  for(let a of residents){
  let m=w.moves?.[a.wild?'wild'+a.seed:a.type+a.ordinal]
  if(!m||!acceptsAnimal(a.type,m.x,m.z,P.k,terrainTiles))continue
- a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at
+ a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at;a.born=m.born
  }
 }
 function wander(a,t){
@@ -181,11 +181,12 @@ function fauna(g,time,map){
  let p=project(x,Math.max(0,h)+y,z)
  if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
- let r=map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2])
+ let birth=a.born?clamp((time-a.born)/850,.06,1):1,birthScale=birth*birth*(3-2*birth)
+ let r=(map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2]))*birthScale
  let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
  let moving=clamp(Math.hypot(dx,dz)*52,0,1)
  let X=p[0],Y=p[1]-r*(type==='rabbit'?.55:type==='fish'?0:1)
- let size=map?r/scale():animalSize[type]
+ let size=map?r/scale():animalSize[type]*birthScale
  let key=type+'-'+a.seed,old=animalTurns.get(key),heading=Math.atan2(dz,dx)
  let dt=old?clamp((time-old.time)/1000,0,.16):0
  let distance=old?Math.min(dt*1.8,Math.hypot(x-old.x,z-old.z)):0
