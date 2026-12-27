@@ -291,7 +291,7 @@ function operateBeam(kind,now){
  if(kind==='harvest'){
  if(cutPending){stewardshipBeam.point=cutAnchor;return}
  if(!point){clearCut();return}
- if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&cutTarget!==point.i)beginCut(point,now)
+ if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&(cutTarget!==point.i||(point.slot!=null&&demolition?.site==='tree'&&demolition.slot!==point.slot)))beginCut(point,now)
  if(point.animal&&!cutPending)cutTarget=point.i
  let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
  if(demolition?.site==='tree'&&P.bag.wood>=500+500*Number(P.parts.includes('Cargo'))){
@@ -313,7 +313,7 @@ function operateBeam(kind,now){
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
- if(!point.animal&&plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
+ if(!point.animal&&plan.stress>=4&&!salvage&&!demolition){clearCut();return}
  let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact,treeSlot:demolition?.slot,animal:cutAnchor.animal})).finally(()=>{if(cutSerial===serial){clearCut();dirty=true}});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
@@ -402,7 +402,7 @@ function beamSuccess(kind,i,species,op,impact){
 }
 // One continuous, low-profile sense meter. The strongest signal is the next campaign action.
 const senseChannels=[
- ['harvest','LT','RECLAIM','#ffc27b'],['grow','RT','BUILD','#9bffaf'],
+ ['harvest','LT','HARVEST','#ffc27b'],['grow','RT','BUILD','#9bffaf'],
  ['flora','LB','SEED','#b8ed73'],['fauna','RB','WILDLIFE','#92dfff']
 ]
 let senseLevels=[0,0,0,0],senseLast=0
@@ -473,7 +473,7 @@ function drawCutDebris(g,now,X,Y,bright,color){
  g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6*visual,xx+cos(a)*4*visual,yy-(12+rand(j+9)*11)*visual);g.stroke();
  }
  g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,Math.max(5,9*visual),-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore();
- if(cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText('ERASURE '+percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
+ if(cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText('HARVEST '+percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
 }
 function drawCutParticles(g,now){
  cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life);if(reduce)return;
@@ -537,7 +537,7 @@ function drawStewardshipBeam(g,now){
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
  drawFormation(g,now)
- if(padActive)drawBalanceSense(g,now)
+ if(padActive&&stewardshipBeam?.kind!=='harvest')drawBalanceSense(g,now)
 
  if(!active||!b.point){plasmaMotes=[];plasmaOrigin=null}
  if(active&&b.point){
