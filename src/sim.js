@@ -108,6 +108,10 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='ecologyWitness'){
+ let gate=ecologyGate(p,w);check(gate&&gate.label.startsWith('Observe'),'Establish the required populations first');
+ p.ecologyWitness??={};p.ecologyWitness[p.era]={tier:terrestrialTier(p),day:s.day};return
+ }
  if(op==='genesis'){
  check(w&&c.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!p.genesis,'Establish healthy soil, trees and wildlife first');
  p.genesis={day:s.day};p.pop=Math.max(2,p.pop||0);return
