@@ -124,7 +124,7 @@ function actCore(s,p,a,now){
  }
  if(op==='completeTundra'){
  let a=w?.singularity;check(a&&!a.done&&a.choice==='tundra'&&now>=a.tundraAt&&(a.owner??w.unity?.owner)===p.id,'Collapse still in progress');
- a.start=s.day-36;stepSingularity(s,w,p.k);return
+ a.start=s.day-(a.duration||36);stepSingularity(s,w,p.k);return
  }
  if(op==='singularityObserve'||op==='singularityRebirth'){
  check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id,'Only the Unity steward may choose during collapse');
@@ -152,7 +152,7 @@ function actCore(s,p,a,now){
  let old=w.tiles[site];check(!old||old.id===p.id,'Site belongs to another steward');check(!w.houses?.[site]&&!old?.yard,'Site obstructed');
  pay(unityCost(u.nodes.length));w.tiles[site]={id:p.id,kind:'tower',unity:true,built:s.day};
  u.nodes.push(site);u.mass+=u.nodes.length===1?16:7;
- if(u.nodes.length===unityOffsets.length)w.singularity={center:u.center,start:s.day,radius:0,mass:u.mass,consumed:0};
+ if(u.nodes.length===unityOffsets.length)w.singularity={duration:72,center:u.center,start:s.day,radius:0,mass:u.mass,consumed:0};
  return
  }
  if(op==='unityCancel'){check(w?.unity?.owner===p.id&&!w.singularity,'Cannot stop a formed singularity');delete w.unity;return}
@@ -596,9 +596,13 @@ function termiteDay(s,w,k,time){
 
 function stepSingularity(s,w,k){
  let a=w.singularity;
- if(!a?.done&&(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<36))return;
+ if(!a?.done&&(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<(a.duration||36)))return;
  if(a&&!a.done){
- let age=s.day-a.start;if(age<2)return;
+ // Stretch the clock without multiplying habitat damage or changing the loss order.
+ let elapsed=s.day-a.start,stride=(a.duration||36)/36
+ let age=elapsed/stride
+ if(age<2||!Number.isInteger(age))return
+ a.infall=[];a.infallDay=s.day
  a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
  let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5;
  for(let [key,t] of Object.entries(w.tiles)){
@@ -607,7 +611,7 @@ function stepSingularity(s,w,k){
  // Leave the ownership grid and terrain edits in place for reconstruction.
  w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{}),...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})};
  if(w.houses)delete w.houses[i];if(w.marks)delete w.marks[i];if(w.wildGrowth)delete w.wildGrowth[i];
- if(!t.ash){a.consumed++;a.mass+=2;w.erased??={};w.erased[i]=1}
+ if(!t.ash){if(a.infall.length<24)a.infall.push([i,t.kind]);a.consumed++;a.mass+=2;w.erased??={};w.erased[i]=1}
  }
  for(let key of Object.keys(w.wildGrowth||{})){let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)<=a.radius)delete w.wildGrowth[i]}
  for(let type of Object.keys(w.life))w.life[type]*=.86;
@@ -645,5 +649,5 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
  }
  }
- if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',automatic:true,choice:'observe',x:a.x,z:a.z,center:a.center,start:s.day,radius:.35,mass:100,consumed:0};delete w.compression}
+ if(a.mass>=100){w.singularity={duration:72,owner:p.id,source:'dematerializer',automatic:true,choice:'observe',x:a.x,z:a.z,center:a.center,start:s.day,radius:.35,mass:100,consumed:0};delete w.compression}
 }

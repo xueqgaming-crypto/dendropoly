@@ -28,14 +28,23 @@ assert.throws(()=>play('completeTundra'),/progress/)
 w.tiles[135]={kind:'tower',id:0}
 w.tiles[141]={kind:'tower',id:0}
 function days(n){for(let i=0;i<n;i++){s.day++;stepSingularity(s,w,0)}}
+assert.equal(w.singularity.duration,72)
+const legacy=structuredClone(s)
+const old=legacy.worlds[0]
+delete old.singularity.duration
+for(let i=0;i<36;i++){legacy.day++;stepSingularity(legacy,old,0)}
+assert(old.aftermath)
 days(1)
 assert(!w.aftermath && !w.tiles[135].ash)
-days(6)
+days(13)
 assert(w.tiles[135].ash && !w.tiles[141].ash)
-days(28)
+days(57)
 assert(w.tiles[141].ash && !w.aftermath)
 days(1)
 assert(w.aftermath.fireUntil>s.day)
+assert.equal(w.singularity.mass,old.singularity.mass)
+assert.equal(w.singularity.radius,old.singularity.radius)
+assert.deepEqual(w.tiles,old.tiles)
 assert.equal(p.era,5)
 play('build',{i:134,v:'home'})
 assert(!w.tiles[134].ash)
@@ -81,7 +90,7 @@ try{
  clock+=5100
  await play('join')
  assert(!current.w.singularity.done&&!current.w.aftermath)
- for(let i=1;i<35;i++){
+ for(let i=1;i<71;i++){
   clock+=5000
   await play('sync')
   assert(!current.w.aftermath)
@@ -93,4 +102,4 @@ try{
  await play('sync')
  assert(current.w.aftermath)
 }finally{Date.now=realNow}
-console.log('Beam cooldown, ten-hit collapse and 36-day observation and automatic aftermath passed')
+console.log('Beam cooldown, ten-hit collapse and 72-day observation and automatic aftermath passed')

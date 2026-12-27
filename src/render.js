@@ -249,7 +249,7 @@ function draw(now){
  torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
  if(drawTundraTransition(now)||drawRebirth(now))return;
  let gravity=singularityProximity();singularityRumble(now,gravity);
- let interval=gravity>.85?66:gravity>.55?33:gravity>.25?22:0;
+ let interval=gravity>.25&&canvasResolution<.8?32:0;
  if(interval&&now-lastGravityPaint<interval)return;lastGravityPaint=now;frames++;
  let surface=P.mode==='surface'
  if(map&&wide>.3){
@@ -425,25 +425,89 @@ let singularityHit=null
 function blackHoleHeight(a,x,z){
  return Math.max(0,surfaceY(x,z,P.k))+(a.automatic?.16:.45)
 }
-// Keep the accretion disk aligned with the world as the camera rotates.
-// The inward trails follow the same expansion clock as the parcel losses.
-function drawInfall(g,X,Y,r,age,now){
- let clock=now*.001,tilt=P.mode==='map'?mapRoll:0
- g.save();g.translate(X,Y);g.rotate(tilt)
- let halo=g.createRadialGradient(0,0,r,0,0,r*3.2)
- halo.addColorStop(0,'#ffb56d52');halo.addColorStop(.44,'#49264836');halo.addColorStop(1,'#27192600')
- disk(g,0,0,r*3.2,halo)
+// Follow the actual lost parcels. Lift fragments out of world space before
+// curling them into the projected disk, even when the observer moves.
+function drawInfall(g,X,Y,r,age,clock,a,day){
+ const map=P.mode==='map',roll=map?mapRoll:0
+ const flatten=Math.max(.12,Math.abs(sin(map?mapTilt:pitch)))
+ const low=canvasResolution<.8
+ g.save();g.translate(X,Y);g.rotate(roll)
+ const shade=g.createRadialGradient(0,0,r*.7,0,0,r*4.8)
+ shade.addColorStop(0,'#100822bd');shade.addColorStop(.52,'#160d2366');shade.addColorStop(1,'#10072000')
+ disk(g,0,0,r*4.8,shade)
+ const halo=g.createRadialGradient(0,0,r*.65,0,0,r*4)
+ halo.addColorStop(0,'#ffb34899');halo.addColorStop(.26,'#e4613244')
+ halo.addColorStop(.58,'#45204144');halo.addColorStop(1,'#24163500')
+ disk(g,0,0,r*4,halo)
  if(!reduce){
-  let count=24+Math.floor(48*age)
-  for(let j=0;j<count;j++){
-   let seed=rand(j+781),t=(seed+clock*(.085+.05*rand(j+33)))%1
-   let theta=seed*tau+3*t+6*t*t,dist=r*(1.18+3.5*(1-t)**2)
-   let yScale=.38+.26*rand(j+907)
-   g.globalAlpha=.85*sin(t*Math.PI)
-   g.strokeStyle=j%3?'#ffe1a6':'#a9deef';g.lineWidth=.8+rand(j+49)*1.3
-   g.beginPath();g.moveTo(cos(theta)*dist,sin(theta)*dist*yScale)
-   g.lineTo(cos(theta-.11)*(dist+1.4),sin(theta-.11)*(dist+1.4)*yScale);g.stroke()
+  const since=(day+a.start-a.infallDay)/(a.duration||36)*36
+  if(since>=0&&since<1)for(const [i,kind] of a.infall||[]){
+   const x=tx(i)+.5,z=tz(i)+.5
+   const p=project(x,surfaceY(x,z,P.k),z)
+   if(!p)continue
+   const dx=p[0]-X,dy=p[1]-Y,u=dx*cos(roll)+dy*sin(roll),v=dy*cos(roll)-dx*sin(roll)
+   const foliage=kind==='grove'||kind==='bloom',soil=kind==='plot'||kind==='trail'
+   for(let j=0;j<(low?2:5);j++){
+    const seed=i*13+j,t=clamp((since-rand(seed)*.19)/.8,0,1)
+    if(!t||t===1)continue
+    const f=t*t,theta=Math.atan2(v,u)+f*5+j*.32
+    const lift=sin(t*Math.PI)*Math.min(H*.29,r*(1+rand(seed+9)*3))
+    const px=u*(1-f)+cos(theta)*r*t,py=v*(1-f)-lift+sin(theta)*r*t*flatten
+    const size=clamp(r*.18,3,14)*(.55+rand(seed+23))*(1-f)
+    g.save();g.translate(px,py);g.rotate(seed+t*3+f*7)
+    g.globalAlpha=Math.min(1,t*12)
+    g.fillStyle=t>.78?'#ffb45e':foliage?'#90ac52':soil?'#af7042':'#c2d1d3'
+    g.fillRect(-size,-size*.44,size*2,size*.88)
+    g.fillStyle='#25152ccc';g.fillRect(-size,0,size*2,size*.44)
+    g.fillStyle='#ffeabb';g.fillRect(-size,-size*.44,size*2,size*.11)
+    g.restore()
+   }
   }
+  // Broad streamlines accelerate toward the throat. Fade in at their
+  // origins and let the opaque shadow hide their inner ends.
+  const reach=Math.min(Math.hypot(W,H)*.72,Math.max(r*5,H*(.32+age*.42)))
+  const count=Math.floor((low?42:86)*(1+age*.55))
+  g.globalCompositeOperation='lighter'
+  for(let j=0;j<count;j++){
+   const seed=rand(j+84),t=(seed+clock*(.096+.072*rand(j+123)))%1
+   const outer=reach*(.4+.6*rand(j+321)),phase=j*2.4+clock*.055
+   const slope=flatten+(1-flatten)*rand(j+322)
+   g.globalAlpha=Math.min(1,t*5)*(.14+.51*t*t)
+   g.strokeStyle=j%5?'#ffbc76':'#9adfff'
+   g.lineWidth=.55+1.55*t*rand(j+2)
+   g.beginPath()
+   for(let k=0;k<=5;k++){
+    const h=Math.max(0,t-k*(.007+.014*t)),f=h*h*h
+    const d=outer*(1-h*h)+r*.51,theta=phase+f*(1.6+seed*2.4)
+    g.lineTo(cos(theta)*d,sin(theta)*d*(slope+(flatten-slope)*f))
+   }
+   g.stroke()
+  }
+ }
+ g.restore()
+}
+// The near face crosses in front of the shadow. Foreshortening and
+// orbital speed vary with radius. The far side is in the Kerr image.
+function drawDiskFront(g,X,Y,r,clock){
+ const map=P.mode==='map',squash=Math.max(.12,Math.abs(sin(map?mapTilt:pitch)))
+ g.save();g.translate(X,Y);g.rotate(map?mapRoll:0);g.scale(1,squash)
+ g.globalCompositeOperation='lighter'
+ const gas=g.createLinearGradient(-2.2*r,0,2.2*r,0)
+ gas.addColorStop(0,'#ac411000');gas.addColorStop(.3,'#ff852a');gas.addColorStop(.72,'#fff4c4');gas.addColorStop(1,'#ff9d3700')
+ g.strokeStyle=gas
+ for(let i=0;i<12;i++){
+  const d=1.04+i*.099
+  g.globalAlpha=(.24+.14*cos(clock*1.8+i*2))*(1-i/14)
+  g.lineWidth=r*(i===2?.085:.053)
+  g.beginPath();g.arc(0,0,r*d,0,Math.PI);g.stroke()
+ }
+ for(let i=0;i<(canvasResolution<.8?24:52);i++){
+  const d=1.04+rand(i+72)*1.45,phase=(clock*(1.85/d**1.5)+i*2.4)%tau
+  if(phase>Math.PI)continue
+  g.globalAlpha=(.16+.6*rand(i+55))*sin(phase)
+  g.strokeStyle=d<1.5?'#fff3ce':d<2?'#ffa047':'#dc572e'
+  g.lineWidth=Math.max(1.4/squash,r*(.018+.046*rand(81+i)))
+  g.beginPath();g.arc(0,0,r*d,phase,Math.min(Math.PI,phase+.16+rand(i)*.67));g.stroke()
  }
  g.restore()
 }
@@ -489,15 +553,15 @@ function drawUnityEvent(g,now){
  let a=w.singularity;
  if(a&&!a.done){
  let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5,p=project(x,blackHoleHeight(a,x,z),z);
- if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.065+Math.sqrt(a.mass||1)*.013),3,Math.min(22,W*.025));
- if(a.automatic){
-  let day=S.day-a.start+clamp((Date.now()+offset-S.tick)/5000,0,1),age=clamp(day/36,0,1)
-  let unit=P.mode==='map'?scale():W*.66/p[2]
-  r=clamp(unit*(.14+.87*age+.014*Math.sqrt(a.consumed)),10+26*age,Math.min(W,H)*.19)
-  drawInfall(g,X,Y,r,age,now)
- }
+ if(p){
+ const [X,Y]=p,day=S.day-a.start+clamp((Date.now()+offset-S.tick)/5000,0,1)
+ const age=clamp(day/(a.duration||36),0,1),clock=reduce?0:day*5
+ const unit=P.mode==='map'?scale():W*.66/p[2]
+ const r=clamp(unit*(.14+.87*age+.014*Math.sqrt(a.consumed||0)),12+32*age,Math.min(W,H)*.19)
+ drawInfall(g,X,Y,r,age,clock,a,day)
  singularityHit={x:X,y:Y,r:Math.max(18,r*1.7)};
  drawKerrSingularity(g,X,Y,r,now);
+ drawDiskFront(g,X,Y,r,clock);
  }
  }
  g.restore();

@@ -422,8 +422,8 @@ function render(){
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
 
  if(w.singularity&&!w.singularity.done){
-  let event=w.singularity,age=clamp(S.day-event.start,0,36)
-  body='<div class="agenda"><h2>Black hole · '+sector(event.center)+'</h2><progress max="36" value="'+age+'"></progress><p>Day '+age+' of 36 · '+event.consumed+' parcels consumed</p>'+btn('Locate black hole','focusBlackHole')+((event.owner??w.unity?.owner)===id&&!event.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body
+  let event=w.singularity,duration=event.duration||36,age=clamp(S.day-event.start,0,duration)
+  body='<div class="agenda"><h2>Black hole · '+sector(event.center)+'</h2><progress max="'+duration+'" value="'+age+'"></progress><p>Day '+age+' of '+duration+' · '+event.consumed+' parcels consumed</p>'+btn('Locate black hole','focusBlackHole')+((event.owner??w.unity?.owner)===id&&!event.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body
  }
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
