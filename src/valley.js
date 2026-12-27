@@ -88,7 +88,9 @@ function makeValley(){
  varying vec2 uv;
  varying vec3 tint,world;
  varying float depth,kind;
+ varying vec3 original;
  void main(){
+ original=position;
  vec3 v=position-eye;
  float dent=0.;
  if(mat<.5||abs(mat-3.)<.5||abs(mat-2.)<.5){
@@ -109,6 +111,9 @@ function makeValley(){
  varying vec2 uv;
  varying vec3 tint,world;
  varying float depth,kind;
+ varying vec3 original;
+ uniform vec4 cutting;
+ uniform vec3 cutBounds;
  uniform float clock;
  uniform vec3 eye;
  uniform sampler2D foliage;
@@ -207,6 +212,20 @@ function makeValley(){
  c*=fill*(.68+.32*visibility)+vec3(.76,.61,.399)*sun;
  c=mix(c,c*vec3(.64,.73,.84),storm);
  if(m==13.)c+=vec3(.21,.094,.023);
+ }
+ // Dissolve real material fragments outward from the laser contact; the ground is scorched, never made transparent.
+ if(cutting.w>0.&&all(greaterThanEqual(original.xz,cutBounds.xy))&&all(lessThan(original.xz,cutBounds.xy+vec2(1.)))){
+ float d=length((world-cutting.xyz)*vec3(1.,.55,1.));
+ float radius=mix(.025,.62,cutting.w);
+ float grainCut=texture2D(grain,world.xz*8.+vec2(world.y*11.,world.y*17.)).r;
+ float edge=radius-d+(grainCut-.5)*.14;
+ bool solid=m>1.5||original.y>cutBounds.z+.024;
+ if(m!=1.&&edge>0.){
+ if(solid&&m>1.5&&edge>.026)discard;
+ float ash=smoothstep(0.,.13,edge);
+ c=mix(c,vec3(.16,.115,.075),ash*.92);
+ c+=vec3(1.,.36,.035)*exp(-abs(edge)*58.)*(.45+.55*grainCut);
+ }
  }
  c=clamp((c-.32)*1.085+.32,0.,1.);
   float fog=1.-exp(-(.013+storm*.013)*depth*depth);
@@ -365,6 +384,7 @@ function makeValley(){
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
  gl.enable(gl.DEPTH_TEST);use(land,time)
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
+ let cut=cutField(time);gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
  gl.uniform3fv(uniforms.get(land).origin,center);gl.uniform1f(uniforms.get(land).storm,front?1:0)
  gl.uniform1f(uniforms.get(land).gust,breeze);gl.uniform3f(uniforms.get(land).eye,pos[0],cameraY,pos[2])
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
