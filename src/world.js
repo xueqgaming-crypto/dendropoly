@@ -199,10 +199,20 @@ function staffing(p){
  for(let i=0;i<p.pop;i++)a[j>=0&&i%2===0?j:i%3]++
  return a
 }
+const expansionTargets={2:[8,4],3:[15,7],4:[24,10],5:[36,14],6:[48,18]}
+function developedDistrict(w,p){
+ let sites=Object.entries(w.tiles).filter(([,t])=>t.id===p.id&&t.kind!=='plot'&&!t.stripped).map(([i])=>+i)
+ let xs=sites.map(tx),zs=sites.map(tz),span=sites.length?Math.max(Math.max(...xs)-Math.min(...xs)+1,Math.max(...zs)-Math.min(...zs)+1):0
+ return {sites,count:sites.length,span}
+}
 function milestones(p,w,num,e=p.era){
  let c=counts(w,p.id),b=p.bag,u=w.life
  let tests={residents:[p.pop>=3,'3 residents'],predator:[Math.max(u.cat,u.heron,u.cougar)>=1,'Bobcat, heron or cougar'],Drive:[p.parts.length===parts.length,'Spacecraft · '+shipCount(p)+'/48 stages'],worlds:[num>=e-5,(e-5)+' settled worlds']}
  let result=roadmap[e].map(v=>[v,...(tests[v]|| (plans[v]?[!!c[v],plans[v][0]]:[u[v]>=1,web[v][0]]))])
+ if(p.k===0&&!p.launched&&expansionTargets[e]){
+ let [n,d]=expansionTargets[e],district=developedDistrict(w,p),goal=['districts',district.count>=n&&district.span>=d,'Regional network · '+district.count+'/'+n+' developed parcels · '+district.span+'/'+d+' wide']
+ if(e===6)result.unshift(goal);else result.push(goal)
+ }
  if(e<10)result.push(['health',w.health>=45,'45% health'],['data',b.data>=e*3,e*3+' data'])
  return result
 }
