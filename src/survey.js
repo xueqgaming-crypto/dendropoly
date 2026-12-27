@@ -40,7 +40,7 @@ function changeView(e){
  e.preventDefault()
  if(buildMode){selectMaterial(chosen+Math.sign(e.deltaY));return}
  if(P.mode==='flight'||P.ride!=null||changingView||performance.now()<wheelLockUntil)return
- if(interiorRoom){if(e.deltaY>0)closeInterior();return}
+ if(interiorRoom){let amount=clamp(e.deltaY*(e.deltaMode===1?15:e.deltaMode===2?550:1),-156,156),start=scale(),target=surveyPoint(e.clientX,e.clientY);zoom=clamp(zoom*Math.exp(-amount*.00212),.5,3.25);if(target){let ratio=start/scale();cx=clamp(target.x+(cx-target.x)*ratio,MIN,MAX);cz=clamp(target.z+(cz-target.z)*ratio,MIN,MAX)}wide=0;dirty=true;return}
  if(P.mode==='map'&&e.altKey){if(wide){orbitRoll+=e.deltaY*.002}else{mapRoll+=e.deltaY*.002;dirty=true}return}
  let amount=clamp(e.deltaY*(e.deltaMode===1?15:e.deltaMode===2?550:1),-156,156)
  if(cinema||e.shiftKey){if(P.mode==='map'){zoom=clamp(zoom*Math.exp(-amount*.0017),.5,3.25);dirty=true}return}
