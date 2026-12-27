@@ -227,7 +227,7 @@ function draw(now){
  if(P.mode==='surface')lift+=(desiredLift-lift)*(1-Math.exp(-dt*12));
  if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing&&!frontierDialog)move(dt);weather(now)
  torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
- if(drawRebirth(now))return;
+ if(drawTundraTransition(now)||drawRebirth(now))return;
  let gravity=singularityProximity();singularityRumble(now,gravity);
  let interval=gravity>.85?66:gravity>.55?33:gravity>.25?22:0;
  if(interval&&now-lastGravityPaint<interval)return;lastGravityPaint=now;frames++;
@@ -369,7 +369,9 @@ function drawTermites(g){
  if(total){g.save();g.textAlign='center';g.font='bold 13px system-ui';g.fillStyle='#512d20';g.fillRect(W/2-125,121,250,27);g.fillStyle='#fff0d0';g.fillText('TERMITES · '+total+' left · '+seconds+'s to damage',W/2,139);g.restore()}
 }
 
+let singularityHit=null;
 function drawUnityEvent(g,now){
+ singularityHit=null;
  let w=S.w;if(!w||wide||P.mode==='flight')return;
  g.save();
  if(w.unity&&!w.singularity&&P.mode==='map'){
@@ -380,6 +382,7 @@ function drawUnityEvent(g,now){
  if(a&&!a.done){
  let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
  if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.065+Math.sqrt(a.mass||1)*.013),3,Math.min(22,W*.025));
+ singularityHit={x:X,y:Y,r:Math.max(18,r*1.7)};
  drawKerrSingularity(g,X,Y,r,now);
  }
  }
@@ -457,4 +460,21 @@ function drawRebirth(now){
  if(u>.48)globe(g,A,B,r,0,true);else{let glow=g.createRadialGradient(A,B,0,A,B,22);glow.addColorStop(0,'#fff7ce');glow.addColorStop(1,'#fff7ce00');disk(g,A,B,22,glow);disk(g,A,B,r,'#fff')}}
  g.globalAlpha=1;g.textAlign='center';g.font='15px system-ui';g.fillStyle='#e8dcc0';g.fillText(f<.2?'Beyond the valley':f<.67?'Matter returns to the singularity':f<.83?'A seed remains':'Reality reforms',A,H*.86);g.restore();
  if(f>=1&&!busy&&!rebirthSending){rebirthSending=true;Promise.resolve(send('completeRebirth')).finally(()=>{rebirthSending=false})}return true
+}
+
+let tundraSending=false;
+function drawTundraTransition(now){
+ let a=S?.w?.singularity;if(!a||a.done||a.choice!=='tundra'){tundraSending=false;return false}
+ let f=clamp(1-(a.tundraAt-Date.now()-offset)/8000,0,1),g=ctx,x=W*.5,y=H*.45;
+ g.save();g.fillStyle='#080c14';g.fillRect(0,0,W,H);
+ if(f<.62){
+ let t=f/.62;globe(g,x,y,Math.max(5,H*.23*(1-t*.86)),P.k,true);
+ drawKerrSingularity(g,x,y,14+10*t,now);
+ for(let j=0;j<80;j++){let ang=rand(j+12)*tau+t*3,r=rand(j+57)*H*.28*(1-t);g.globalAlpha=1-t;disk(g,x+cos(ang)*r,y+sin(ang)*r,1.6,'#ffd4a2')}
+ }else{
+ let t=(f-.62)/.38;g.globalAlpha=1;g.fillStyle='#adc3d4';g.fillRect(0,0,W,H);g.fillStyle='#e2eaf0';g.beginPath();g.moveTo(0,H*.62);for(let j=0;j<=20;j++)g.lineTo(W*j/20,H*(.55-.08*rand(j+91)));g.lineTo(W,H);g.lineTo(0,H);g.fill();
+ for(let j=0;j<70;j++){let xx=(rand(j+71)*W+now*.06)%W,yy=(rand(j+9)*H+now*.045)%H;disk(g,xx,yy,1.4,'#ffffffaa')}
+ }
+ g.globalAlpha=1;g.textAlign='center';g.fillStyle=f<.62?'#ffe7c8':'#263e51';g.font='bold 18px system-ui';g.fillText(f<.62?'Fast-forwarding gravitational collapse…':'Age of Ash and Ice',x,H*.83);g.restore();
+ if(f>=1&&!busy&&!tundraSending){tundraSending=true;Promise.resolve(send('completeTundra')).finally(()=>{tundraSending=false})}return true
 }
