@@ -165,9 +165,9 @@ function actCore(s,p,a,now){
  check(w&&['map','surface'].includes(m)&&p.era>=1&&validPlot(i)&&c.land,'Restore and claim land first');
  check(now-(p.excavateAt||0)>=450,'Excavator recharging');
  const allowed=['plot','grove','bloom','trail'];
- const targets=[[0,0],[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z)).filter(j=>{let q=w.tiles[j];return q?.id===p.id&&allowed.includes(q.kind)&&!q.yard&&!w.houses?.[j]&&(q.excavation||0)<1.6});
+ const targets=(a.precise?[[0,0]]:[[0,0],[1,0],[-1,0],[0,1],[0,-1]]).map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z)).filter(j=>{let q=w.tiles[j];return q?.id===p.id&&allowed.includes(q.kind)&&(!a.precise||w.erased?.[j]||q.excavation!=null)&&!q.yard&&!w.houses?.[j]&&(q.excavation||0)<1.6});
  check(targets.length,'Aim at your open land or habitat');
- for(let j of targets){let q=w.tiles[j];q.excavation=Math.min(1.6,(q.excavation||0)+.25);q.kind='plot';delete q.grade;delete q.flat;delete q.track;delete q.burrow;delete q.growth;}
+ for(let j of targets){let q=w.tiles[j];q.excavation=Math.min(1.6,(q.excavation||0)+.25);q.kind='plot';clearHarvestParcel(w,j);delete q.grade;delete q.flat;delete q.track;delete q.burrow;delete q.growth;}
  p.excavateAt=now;p.harvestPoints=(p.harvestPoints||0)+targets.length;connectExcavations(w,p.k);return
  }
  if(op==='fortify'){
