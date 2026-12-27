@@ -192,7 +192,7 @@ function draw(now){
  let dt=Math.min(.1,(now-last)/1000);last=now;frames++
  if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
- if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing)move(dt);weather(now)
+ if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing&&!frontierDialog)move(dt);weather(now)
  let surface=P.mode==='surface'
  if(map&&wide>.3){
  ctx.clearRect(0,0,W,H);systemView(ctx,now);return
@@ -247,7 +247,7 @@ function draw(now){
  ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
  }}
  }
- if(surface)drawStewardshipBeam(ctx,now)
+ if(surface||map)drawStewardshipBeam(ctx,now)
  if(!map){ctx.fillStyle='#fff';ctx.fillRect(W/2-8,H/2,16,1);ctx.fillRect(W/2,H/2-8,1,16)}
  if(cinema)voyage(ctx,now)
  directions(ctx)
