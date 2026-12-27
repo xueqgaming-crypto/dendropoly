@@ -274,11 +274,11 @@ function remainingTrees(w,i,count){
  return Math.max(0,count-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
 }
 function localTrees(w,i,k){
- let tiles={...w.marks,...w.tiles},cover=groundCover(i,k,tiles,succession(w))
+ let tiles={...w.wildGrowth,...w.marks,...w.tiles},cover=groundCover(i,k,tiles,succession(w))
  return remainingTrees(w,i,canopyCount(i,k,tiles[i],cover,rand(i*100+k*99+3)))
 }
 function harvestPlan(w,i,k){
- let t=w.tiles[i]||w.marks[i],l=lot(i,k),water=t?.kind==='pool'||(!t&&l.h<=0)
+ let t=w.tiles[i]||w.marks[i]||w.wildGrowth?.[i],l=lot(i,k),water=t?.kind==='pool'||(!t&&l.h<=0)
  let trees=water?0:localTrees(w,i,k)
  let animal=({grove:'deer',bloom:'rabbit',pool:'fish'})[t?.kind]
  if(!animal||w.life[animal]<2)animal=null
