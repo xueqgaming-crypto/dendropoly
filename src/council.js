@@ -85,7 +85,7 @@ function recommend({p,w,colonies,day,selected}){
  if(!c.land)return construct('grove')
  if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
  let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
- if(!todo.length&&e===5&&!p.spaceChoice)return step('A new frontier','next',{},'Decide the future of your civilization')
+ if(!todo.length&&e===5&&p.spaceChoice!=='accepted')return step('A new frontier','next',{},'Decide the future of your civilization')
  if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
  if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
  let v=todo.includes('worlds')?'worlds':todo[0]
