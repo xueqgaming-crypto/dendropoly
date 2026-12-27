@@ -314,7 +314,8 @@ document.onclick=e=>{
  }
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
- if(['unityStart','unityCancel','singularityObserve','singularityRebirth'].includes(op))return send(op,{})
+ if(op==='closeSingularity'){document.getElementById('singularityPrompt')?.remove();return}
+ if(['unityStart','unityCancel','singularityObserve','singularityRebirth','singularityTundra'].includes(op))return send(op,{})
  if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
  if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
@@ -452,12 +453,12 @@ function fireTermite(pest){
  const at=performance.now();stewardshipBeam={kind:'harvest',point:pest,at};beamNext=at+500;send('termiteLaser',{i:pest.j,owner:pest.owner,swarm:pest.swarm,beam:'harvest'})
 }
 
-function updateSingularityPrompt(){
+function updateSingularityPrompt(force=false){
  let a=S?.w?.singularity,existing=document.getElementById('singularityPrompt');
- if(!a||a.done||a.choice||S.w.unity?.owner!==P.id){existing?.remove();return}
- if(existing)return;
+ if(!a||a.done||['rebirth','tundra'].includes(a.choice)||S.w.unity?.owner!==P.id){existing?.remove();return}
+ if(existing||!force)return;
  let modal=document.createElement('div');modal.id='singularityPrompt';modal.style.cssText='position:fixed;z-index:9998;left:50%;top:12%;transform:translateX(-50%);width:min(420px,90vw);background:#10151aee;color:#fff1d4;border:1px solid #a68e65;padding:20px;border-radius:12px;box-shadow:0 8px 40px #0008';
- modal.innerHTML='<h2>Singularity outcome</h2><p>Observe the collapse and rebuild in the icy aftermath, or fast-forward through cosmic erasure into a new barren world.</p>'+btn('Observe collapse','singularityObserve','','main')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
+ modal.innerHTML='<h2>Singularity outcome</h2><p>Advance through the collapse to the snowy remnants of this world. Your existing technology and inventory will remain.</p>'+btn('Fast-forward to snowy tundra','singularityTundra','','main')+btn('Close','closeSingularity')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
  document.body.append(modal);
 }
 
@@ -495,3 +496,5 @@ function drawInterior(now){
  g.fillStyle='#32251b';g.textAlign='center';g.font='bold 20px system-ui';g.fillText(plans[kind]?.[0]||kind,W/2,H*.11);g.font='14px system-ui';g.fillText(science?'Research and observation':energy?'Energy control room':'Stewardship and community',W/2,H*.15);g.restore()
 }
 canvas.addEventListener('pointerdown',e=>{if(interiorRoom||!P||wide||e.button!==0||!e.shiftKey)return;let hit=civilianHits.find(p=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<p.r);if(hit){e.preventDefault();e.stopImmediatePropagation();talkCivilian(hit.j)}},true)
+
+function singularityClick(e){let a=S?.w?.singularity;if(!a||a.done||wide||P.mode==='flight'||!singularityHit)return false;let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(document.pointerLockElement===canvas){x=W/2;y=H/2}if(Math.hypot(x-singularityHit.x,y-singularityHit.y)>singularityHit.r)return false;updateSingularityPrompt(true);return true}
