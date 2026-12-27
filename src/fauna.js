@@ -21,19 +21,36 @@ function loadExternalWildlifeSkins(){
 }
 // Actual authored skeletal asset, baked on demand once per session. The existing
 // herd engine continues to select the same row/frame and world position.
+const wildlifeAttempted=new Set();
+let wildlifeInstalling=false;
 async function installRiggedWildlife(){
- if(externalWildlifeSkins.has('deer'))return;
+ if(wildlifeInstalling)return;
+ const seen=new Set((typeof residents!=='undefined'?residents:[]).map(a=>a.type));seen.add('deer');
+ if(typeof S!=='undefined'&&Object.keys(S.w?.termites||{}).length)seen.add('termite');
+ const type=['deer','rabbit','bear','cougar','heron','fish','termite'].find(n=>seen.has(n)&&!externalWildlifeSkins.has(n)&&!wildlifeAttempted.has(n));
+ if(!type)return;
+ wildlifeAttempted.add(type);wildlifeInstalling=true;
  try{
   const module=await import('/wildlife-model-baker.js');
-  const canvas=await module.bakeDeer(wildlifeFrames.deer,(frame,row)=>spriteMetrics('deer',frame,1,row)[2]);
-  if(externalWildlifeSkins.has('deer'))return;
-  const g=wildlifeSheet.getContext('2d');
-  for(const row of wildlifeFrames.deer)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);g.clearRect(x,y,w,h);g.drawImage(canvas,x,y,w,h,x,y,w,h)}
-  externalWildlifeSkins.add('deer');wildlifeAtlasVersion++;
-  console.info('Dendropoly: rigged Quaternius deer appearance installed');
- }catch(e){console.warn('Rigged deer unavailable; retaining wildlife fallback',e.message)}
+  // A standing heron mesh cannot faithfully open its folded wings; keep the
+  // existing articulated flight row rather than pretending to have a flight rig.
+  const rows=type==='termite'?[Array.from({length:8},(_,i)=>[i*112,0,112,72])]:type==='heron'?wildlifeFrames.heron.slice(0,4):wildlifeFrames[type];
+  const canvas=await module.bakeWildlife(type,rows,(frame,row)=>type==='termite'||type==='fish'?.5:spriteMetrics(type,frame,1,row)[2]);
+  if(externalWildlifeSkins.has(type))return;
+  if(type==='termite'){
+   for(let i=0;i<8;i++){let c=document.createElement('canvas');c.width=224;c.height=144;c.getContext('2d').drawImage(canvas,i*224,0,224,144,0,0,224,144);termiteAtlas.set(i+':false',c);termiteAtlas.set(i+':true',c)}
+  }else{
+   const g=wildlifeSheet.getContext('2d');
+   for(const row of rows)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);g.clearRect(x,y,w,h);g.drawImage(canvas,x,y,w,h,x,y,w,h)}
+   if(type==='fish'&&typeof names!=='undefined')names.fish='Largemouth bass';
+   if(type==='heron'&&typeof names!=='undefined')names.heron='Grey heron';
+  }
+  externalWildlifeSkins.add(type);wildlifeAtlasVersion++;
+  console.info('Dendropoly: imported wildlife appearance installed',type);
+ }catch(e){console.warn('Imported wildlife unavailable; retaining fallback',type,e.message)}
+ finally{wildlifeInstalling=false}
 }
-setTimeout(installRiggedWildlife,2600)
+setInterval(installRiggedWildlife,3500)
 function paintOrganism(g,type,row,phase){
  const t=phase*Math.PI*2,move=row===1||row===2||type==='cougar'&&row===3,run=row===2,feed=row===3,rest=row===4
  const colors={rabbit:['#795034','#bb8e60','#ead7b4'],deer:['#714021','#b8783f','#f2d5a0'],bear:['#35231c','#825536','#bd8953'],cougar:['#85512d','#c8935e','#f3d9af'],heron:['#324557','#829eb1','#e8edf0'],fish:['#355b54','#789b83','#e7cf91']}
