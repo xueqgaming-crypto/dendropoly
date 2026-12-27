@@ -314,8 +314,9 @@ document.onclick=e=>{
  if(op==='enterInterior')return openInterior(+v)
  if(op==='exitInterior')return closeInterior()
  if(op==='recenterInterior')return recenterInterior()
- if(op==='ecologyWitness')return send(op)
- if(op==='genesis')return send('genesis')
+ if(op==='closeProgressPrompt'){document.getElementById('progressPrompt')?.remove();return}
+ if(op==='ecologyWitness'){document.getElementById('progressPrompt')?.remove();return send(op)}
+ if(op==='genesis'){document.getElementById('progressPrompt')?.remove();return send('genesis')}
  if(op==='menu')return escapeMenu()
  if(op==='guidebook')return openFieldGuide()
  if(op==='walk'&&e.isTrusted&&canvas.requestPointerLock){
@@ -535,4 +536,13 @@ function offerTerrainTool(i){
  let el=document.createElement('div');el.id='terrainOffer';el.style.cssText='position:fixed;z-index:9500;left:50%;bottom:12%;transform:translateX(-50%);width:min(360px,90vw);padding:14px;background:#142b35ef;color:#d9f6ff;border:1px solid #69c8e0;border-radius:10px';
  el.innerHTML='<h2>Terrain fully harvested</h2><p>Switch to the terrain dematerializer to carve canals, pits and foundations. Hold right mouse or LT to dig.</p>'+btn('Equip terrain dematerializer','terrainTool','excavate','main')+btn('Keep harvesting','dismissTerrain');
  document.body.append(el);
+}
+
+function openProgressPrompt(kind){
+ let el=document.getElementById('progressPrompt');if(el)return;
+ releasePointer();stopBeam();
+ el=document.createElement('div');el.id='progressPrompt';el.style.cssText='position:fixed;z-index:9600;left:50%;top:18%;transform:translateX(-50%);width:min(420px,90vw);padding:18px;border:1px solid #9bb58c;border-radius:10px;background:#1c3027f5;color:#f2f6dd';
+ if(kind==='genesisPrompt')el.innerHTML='<h2>Genesis · Conscious life</h2><p>Your ecosystem is ready for its first inhabitants.</p>'+btn('Generate Creation','genesis','','main');
+ else {let gate=ecologyGate(P,S.w);if(!gate)return;el.innerHTML='<h2>Life before civilization</h2><p>Observe the living world before continuing civilization development.</p>'+btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('Confirm and continue','ecologyWitness','','main')}
+ el.innerHTML+=btn('Not yet','closeProgressPrompt');document.body.append(el);
 }
