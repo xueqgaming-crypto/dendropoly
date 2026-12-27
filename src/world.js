@@ -302,7 +302,7 @@ function strain(w,i){return w?.picked?.[i]?.stress??(w?.picked?.[i]?1:0)}
 // Persistent bits identify trunks by their original procedural slot. Never
 // renumber neighbors when a tree is harvested, even across a save/rejoin.
 function standingSlots(w,i,count){
- if(strain(w,i)>=4)return []
+ if(w?.erased?.[i]||strain(w,i)>=4)return []
  let mask=w?.felled?.[i]||0,slots=[]
  for(let j=0;j<count;j++)if(!(mask&(1<<j)))slots.push(j)
  slots.length=Math.max(0,slots.length-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
@@ -313,6 +313,7 @@ function treeSlots(w,i,k,tiles){
  return standingSlots(w,i,canopyCount(i,k,tiles[i],cover,rand(i*100+k*99+3)))
 }
 function remainingTrees(w,i,count){
+ if(w?.erased?.[i])return 0
  if(w?.felled?.[i])return standingSlots(w,i,count).length
  if(strain(w,i)>=4)return 0
  return Math.max(0,count-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
