@@ -548,7 +548,48 @@ function drawStewardshipBeam(g,now){
  }
  g.restore()
 }
+
+ // Desktop stewardship shares the controller's targeting, cut timer and guided queue.
+ let desktopButton=null,desktopAt=0,desktopLife=null,desktopPoint=null,desktopOwn=false;
+ function desktopEligible(){return !!(P&&S?.w&&!cinema&&!choosing&&!travel&&!menu.open&&!fieldGuide.open&&!frontierDialog&&!wide&&!buildMode&&!P.weapon&&lift<=.05&&['map','surface'].includes(P.mode))}
+ function desktopAim(e){desktopPoint=[e.clientX,e.clientY]}
+ function desktopStop(){desktopButton=null;desktopLife=null;if(desktopOwn){stopBeam();hideMapPointer();desktopOwn=false}}
+ function desktopFrame(dt,now){
+ if(!desktopEligible()){desktopStop();return false}
+ if(!desktopOwn&&!desktopButton&&!desktopLife&&!rtQueue)return false;
+ if(!desktopOwn)return false;
+ if(P.mode==='map'&&(desktopButton||desktopLife)&&desktopPoint){
+ mapPointerMode=true;updateMapPointer(0,0,dt);mapPointerX=desktopPoint[0];mapPointerY=desktopPoint[1];updateMapPointer(0,0,dt)
+ }
+ if(desktopButton==='harvest')operateBeam('harvest',now)
+ else if(desktopLife)introduceAtBeam(desktopLife,now)
+ else if(desktopButton==='grow'&&now-desktopAt>=280)operateBeam('grow',now)
+ else if(!desktopButton){if(stewardshipBeam)stopBeam();drainRT(now);if(!rtQueue&&!rtGuideBusy&&(!rtPulse||now-rtPulse.at>=450)){desktopOwn=false;hideMapPointer();return false}}
+ return true
+ }
+ document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')desktopAim(e)},true)
+ canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
+ e.preventDefault();e.stopImmediatePropagation();desktopAim(e);desktopOwn=true;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ desktopButton=e.button===0?'grow':'harvest';desktopAt=performance.now();
+ if(P.mode==='surface'&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock()?.catch(()=>{})}catch{}}
+ },true)
+ window.addEventListener('pointerup',e=>{
+ if(!desktopButton||e.pointerType!=='mouse'||e.button!==(desktopButton==='grow'?0:2))return;
+ e.preventDefault();e.stopImmediatePropagation();let now=performance.now(),tap=desktopButton==='grow'&&now-desktopAt<280&&desktopEligible();
+ desktopButton=null;stopBeam();hideMapPointer();if(tap)queueRT(now);
+ },true)
+ window.addEventListener('keydown',e=>{
+ if(!desktopEligible()||!['KeyQ','KeyR'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ },true)
+ window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyR'&&desktopLife==='fauna')){desktopLife=null;stopBeam();hideMapPointer()}},true)
+ window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){desktopStop();rtQueue=0}})
+ canvas.addEventListener('pointercancel',desktopStop)
+
 function gamepad(dt,now,device){
+ if(!device&&desktopFrame(dt,now))return;
  let pad=device
  if(!device){
  try{
