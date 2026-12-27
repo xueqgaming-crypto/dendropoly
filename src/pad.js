@@ -79,7 +79,7 @@ function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotic
 let objectiveCache=null,objectiveKey='',objectiveAt=0
 function beamObjective(now){
  if(!S?.w||!P)return null
- let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,P.mode,Math.floor((P.mode==='map'?cx:pos[0])*2),Math.floor((P.mode==='map'?cz:pos[2])*2),P.spaceChoice].join(':')
+ let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,P.mode,Math.floor((P.mode==='map'?cx:pos[0])*2),Math.floor((P.mode==='map'?cz:pos[2])*2),P.spaceChoice,P.groundTier,P.groundPromptAt].join(':')
  if(objectiveCache&&objectiveKey===key&&now-objectiveAt<900)return objectiveCache
  objectiveAt=now;objectiveKey=key
  let w=S.w,first=P.k===0&&!counts(w,P.id).land,state={...S,p:first?{...P,mode:'map'}:P}
@@ -171,7 +171,7 @@ function operateBeam(kind,now){
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
  // Get the campaign's next milestone independently of the currently aimed parcel.
  let goal=beamObjective(now),a=recommend({...state,selected:undefined})
- if(a?.op==='next'&&P.era===5&&P.spaceChoice!=='accepted'){openSpaceDecision();return}
+ if(a?.op==='next'&&frontierDue(P,S.w,S.colonies.length)){openSpaceDecision();return}
  if(goal&&['harvest','flora','fauna'].includes(goal.kind)){beamHint(goal.button+' · '+goal.label,now);return}
  if(!a){beamHint('Aim at an available parcel',now);return}
  if(owned&&strain(S.w,i)>=2&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&P.bag.seed>=1&&reserve>0){
