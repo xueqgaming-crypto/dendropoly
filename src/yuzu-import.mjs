@@ -54,8 +54,8 @@ function addScarf(model,box){
  bell.position.set(0,-r*1.16,r*1.03);group.add(bell)
  model.add(group);model.updateMatrixWorld(true);neck.attach(group)
 }
-function makeActor(renderer){
- const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
+function makeActor(renderer,asset=source){
+ const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(asset.scene)
  materialize(model)
  model.updateMatrixWorld(true)
  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3())
@@ -68,11 +68,12 @@ function makeActor(renderer){
  const key=new THREE.DirectionalLight(0xfff1db,2.1);key.position.set(-3,5,4);scene.add(key)
  const rim=new THREE.DirectionalLight(0xcddfff,.9);rim.position.set(3,2,-4);scene.add(rim)
  const mixer=new THREE.AnimationMixer(model),actions=new Map()
- for(const clip of source.animations)actions.set(clip.name.toLowerCase(),mixer.clipAction(clip))
+ for(const clip of asset.animations)actions.set(clip.name.toLowerCase(),mixer.clipAction(clip))
  let action,last=0
  function animate(mode,time){
   const wanted=({walk:'walk',rest:'sit',eat:'meow',jump:'jump',idle:'idle'})[mode]||'idle'
   const next=actions.get(wanted)||[...actions].find(([n])=>n.includes(wanted))?.[1]||actions.get('idle')||actions.values().next().value
+  if(!next)return
   if(next!==action){next.reset().play();if(action)action.crossFadeTo(next,.18,false);action=next}
   const now=performance.now(),dt=last?Math.min(.08,Math.max(0,(now-last)/1000)):0;last=now
   mixer.update(dt)
@@ -125,3 +126,37 @@ export function preview(mode,heading,tilt,roll,time){
  }catch(e){console.warn('Yuzu preview model:',e.message);return null}
 }
 export function preload(){requestModel()}
+
+ // The CC0 Siberian is a static sitting scan. Display the actual mesh for
+ // visual approval, but never pass it to the walking guardian until rigged.
+ let siberianAsset,siberianActor,siberianLoading,siberianError,siberianRetry=0
+ export function siberianStatus(){return siberianError|| (siberianAsset?'Static source · rigging required':'Loading Siberian source…')}
+ export function siberianPreview(heading,tilt){
+  if(!siberianAsset){
+   if(!siberianLoading&&performance.now()>=siberianRetry){
+    siberianLoading=new GLTFLoader().loadAsync('/yuzu-siberian.glb').then(gltf=>{
+     let meshes=0;gltf.scene.traverse(o=>{if(o.isMesh)meshes++})
+     if(!meshes)throw Error('No mesh in source')
+     siberianAsset=gltf;siberianError=''
+    }).catch(e=>{siberianError='Siberian asset unavailable · '+e.message;siberianRetry=performance.now()+30000}).finally(()=>{siberianLoading=null})
+   }
+   return null
+  }
+  try{
+   if(!siberianActor){
+    const canvas=document.createElement('canvas')
+    const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:true})
+    renderer.setSize(768,768,false);renderer.setClearColor(0,0)
+    renderer.outputColorSpace=THREE.SRGBColorSpace
+    siberianActor=makeActor(renderer,siberianAsset)
+    siberianActor.camera=new THREE.OrthographicCamera(-.83,.83,.83,-.83,.01,10)
+   }
+   const {renderer,scene,root,camera}=siberianActor
+   root.position.set(0,-.48,0);root.rotation.y=heading
+   camera.rotation.set(tilt,0,0,'XYZ')
+   camera.position.set(0,0,3).applyQuaternion(camera.quaternion)
+   camera.updateMatrixWorld(true)
+   renderer.render(scene,camera)
+   return renderer.domElement
+  }catch(e){siberianError='Siberian preview unavailable · '+e.message;return null}
+ }
