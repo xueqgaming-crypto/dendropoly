@@ -78,7 +78,7 @@ function guardianView(g,time,map){
  if(eating)frame=11
  let jump=f>.97?sin((f-.97)/.03*Math.PI)*r*.18:0
  if(!map&&drawGiant&&!failedGL){
- if(!renderedAnimals)drawGiant(state,frame,facing>0,size,time)
+ drawGiant(state,frame,facing>0,size,time)
  if(p&&p[2]>.15&&canSee(x,y,z)){
  g.save();g.strokeStyle='#ffe58fad';g.lineWidth=1.5
  for(let j=0;j<2;j++){
@@ -109,7 +109,7 @@ function guardianView(g,time,map){
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
  g.save();if(facing>0)g.scale(-1,1)
  let sw=catImage.naturalWidth/4
- if(!renderedAnimals)g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*.91-jump,r,r)
+ g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*.91-jump,r,r)
  g.restore()
  if(map){
  let top=-r*(walking?.81:.99)-jump
