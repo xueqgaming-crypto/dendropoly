@@ -117,7 +117,8 @@ function enqueueHarvest(i){
  if(queuedDemolition.i===i)return
  return
  }
- harvestQueue.push({i,k:P.k,code,site:harvestTarget(i)})
+ if(busy||harvestQueue.length)return;
+ harvestQueue.push({i,k:P.k,code,site:harvestTarget(i),at:performance.now()})
  drainHarvest()
 }
 function drainHarvest(){
@@ -125,7 +126,7 @@ function drainHarvest(){
  if(!S?.w||menu.open||choosing||cinema){harvestQueue=[];return}
  while(harvestQueue.length){
  let job=harvestQueue.shift()
- if(job.code!==code||job.k!==P.k)continue
+ if(job.code!==code||job.k!==P.k||performance.now()-job.at>400)continue
  let site=harvestTarget(job.i)
  if(site!==job.site)continue
  if(site){
