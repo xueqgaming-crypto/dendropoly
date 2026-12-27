@@ -84,7 +84,20 @@ function advance(s,steps){
  }
 }
 function requireThat(ok,msg){if(!ok)throw Error(msg)}
+// Reclamation and development share a small, persistent material reserve.
 function act(s,p,a,now){
+ const w=s.worlds[p.k],charge=p.beamReserve??3,oldHarvest=p.harvest?.n||0
+ const cost=a.beam==='grow'&&['buy','build','part','renew'].includes(a.op)?1:0
+ if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')
+ if(a.beam==='grow'&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
+ const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
+ actCore(s,p,a,now)
+ if(cost)p.beamReserve=charge-cost
+ if(productive&&(p.harvest?.n||0)!==oldHarvest){
+ p.beamReserve=Math.min(6,charge+2);p.beamHarvestEra=p.era
+ }
+}
+function actCore(s,p,a,now){
  let {op,i,v,r,to}=a,w=s.worlds[p.k],b=p.bag,m=p.mode,t=w?.tiles[i],c=w&&counts(w,p.id),q=s.players.find(x=>x.id===to),check=requireThat
  function pay(cost){for(let [r,n] of Object.entries(cost))check(b[r]>=n,'Need '+n+' '+r);for(let [r,n] of Object.entries(cost))b[r]-=n}
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
@@ -217,7 +230,7 @@ function act(s,p,a,now){
  if(op==='return'&&(c?.land||!p.k)){p.focus=indexAt(p.pos[0],p.pos[2]);p.weapon=null;p.mode='map';return}
  }
  if(op==='fly'&&m!=='flight'){check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
- check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery'].includes(op)),'Unavailable here')
+ check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
  if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
  check(m==='surface'&&['stock','nursery'].includes(op)&&validPlot(i)&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Aim at nearby habitat')
@@ -226,6 +239,15 @@ function act(s,p,a,now){
  check((['fungus','oak','clover','algae','worm','bee','flea'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
  }
  switch(op){
+ case 'renew':{
+ tile();access()
+ check(a.beam==='grow'&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&strain(w,i)>0,'Aim at harvested land to regenerate it')
+ pay({seed:1})
+ let patch=w.picked[i],old=patch.stress??1,next=Math.max(0,old-2)
+ if(!next)delete w.picked[i]
+ else {patch.stress=next;patch.loss=Math.floor((patch.loss||0)*next/old);patch.cut=0;patch.animal=null;patch.recover=s.day+5;patch.until=s.day+next*5;patch.rev=(patch.rev||0)+1}
+ w.soil=Math.min(100,w.soil+3);w.litter+=1;break
+ }
  case 'policy':check([...jobs,'balanced'].includes(v),'Choose a workforce');p.policy=v;break
  case 'restore':check(c.land&&p.coins>=4,'Need land and 4 credits');p.coins-=4;w.soil=Math.min(100,w.soil+22);w.clean=Math.min(100,w.clean+22);w.weeds=Math.max(0,w.weeds-6);w.litter+=8;break
  case 'nursery':check(Object.hasOwn(web,v)&&w.life[v]>=1&&w.life[v]<3&&!missing(w,v),'Restore habitat and food first');pay({food:2});w.life[v]=6;break
