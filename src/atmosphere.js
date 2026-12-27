@@ -64,13 +64,13 @@ function sunWash(g,map){
  sun.addColorStop(0,'#ffcf692e');sun.addColorStop(1,'#fff3b800');g.fillStyle=sun;g.fillRect(0,0,W,H)
 }
 const stormSound=new Audio('/storm'),climate=document.createElement('div')
-stormSound.loop=true;stormSound.volume=.5
+stormSound.loop=true;stormSound.volume=.40
 climate.id='climate';canvas.after(climate)
 let reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,front=false,previewEnd=0,thunderAt=0,bolt,weatherTime=0
 function rainSheet(id){
  let c=document.createElement('canvas');c.width=480;c.height=480
  let g=c.getContext('2d')
- for(let j=0;j<(id?155:460);j++){
+ for(let j=0;j<(id?95:280);j++){
  let x=rand(j+32)*480,y=rand(j)*480,d=(id?35:14)*(rand(j+9)*.74+.26)
  g.strokeStyle='rgba(222,248,255,'+(.16+rand(j+8)*.46)+')';g.lineWidth=id?1.45:.7
  g.beginPath();g.moveTo(x,y);g.lineTo(x-d*.25,y+d);g.stroke()
@@ -108,9 +108,9 @@ function weather(now,force=false){
  }
  if(front&&!reduce&&now>thunderAt){
  let g=bolt.getContext('2d');g.clearRect(0,0,1200,700)
- g.shadowColor='#a5ceff';g.shadowBlur=16
+ g.shadowColor='#a5ceff';g.shadowBlur=9
  strike(g,120+rand(now)*960,0,280+rand(now+4)*220,2.5,now)
  bolt.animate([{opacity:.95,background:'#a8cbff48'},{opacity:0,background:'transparent'}],650)
- thunderAt=now+6100+rand(now+1)*3000
+ thunderAt=now+9500+rand(now+1)*4500
  }
 }
