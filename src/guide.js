@@ -30,16 +30,16 @@ portrait.width=850;portrait.height=490;portrait.hidden=true
 portrait.setAttribute('aria-label','Yuzu, the illustrated valley guardian')
 plate.after(portrait)
 function misoPortrait(t){
- let g=portrait.getContext('2d'),sw=catImage.naturalWidth/4
- if(!sw)return
- let beat=t%6000,frame=beat<3000?Math.floor(beat*.008)%8:beat<4700?12:beat<5600?10:12
+ let g=portrait.getContext('2d'),beat=t%6000,mode=beat<3000?'walk':beat<4700?'idle':beat<5600?'rest':'idle',step=mode==='walk'?Math.floor(t*.012)%16:0
  g.clearRect(0,0,850,490)
  disk(g,425,425,190,'#26361f55',35)
  g.strokeStyle='#ffe897';g.lineWidth=4
  for(let j=0;j<2;j++){
  g.beginPath();g.ellipse(425,425,207+j*21+6*sin(t*.003),47+j*7,0,0,tau);g.stroke()
  }
- g.drawImage(yuzuSkin(frame),198,12,454,454)
+ let tile=yuzuModelTile(mode,step,azimuth,clamp(altitude,-.65,.85))
+ if(tile)g.drawImage(tile,198,12,454,454)
+ else if(catImage.naturalWidth)g.drawImage(yuzuSkin(12),198,12,454,454)
 }
 function showSpecimen(i){
  bookIndex=(i+records.length)%records.length
@@ -47,9 +47,9 @@ function showSpecimen(i){
  document.getElementById('specimen').value=bookIndex
  let guardian=type==='miso'
  portrait.hidden=true;plate.hidden=false
- document.getElementById('rotate').hidden=guardian
+ document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'':'<p>Drag to turn the model.</p>')
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+ '<p>Drag to turn the model.</p>'
  azimuth=-.44;altitude=.16
 }
 function openFieldGuide(){
@@ -94,3 +94,7 @@ fieldGuide.onclick=e=>{
 plate.onpointerdown=e=>{manualTurn=[e.clientX,e.clientY];plate.setPointerCapture(e.pointerId)}
 plate.onpointermove=e=>{if(manualTurn){azimuth+=(e.clientX-manualTurn[0])*.012;altitude=clamp(altitude+(e.clientY-manualTurn[1])*.009,-1.25,1.25);manualTurn=[e.clientX,e.clientY]}}
 plate.onpointerup=plate.onpointercancel=()=>manualTurn=null
+
+portrait.onpointerdown=e=>{manualTurn=[e.clientX,e.clientY];portrait.setPointerCapture(e.pointerId)}
+portrait.onpointermove=e=>{if(manualTurn){azimuth+=(e.clientX-manualTurn[0])*.012;altitude=clamp(altitude+(e.clientY-manualTurn[1])*.009,-.65,.85);manualTurn=[e.clientX,e.clientY]}}
+portrait.onpointerup=portrait.onpointercancel=()=>manualTurn=null
