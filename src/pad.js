@@ -82,30 +82,47 @@ function operateBeam(kind,now){
  let point=beamRay(kind==='grow')
  stewardshipBeam={kind,point,at:now}
  if(now<beamNext||busy)return
- beamNext=now+360
+ beamNext=now+(kind==='grow'?520:380)
  if(!point){beamHint(kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
- const i=point.i,t=S.w.tiles[i]
+ const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
- if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){beamHint('Another steward owns this parcel',now);return}
- send('harvest',{i,salvage:salvageSite(S.w,i,P.id),beam:kind});return
+ if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
+ let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
+ if(plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
+ send('harvest',{i,salvage,beam:kind});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
- if(!t&&(!firstHome||i===spawn[P.id])&&lot(i,P.k).h>0&&!spawn.some((x,j)=>x===i&&j!==P.id)){
- const prices={wood:1,seed:1.25,food:.65}
- let options=Object.keys(prices).map(r=>({r,cost:Math.ceil(lot(i,P.k).cost*prices[r])})).sort((a,b)=>P.bag[b.r]-P.bag[a.r])
- let offer=options.find(a=>P.bag[a.r]>=a.cost)
- if(offer){selected=i;dirty=true;watching=null;send('buy',{i,r:offer.r,guided:true,beam:'grow'});return}
- beamHint('Need resources to claim '+sector(i),now);return
+ let state={...S,p:firstHome?{...P,mode:'map'}:P}
+ // Get the campaign's next milestone independently of the currently aimed parcel.
+ let a=recommend({...state,selected:undefined})
+ if(!a){beamHint('Aim at an available parcel',now);return}
+ if(owned&&strain(S.w,i)>=2&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&P.bag.seed>=1&&reserve>0){
+ send('renew',{i,beam:'grow'});return
  }
- let a=recommend({...S,p:firstHome?{...P,mode:'map'}:P,selected:i})
- if(!a||a.op==='wait'||a.op==='done'||a.op==='tab'){beamHint(a?.label||'Aim at an available parcel',now);return}
- if(['buy','build','mine','claim'].includes(a.op)&&a.opts.i!==i){beamHint('Aim at a suitable parcel to '+a.label.toLowerCase(),now);return}
+ let spatial=['buy','build','mine'].includes(a.op)
+ if(a.op==='buy'||a.op==='build'){
+ if(!reserve){beamHint('LT harvest fresh terrain or salvage to refill development',now);return}
+ if(!t&&(!firstHome||i===spawn[P.id])&&lot(i,P.k).h>0&&!spawn.some((x,j)=>x===i&&j!==P.id)){
+ let prices={wood:1,seed:1.25,food:.65},offer=Object.keys(prices).map(r=>({r,cost:Math.ceil(lot(i,P.k).cost*prices[r])})).filter(a=>P.bag[a.r]>=a.cost).sort((a,b)=>P.bag[b.r]-b.cost-(P.bag[a.r]-a.cost))[0]
+ if(offer){selected=i;dirty=true;watching=null;send('buy',{i,r:offer.r,guided:true,beam:'grow'});return}
+ beamHint('LT collect materials to claim land',now);return
+ }
+ // A previously claimed plot can build the next recommended project even if the council preferred another plot.
+ if(owned&&t.kind==='plot'&&!S.w.houses?.[i]&&!t.yard){
+ let local=recommend({...state,selected:i})
+ if(local.op==='build'&&local.opts.i===i){a=local;spatial=true}
+ else if(a.op==='buy'){beamHint('Aim at open dry land for the next claim',now);return}
+ }
+ }
+ if(a.op==='mine'&&owned&&!t.mined){a={...a,opts:{...a.opts,i}}}
+ if(a.op==='wait'||a.op==='done'||a.op==='tab'){beamHint(a.label+(a.op==='wait'?' · LT gather supplies if needed':''),now);return}
+ if(spatial&&a.opts.i!==i){beamHint(a.label+' · aim at a suitable parcel',now);return}
  if(['stock','nursery'].includes(a.op)){
  const hab=web[a.opts.v]?.[1]
  if(hab&&t?.kind!==hab){beamHint('Aim at '+(plans[hab]?.[0]||hab)+' to '+a.label.toLowerCase(),now);return}
  }
- // Resource trades, research and ecological recovery are normal guided actions.
- // Do not jump to another parcel or leave the first-person camera.
+ if(['part','build'].includes(a.op)&&!reserve){beamHint('LT harvest to refill development',now);return}
+ if(a.op==='next'&&P.beamHarvestEra!==P.era){beamHint('LT reclaim material, then RT advance the era',now);return}
  if(['fly','rescue','settle','return','walk'].includes(a.op)){beamHint(a.label+' · use the normal travel controls',now);return}
  selected=i;dirty=true;watching=null
  send(a.op,{...a.opts,i,guided:true,beam:kind})
@@ -122,6 +139,7 @@ function drawStewardshipBeam(g,now){
  if(P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
+ if(padActive){let reserve=P.beamReserve??3,xx=W/2,yy=H*.84;g.fillStyle='#152a23d9';g.beginPath();g.roundRect(xx-111,yy-16,222,43,11);g.fill();g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#e6f4d7';g.fillText(reserve?'LT reclaim · RT develop':'LT harvest to recharge RT',xx,yy-2);for(let j=0;j<6;j++){g.fillStyle=j<reserve?'#bbef91':'#425b47';g.beginPath();g.roundRect(xx-76+j*26,yy+7,22,6,3);g.fill()}}
  if(active){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
