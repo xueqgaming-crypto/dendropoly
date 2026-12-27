@@ -1,11 +1,37 @@
 let lastMoves
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
-const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio('/air')
+// Original looping woodland score: plucked strings, soft bowed viola and cello.
+function woodlandScore(){
+ const rate=22050,beat=60/72,n=Math.round(rate*beat*32),mix=new Float32Array(n);
+ let seed=127351;function rand(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
+ const hz=m=>440*Math.pow(2,(m-69)/12),add=(i,v)=>{mix[(i+n)%n]+=v};
+ function pluck(note,at,vol){
+ let f=hz(note),size=Math.round(rate/f-.5),buf=new Float32Array(size),prev=0,start=Math.round(at*beat*rate);
+ for(let i=0;i<size;i++){prev=.48*prev+.52*(rand()*2-1);buf[i]=prev}
+ for(let i=0;i<rate*2.3;i++){let j=i%size,v=buf[j];buf[j]=.9974*(.51*v+.49*buf[(j+1)%size]);let t=i/rate;add(start+i,v*vol*Math.min(1,t/.009)*Math.exp(-t/1.45))}
+ }
+ function bow(note,at,len,vol){
+ let f=hz(note),dur=len*beat,phase=rand()*Math.PI*2,start=Math.round(at*beat*rate),vib=rand()*6.28,breath=0;
+ for(let i=0;i<rate*dur;i++){let t=i/rate,env=Math.min(1,t/.48,(dur-t)/.65);env=Math.max(0,env);phase+=2*Math.PI*f/rate*(1+.0027*Math.sin(2*Math.PI*4.7*t+vib)*Math.min(1,t/.7));breath=.85*breath+.15*(rand()*2-1);
+ let wave=Math.sin(phase)+.33*Math.sin(2*phase+.3)+.17*Math.sin(3*phase+.9)+.07*Math.sin(4*phase)+.045*Math.sin(5*phase+.7);
+ add(start+i,vol*env*env*(wave*.7+breath*.045)*(1+.08*Math.sin(t*3.2+vib)))}
+ }
+ const chords=[[50,57,62,65],[46,53,58,62],[48,55,60,64],[45,52,57,60],[50,57,62,65],[53,60,65,69],[48,55,60,64],[45,52,57,64]];
+ const tune=[69,67,65,62,65,67,69,72,67,65,64,60,62,64,65,64];
+ chords.forEach((c,j)=>{let b=j*4;bow(c[0]-12,b,4.1,.065);bow(c[2],b+.12,3.7,.027);[0,1,2,1,3,2,1,2].forEach((k,i)=>pluck(c[k]+12*(i===4?1:0),b+i*.5,.13*(i%2?.62:1)));bow(tune[j*2],b+.35,1.9,.036);bow(tune[j*2+1],b+2.2,1.7,.033)});
+ // Circular room reflections keep tails continuous across the loop.
+ const dry=mix.slice();for(let i=0;i<n;i++){mix[i]+=.20*dry[(i+n-Math.round(rate*.079))%n]+.13*dry[(i+n-Math.round(rate*.153))%n]+.075*dry[(i+n-Math.round(rate*.277))%n]}
+ const ab=new ArrayBuffer(44+n*2),d=new DataView(ab);let str=(p,s)=>{for(let j=0;j<s.length;j++)d.setUint8(p+j,s.charCodeAt(j))};
+ str(0,'RIFF');d.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,rate,true);d.setUint32(28,rate*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);str(36,'data');d.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++)d.setInt16(44+i*2,Math.round(Math.tanh(mix[i]*2.1)*32767),true);
+ return URL.createObjectURL(new Blob([ab],{type:'audio/wav'}))
+}
+const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio(woodlandScore())
 music.loop=true;music.volume=.38
 let soundEnabled=localStorage.getItem('dendropoly-sound')!=='off', rewardAudio;
 function soundLabel(){ $('sound').textContent=soundEnabled?'♫ On':'♫ Off' }
 function unlockSound(){
- if(!soundEnabled)return;
+ if(!soundEnabled||menu.open)return;
  if(music.paused)music.play().catch(()=>{});
  try{startWind()}catch{}
  try{rewardAudio ||= new (window.AudioContext||window.webkitAudioContext)();if(rewardAudio.state==='suspended')rewardAudio.resume().catch(()=>{})}catch{}
@@ -183,7 +209,7 @@ function render(){
  body+='<p>Choose the gift resource in Economy.</p><a href="?new" target="_blank">Start another world</a>'+(localStorage.previous&&/^[a-f0-9-]{36}$/.test(localStorage.previous)?'<p><a href="?world='+localStorage.previous+'">Previous world</a></p>':'')
  body+=crewCards()
  }else if(tab==='Settings'){
- body=mappingUI()+title('Field guide','Controls')+'<p>Right-click for a waypoint. Shift + right-click clears it. Drag to pan. Click a spot and choose Walk here, or scroll in over it to walk, out to see the valley and all 32 planets. Shift + wheel zooms only the valley. Click a parcel to inspect it. Follow Tech tree for goals. The split square shows soil fertility from orange to green.</p><p>Move mouse to look. Click for continuous turning. Esc releases. WASD to move, Shift to sprint, Space to jump. Arrow keys steer.</p>'+btn('Preview storm · 18 s','storm')+btn('Reduced weather effects · '+(reduce?'On':'Off'),'reduce')+btn('Resolution · '+Math.round(quality*100)+'%','quality')+btn('Look speed · '+(sensitivity*1000),'speed')+'<h2>Controller</h2><p>Press any button. LB/RB tabs · D-pad menus and choices · A select · B back · View header · Start zoom in/out · Hold Start to pause. Left stick selects land or moves. Right stick rotates and zooms or aims. X build or jump · Y Life or scan · LT sprint or track in Rivalry · RT soil or attack.</p><p id="meter">'+metrics()+'</p>'+btn('Test browser baseline · 3 s','bench')+'<p>Pauses drawing for three seconds to measure the browser frame limit. The world keeps running.</p>'+bag
+ body=mappingUI()+title('Field guide','Controls')+'<p>Right-click for a waypoint. Shift + right-click clears it. Drag to pan. Click a spot and choose Walk here, or scroll in over it to walk, out to see the valley and all 32 planets. Shift + wheel zooms only the valley. Click a parcel to inspect it. Follow Tech tree for goals. The split square shows soil fertility from orange to green.</p><p>Move mouse to look. Click for continuous turning. Esc releases. WASD to move, Shift to sprint, Space to jump. Arrow keys steer.</p>'+btn('Preview storm · 18 s','storm')+btn('Reduced weather effects · '+(reduce?'On':'Off'),'reduce')+btn('Resolution · '+Math.round(quality*100)+'%','quality')+btn('Look speed · '+(sensitivity*1000),'speed')+'<h2>Controller</h2><p>Press any button. LB/RB tabs · D-pad menus and choices · A select · B back · View header · Start zoom in/out · Hold Start to pause. Left stick moves the map cursor or your character. A clicks the cursor target; D-pad switches to menu focus. L3 toggles the map cursor. Right stick rotates and zooms (including planetary view) or aims. X build or jump · Y Life or scan · LT sprint or track in Rivalry · RT soil or attack.</p><p id="meter">'+metrics()+'</p>'+btn('Test browser baseline · 3 s','bench')+'<p>Pauses drawing for three seconds to measure the browser frame limit. The world keeps running.</p>'+bag
  }else if(m==='flight'){
  body=title('Cockpit  /  '+b.power+' power','In transit')+(P.ride!=null?btn('Exit to surface','leave'):'<select id="dest">'+Array.from({length:e>=8?32:4},(_,j)=>'<option value="'+j+'" '+(P.dest===j?'selected':'')+'>'+planet(j).name+(S.colonies.includes(j)?' • Home':'')+'</option>').join('')+'</select><p>Move mouse to steer. W thrusts toward the crosshair. Esc releases.</p>'+btn('Assisted approach · 2 power','auto')+btn('Land within 12 km','land','','main'))
  }else{
