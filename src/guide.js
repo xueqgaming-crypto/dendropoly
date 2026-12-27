@@ -12,7 +12,7 @@ const records=[
  ['flea','Water flea','Reed wetland','Filters suspended algae and supports bluegill.'],
  ['lions','African lion','Rivalry','A deployed pride closes in on a rival settlement.'],
  ['insects','Locust swarm','Rivalry','Flying insects approach in waves during a raid.'],
- ['miso','Miso','World guardian','Follows a route between parcels. Meals strengthen the next blessing.']
+ ['miso','Yuzu','World guardian','Follows a route between parcels. Meals strengthen the next blessing.']
 ]
 const modelSources=["https://sketchfab.com/3d-models/realistic-whitetailed-deer-free-commercial-use-d8192bb6909042a0b8ba08774358a8f1","https://www.cgtrader.com/3d-models/animal/mammal/realistic-rabbit","https://www.promax3d.com/products/rigged-bobcat-3d-model","https://www.fab.com/listings/8d9269d3-1715-4ab2-ad3d-f3fb4fc974cf","https://sketchfab.com/3d-models/american-black-bear-7c304db470dc4b9f801acf587962f1e5","https://sketchfab.com/3d-models/bumblebee-ct-scan-73ac914f3deb409aa2b6057e21914e21","https://sketchfab.com/3d-models/bluegill-150000poly-25560e48d45044d48bc695b41c9852d3","https://sketchfab.com/3d-models/blue-heron-20054b8b628d403784388344542c095b","https://www.fab.com/listings/74934daf-de6c-4164-9321-16e35e0b9dd0","https://www.cgtrader.com/3d-models/animal/insect/earthworm-1d5af7b8-251c-4245-8dbe-0a02c55c33e3","https://sketchfab.com/3d-models/daphnia-4f27bcd63caf4dae837cfaeb70e1bf3a","https://www.promax3d.com/products/animated-lion-with-fur-two-colors-3d-model","https://sketchfab.com/3d-models/grasshopper-8661ae6046304c0097d1522cefed90cd"]
 const fieldGuide=document.createElement('dialog')
@@ -23,7 +23,7 @@ let bookPainter,bookIndex=new URLSearchParams(location.search).has("miso")?recor
 const plate=fieldGuide.querySelector('canvas')
 const portrait=document.createElement('canvas')
 portrait.width=850;portrait.height=490;portrait.hidden=true
-portrait.setAttribute('aria-label','Miso, the illustrated valley guardian')
+portrait.setAttribute('aria-label','Yuzu, the illustrated valley guardian')
 plate.after(portrait)
 function misoPortrait(t){
  let g=portrait.getContext('2d'),sw=catImage.naturalWidth/4
