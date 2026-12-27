@@ -37,7 +37,7 @@ function recommend({p,w,colonies,day,selected}){
  return wait(why+' · Check Economy')
  }
  }
- function construct(v){
+ function construct(v,spread=false){
  // Favor connected sites and cluster related uses without moving existing buildings.
  let neighbors={pool:['grove'],bloom:['grove'],trail:['bloom','grove'],den:['grove','trail'],home:['trail','bloom'],lab:['home','bloom'],sun:['pool','lab'],mill:['sun'],tower:['lab','mill'],port:['mill','tower'],relay:['home','tower'],ark:['grove','lab'],cloud:['sun','pool'],nexus:['home','grove']}[v]||[]
  function fit(j){
@@ -50,7 +50,9 @@ function recommend({p,w,colonies,day,selected}){
  }
  return score+nearest*4-(links?9+Math.min(links,3)*2:0)
  }
- let i=own.filter(i=>w.tiles[i].kind==='plot'&&!w.houses?.[i]&&!w.tiles[i].yard).sort((a,b)=>fit(a)-fit(b))[0]
+ let center=own.length?[own.reduce((n,i)=>n+tx(i),0)/own.length,own.reduce((n,i)=>n+tz(i),0)/own.length]:[tx(spawn[p.id]),tz(spawn[p.id])]
+ let reach=i=>Math.hypot(tx(i)-center[0],tz(i)-center[1]);let scoreSite=i=>fit(i)-(spread?reach(i)*9:0)
+ let i=own.filter(i=>w.tiles[i].kind==='plot'&&!w.houses?.[i]&&!w.tiles[i].yard).sort((a,b)=>scoreSite(a)-scoreSite(b))[0]
  let name=plans[v][0],cost=plans[v][2]
  if(Number.isInteger(selected)){
  let t=w.tiles[selected]
@@ -64,7 +66,7 @@ function recommend({p,w,colonies,day,selected}){
  for(let j=0;j<(i==null?4446:324);j++){
  if(!validPlot(j))continue
  if(!(j===spawn[p.id]&&!w.tiles[j]&&lot(j,k).h>0||canExpand(w,j,k))||w.marks[j]&&w.marks[j].kind!==v)continue
- let score=fit(j)+Math.hypot(tx(j)-tx(home),tz(j)-tz(home))*3+lot(j,k).cost-(w.marks[j]?4:0)
+ let score=scoreSite(j)+Math.hypot(tx(j)-tx(home),tz(j)-tz(home))*(spread?0:3)+lot(j,k).cost-(w.marks[j]?4:0)
  if(!own.length&&j===spawn[p.id])score=-100
  if(score<best){best=score;i=j}
  }
@@ -83,9 +85,16 @@ function recommend({p,w,colonies,day,selected}){
  if(!c.land)return construct('grove')
  if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
  let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
+ if(!todo.length&&e===5&&!p.spaceChoice)return step('A new frontier','next',{},'Decide the future of your civilization')
  if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
  if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
  let v=todo.includes('worlds')?'worlds':todo[0]
+ if(v==='districts'){
+ let district=developedDistrict(w,p),target=expansionTargets[e],pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
+ let mix={grove:4,pool:3,bloom:4,trail:2,den:1,home:4,lab:2,sun:2,mill:1,tower:1}
+ let project=pool.sort((a,b)=>(c[a]||0)/mix[a]-(c[b]||0)/mix[b]||plans[b][1]-plans[a][1])[0]
+ let action=construct(project,true);return {...action,why:action.why+' · Regional network '+district.count+'/'+target[0]+' · '+district.span+'/'+target[1]+' wide'}
+ }
  if(plans[v])return construct(v)
  if(web[v])return introduce(v)
  if(v==='predator'||v==='residents'&&todo.includes('predator'))return introduce('cat')
