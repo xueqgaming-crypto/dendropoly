@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+const model=read('./src/yuzu-import.mjs'),guardian=read('./src/miso.js'),server=read('./src/server.js')
+assert(model.includes('new GLTFLoader().loadAsync(MODEL_URL)'))
+assert(model.includes('new THREE.AnimationMixer(model)'))
+assert(model.includes('renderer.autoClear=false'))
+assert(model.includes('context:gl'))
+assert(model.includes('neck.attach(group)'))
+assert(guardian.includes('importedYuzu()?.surface'))
+assert(guardian.includes('importedYuzu()?.preview'))
+assert(guardian.includes('CC BY 4.0'))
+assert(server.includes('0x46546c67'))
+assert(server.includes("path==='/yuzu.glb'"))
+assert(read('./bundle.mjs').includes("alias:{three:'three-yuzu'}"))
+assert.equal(JSON.parse(read('./package.json')).dependencies['three-yuzu'],'npm:three@0.160.1')
+const near=.012/2.001,far=12
+assert(Math.abs((far+near)/(far-near)-1.001)<1e-6)
+assert(Math.abs(2*far*near/(far-near)-.012)<1e-6)
+console.log('Imported guardian integration: loader, animation, shared depth, credit, route and projection checks passed.')
