@@ -379,7 +379,7 @@ function wildlifeRenderer(gl){
  }
  const paintSheet=sheetPainter(gl,ext)
  return (list,time,mode=0,spin=0,tilt=.22)=>{
- let n=0,hi=mode===2,skinN=0,ic=0
+ let n=0,hi=mode===2||mode===3,skinN=0,ic=0
  const sprites=[]
  for(let a of list){
  if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2&&a.r<(mode===1?19:24)){sprites.push(a);continue}
@@ -426,7 +426,8 @@ function wildlifeRenderer(gl){
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND)
  let orbit=hi?spin:mode?angle:yaw,b=hi?tilt:mode?.582:pitch
  gl.uniform4f(view,sin(orbit),cos(orbit),sin(b),cos(b));gl.uniform1f(survey,mode)
- if(hi){let ar=gl.canvas.height/gl.canvas.width;gl.uniform3f(eye,0,0,0);gl.uniform4f(lens,0,0,Math.min(.42,.61*ar),Math.min(.42/ar,.61))}
+ if(mode===3){let ar=gl.canvas.width/gl.canvas.height,subject=list[0],v=subject.bakeScale||.46;gl.uniform3f(eye,0,0,0);gl.uniform4f(lens,subject.bakeX||0,subject.bakeY||0,v/ar,v)}
+ else if(hi){let ar=gl.canvas.height/gl.canvas.width;gl.uniform3f(eye,0,0,0);gl.uniform4f(lens,0,0,Math.min(.42,.61*ar),Math.min(.42/ar,.61))}
  else if(mode){gl.uniform3f(eye,cx,0,cz);gl.uniform4f(lens,W>740?-245/W:0,W>740?0:.26,scale()*2/W,scale()*2/H)}
  else{gl.uniform3f(eye,pos[0],cameraY,pos[2]);gl.uniform4f(lens,0,W/H,0,0)}
  gl.uniform1f(smoothMesh,0)
@@ -481,3 +482,35 @@ function wildModels(g,list,time,map){
  }catch(e){if(map)mapZoo=false;else surfaceZoo=null;console.warn(e.message);return false}
 }
 let renderedAnimals=false
+// Bake the same articulated geometry and material shader into the distant atlas.
+// Yield between batches; no ongoing per-animal texture generation is needed.
+function bakeWildlifeAppearance(){
+ let c=document.createElement('canvas');c.width=c.height=192;
+ let gl=c.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)return;
+ let paint;try{paint=wildlifeRenderer(gl)}catch(e){gl.getExtension('WEBGL_lose_context')?.loseContext();return}
+ const atlas=document.createElement('canvas');atlas.width=atlas.height=2048;
+ const ctx=atlas.getContext('2d'),jobs=[];
+ for(const [type,rows] of Object.entries(wildlifeFrames))for(let row=0;row<rows.length;row++)for(let i=0;i<rows[row].length;i++)jobs.push({type,row,i,count:rows[row].length,frame:rows[row][i]});
+ let cursor=0;
+ function work(){try{
+  for(let j=0;j<3&&cursor<jobs.length;j++,cursor++){
+   let {type,row,i,count,frame}=jobs[cursor],phase=i/count*Math.PI*2,fish=type==='fish',heron=type==='heron';
+   let activity=row===3?(heron?'Fishing':type==='cougar'?'Stalking':fish?'Feeding':'Grazing'):row===4&&!fish&&!heron?'Resting':row===2?'Evading':'Roaming';
+   let moving=row===1?.65:row===2?1:0,anchor=spriteMetrics(type,frame,1,row)[2];
+   let [, ,fw,fh]=frame;let aspect=fw/fh;
+   // Render at the final cell aspect; preserve the ground/torso anchor.
+   c.width=fw*2;c.height=fh*2;
+   gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   let bounds=fish?[3.1,1.8]:heron?[2.9,2.8]:type==='deer'?[2.8,3.0]:type==='rabbit'?[2.1,2.1]:type==='bear'?[3.2,1.9]:[3.8,1.7];
+   let scale=Math.min(1.76/bounds[1],1.76*aspect/bounds[0]);
+   let subject={type,x:0,y:0,z:0,heading:0,seed:0,size:1,r:100,moving,activity,gait:phase,bakeScale:scale,bakeY:1-2*anchor};
+   paint([subject],phase*160,3,0,0);
+   ctx.drawImage(c,frame[0]*2,frame[1]*2);
+  }
+  if(cursor<jobs.length){setTimeout(work,12);return}
+  const dst=wildlifeSheet.getContext('2d');dst.clearRect(0,0,2048,2048);dst.drawImage(atlas,0,0);wildlifeAtlasVersion++;
+ }catch(e){console.warn('Wildlife appearance bake retained fallback:',e.message)}finally{if(cursor>=jobs.length)gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+ setTimeout(work,0);
+}
+// Wait for the main bundle to initialize shared math and game globals.
+setTimeout(bakeWildlifeAppearance,1200)
