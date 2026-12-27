@@ -39,7 +39,7 @@ let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[],r
 const beamRhythm={grow:[[100,.24,.42,245],[65,.16,.3,200]],harvest:[[60,.42,.65,140],[45,.28,.48,145],[80,.48,.7,210]],flora:[[55,.12,.35,180],[55,.18,.44,180],[105,.22,.55,350]],fauna:[[125,.38,.55,270],[70,.23,.35,370]]}
 let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
 const CUT_MS=1200
-let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0
+let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0
 function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/CUT_MS,0,1):0}
 function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
 function clearCut(){if(cutTarget!==-1)dirty=true;cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
@@ -61,7 +61,7 @@ function mapBeamPoint(){
 }
 function beamRay(longRange=false){
  const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
- const limit=longRange?Math.hypot(MAX-MIN,MAX-MIN):2.1
+ const limit=longRange?Math.hypot(MAX-MIN,MAX-MIN):2.1,treeCache=new Map()
  for(let d=.065;d<=limit;d+=longRange&&d>3?.08:.025){
  let x=pos[0]+dx*d,z=pos[2]+dz*d,y=eye+dy*d
  if(!inBounds(x,z))break
@@ -69,7 +69,7 @@ function beamRay(longRange=false){
  let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
  let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
  let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
- if(!longRange){let tile=terrainTiles[i],R=j=>rand(i*100+P.k*99+j),trees=localTrees(S.w,i,P.k);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
+ if(!longRange){let R=j=>rand(i*100+P.k*99+j);if(!treeCache.has(i))treeCache.set(i,localTrees(S.w,i,P.k));let trees=treeCache.get(i);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
  if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z}
  }
  return null
@@ -153,7 +153,8 @@ function operateBeam(kind,now){
  if(!point){clearCut();return}
  if(cutTarget!==point.i||!cutAnchor)beginCut(point,now)
  let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
- if(P.mode==='map')dirty=true
+ if(!cutPending){cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k)}
+ if((P.mode==='map'||failedGL)&&now-lastCutPaint>85){lastCutPaint=now;dirty=true}
  if(cutPending||now-cutAt<CUT_MS)return
  }else clearCut()
  if(now<beamNext||busy)return
