@@ -191,7 +191,6 @@ function act(s,p,a,now){
  check(Math.hypot(l.x-p.pos[0],l.z-p.pos[2])<1.95,'Walk closer')
  check(['wood','food'].includes(r),'Offer wood or food')
  pay({[r]:frontierCost(i,p.k)});p.focus=i
- if(!w.picked?.[i])gather(s,w,p,i,r,frontierCost(i,p.k))
  w.tiles[i]={...w.marks[i],kind:w.marks[i]?.kind||'plot',id:p.id}
  delete w.marks[i];return
  }
@@ -278,7 +277,6 @@ function act(s,p,a,now){
  check(['wood','seed','food'].includes(r),'Invalid offer')
  let price=Math.ceil(l.cost*(r==='food'?.65:r==='seed'?1.25:1))
  pay({[r]:price})
- if(!w.picked?.[i])gather(s,w,p,i,r,price)
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
  tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;t.kind=v;t.built=s.day;break}
