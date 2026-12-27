@@ -1,8 +1,38 @@
 const wildlifeFrames={"rabbit":[[[28,18,43,50],[129,18,41,50],[230,18,40,50],[330,18,40,50],[430,18,40,50]],[[529,22,42,46],[629,22,42,46],[729,23,42,45],[829,23,42,45],[930,23,40,45]],[[23,102,54,38],[123,104,54,36],[222,104,55,36],[322,103,56,37],[421,101,57,39]],[[528,97,43,43],[627,105,45,35],[727,105,45,35],[827,105,45,35],[927,104,46,36]],[[24,181,51,31],[124,182,52,30],[224,182,51,30],[324,182,51,30],[424,182,51,30]]],"bear":[[[517,164,65,48],[617,165,66,47],[716,165,67,47],[817,165,66,47]],[[915,167,69,45],[15,240,69,44],[114,240,71,44],[215,239,70,45]],[[312,242,76,42],[412,242,76,42],[512,241,75,43],[613,239,74,45]],[[716,241,68,43],[817,242,65,42],[917,241,65,43],[18,313,64,43]],[[114,321,71,35],[215,321,70,35],[315,321,70,35],[413,321,73,35]]],"heron":[[[525,297,50,59],[625,297,49,59],[724,297,51,59],[824,297,52,59],[924,297,51,59]],[[25,374,49,54],[126,373,48,55],[227,373,46,55],[325,374,49,54],[426,373,48,55]],[[527,374,45,54],[628,375,44,53],[725,374,50,54],[828,374,44,54],[926,374,47,54]],[[20,456,60,44],[120,457,60,43],[215,465,69,35],[315,464,69,36]],[[414,435,71,65],[517,437,66,63],[615,437,69,63],[705,456,90,44]]],"deer":[[[824,442,51,58],[927,440,46,60],[27,512,46,60],[127,512,45,60],[227,514,45,58]],[[323,525,53,47],[423,525,54,47],[523,527,54,45],[624,526,52,46],[724,526,51,46]],[[823,529,53,43],[924,529,51,43],[24,602,51,42],[124,603,52,41],[224,602,52,42]],[[322,606,56,38],[423,605,53,39],[523,604,53,40],[623,604,54,40],[724,605,52,39]],[[822,602,56,42],[922,603,56,41],[21,674,57,42],[122,674,56,42],[222,674,56,42]]],"cougar":[[[317,668,66,48],[419,669,62,47],[519,668,62,48],[619,668,62,48]],[[713,680,73,36],[813,681,74,35],[913,680,73,36],[8,752,83,36]],[[111,752,77,36],[211,751,77,37],[311,754,77,34],[413,743,74,45]],[[511,761,78,27],[611,761,77,27],[715,760,69,28],[817,759,66,29]],[[915,754,70,34],[14,826,72,34],[115,826,69,34],[215,829,69,31]]],"fish":[[[319,830,62,30],[415,830,69,30],[512,832,76,28],[609,830,82,30]],[[717,825,66,35],[816,826,67,34],[913,827,73,33],[11,898,77,34]],[[116,899,68,33],[217,891,65,41],[317,896,65,36],[422,890,55,42]],[[519,902,62,30],[617,902,66,30],[717,900,66,32],[815,899,69,33]],[[911,895,78,37],[9,943,82,61],[107,939,86,65],[205,962,90,42]]]}
 // Frame coordinates use the original sheet's pixels. The refined atlas
 // is packed at double density with transparent gutters for mip filtering.
-const wildlifeSheet=new Image()
-wildlifeSheet.src='/fauna2'
+// Bake the nature-inspired skin palette into the existing animation atlas once.
+ // All frame coordinates and alpha silhouettes stay unchanged.
+const wildlifeSheet=document.createElement('canvas')
+wildlifeSheet.naturalWidth=0
+const wildlifeOriginal=new Image()
+wildlifeOriginal.onload=()=>{
+ const w=wildlifeOriginal.naturalWidth,h=wildlifeOriginal.naturalHeight
+ wildlifeSheet.width=w;wildlifeSheet.height=h
+ const g=wildlifeSheet.getContext('2d',{willReadFrequently:true})
+ g.drawImage(wildlifeOriginal,0,0)
+ const palettes={rabbit:[1.09,1.025,.91],deer:[1.15,1.04,.88],bear:[1.12,1.04,.88],cougar:[1.13,1.055,.91],heron:[.98,1.025,1.09],fish:[1.03,1.075,1.08]}
+ for(const [species,rows] of Object.entries(wildlifeFrames)){
+  const tint=palettes[species]
+  for(const row of rows)for(const frame of row){
+   const [x,y,fw,fh]=frame.map(n=>n*2)
+   const image=g.getImageData(x,y,fw,fh),d=image.data
+   for(let py=0;py<fh;py++)for(let px=0;px<fw;px++){
+    const i=(py*fw+px)*4;if(d[i+3]<8)continue
+    const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255
+    const u=px/fw,v=py/fh
+    const grain=Math.sin(u*73+v*41)*Math.sin(v*113-u*37)
+    const soft=Math.sin(u*13+v*8)*Math.sin(v*17-u*7)
+    const ridge=Math.pow(Math.max(0,Math.sin(u*32+v*12+Math.sin(v*19))),6)
+    const detail=1+.045*grain+.055*soft+.065*ridge*(1-l)
+    for(let c=0;c<3;c++)d[i+c]=Math.min(255,d[i+c]*tint[c]*detail)
+   }
+   g.putImageData(image,x,y)
+  }
+ }
+ wildlifeSheet.naturalWidth=w
+}
+wildlifeOriginal.src='/fauna2'
 const wildlifeStates={
  rabbit:['idle','walk','run','eat','rest','hop'],
  deer:['idle','walk','run','graze','rest'],
