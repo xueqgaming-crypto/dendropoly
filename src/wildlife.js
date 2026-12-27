@@ -42,6 +42,27 @@ function populate(){
  a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at;a.born=m.born;a.migration=null
  }
 }
+// Stable habitat-based social groups. Shared clocks keep multiplayer motion deterministic.
+function socialRoute(a,t){
+ const deer=a.type==='deer',fish=a.type==='fish',bird=a.type==='bird';
+ if(!deer&&!fish&&!bird||a.migration||a.moved)return null;
+ let cell=deer?(a.wild?Math.floor(a.seed/4):a.site):fish?a.site:0;
+ if(cell==null)return null;
+ let key=cell+(deer?113:fish?331:719),clock=t*.001+rand(key)*90;
+ let period=deer?22:fish?12:16,lap=Math.floor(clock/period),u=clock/period-lap;
+ let travel=deer?easeTravel((u-.30)/.48):u;
+ let heading=(lap+travel)*tau*.38+rand(key+7)*tau;
+ let rank=deer?(a.wild?a.seed%4:a.ordinal%8):fish?a.ordinal%12:a.seed%6;
+ let radius=deer?(a.wild?.69:.26):fish?.18:2.6;
+ let spacing=deer?(a.wild?.22:.09):fish?.045:.25;
+ let along=-(rank%4)*spacing,side=(Math.floor(rank/4)-.5)*spacing+(rank%2?.5:-.5)*spacing;
+ let cx=a.x,cz=a.z;
+ if(deer&&a.wild){let l=lot(cell,0);cx=l.x;cz=l.z}
+ let x=cx+radius*sin(heading)+along*cos(heading)-side*sin(heading);
+ let z=cz+radius*cos(heading)-along*sin(heading)-side*cos(heading);
+ let y=bird?1.37+.12*sin(clock*2+rank*.2):fish?.004:0;
+ return [x,z,y];
+}
 function wander(a,t){
  let {type,x,z,seed,wild}=a,phase=t*.001+seed*1.73,walk=.38*phase+sin(phase*.76)*.39
  if(wildlifeFrames[type]){phase=trailClock(a,t).seconds+seed*1.73;walk=.38*phase+sin(phase*.76)*.39}
@@ -50,6 +71,7 @@ function wander(a,t){
  let lift=type==='bee'?.23+.045*sin(phase*4):type==='fish'||type==='flea'||type==='worm'?.004:0
  return [x,z,lift]
  }
+ let social=socialRoute(a,t);if(social)return social;
  if(type==='worm'||type==='flea')return [x+.21*sin(walk),z+.24*cos(walk),.004]
  if(type==='bear')return [x+.31*sin(walk*.57),z+.29*cos(walk*.72),0]
  if(type==='bird')return [x+sin(phase*.33)*3.75,z+cos(phase*.33)*2.6,1.37+.18*sin(phase*2)]
@@ -78,10 +100,20 @@ function encounter(a,t,cache){
  if(d>=near)continue
  target={X,Z,hunter};near=d
  }
+ // Deer share alarm cues across their herd rather than reacting only individually.
+ if(a.type==='deer'&&!target){
+  for(const peer of nearby){if(peer.type!=='deer'||peer===a)continue;
+   let [px,pz]=cache.get(peer)||wander(peer,t);if(Math.hypot(px-x,pz-z)>1.5)continue;
+   for(const predator of nearby){if(predator.type!=='cougar')continue;
+    let [X,Z]=cache.get(predator)||wander(predator,t),d=Math.hypot(px-X,pz-Z);
+    if(d<1.45){target={X,Z,hunter:true};near=Math.max(.05,Math.hypot(x-X,z-Z));break}
+   }if(target)break;
+  }
+ }
  let phase=t*.001+a.seed*1.73,weight=.5+.5*sin(phase*1.17)
  if(target){
  let {X,Z,hunter}=target,mode=hunter?-1:1
- let step=mode*Math.min(.21,near*.51)*(.31+.69*weight)/Math.max(.01,near)
+ let step=mode*Math.min(hunter&&a.type==='deer'?.48:.21,near*.51)*(.31+.69*weight)/Math.max(.01,near)
  if(a.migration){
  // Offset a migrating path only within its valid corridor, fading at both ends.
  let fade=sin(Math.PI*routeProgress(a,t))
@@ -92,7 +124,8 @@ function encounter(a,t,cache){
  action=hunter?'Evading':a.type==='heron'?'Fishing':a.type==='bear'?'Foraging':'Stalking'
  }else{
  action=({deer:'Grazing',bear:'Foraging',rabbit:'Grazing',heron:'Fishing',bee:'Pollinating',worm:'Tunneling',flea:'Filtering',bird:'Gliding',fish:'Schooling'})[a.type]||'Patrolling'
- if(!a.migration&&(a.type==='deer'||a.type==='bear'||a.type==='rabbit')){
+ if(!a.migration&&a.type==='deer'&&!a.moved){let cell=a.wild?Math.floor(a.seed/4):a.site,clock=t*.001+rand(cell+113)*90,u=(clock/22)%1;action=u<.30?'Grazing':u<.78?'Roaming':'Resting'}
+ if(!a.migration&&(a.type==='bear'||a.type==='rabbit')){
  let rest=.5+.5*sin(trailClock(a,t).seconds*.65)
  x=a.x+(x-a.x)*(.53+.47*rest);z=a.z+(z-a.z)*(.53+.47*rest)
  if(rest>.72)action='Roaming'
