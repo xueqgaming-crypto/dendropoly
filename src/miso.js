@@ -68,7 +68,7 @@ function guardianView(g,time,map){
  drawYuzuHarvest(g,time,map);
  catRect=null
  let state=catLocation()
- if(!state||!catImage.naturalWidth)return
+ if(!state)return
  let {m,f,x,z,y,u,dx,dz}=state,p=project(x,y,z)
  if(map&&!p)return
  let size=1.02+.05*m.power,r=map?clamp(scale()*(.98+.037*m.power),60,220):W*.66*size/Math.max(.1,p?.[2]||.1)
@@ -109,10 +109,7 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- g.save();if(facing>0)g.scale(-1,1)
- let sw=catImage.naturalWidth/4,foot=catFootLine(frame)
- g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*foot-jump,r,r)
- g.restore()
+ if(map){g.restore();yuzuMapMesh(g,state,time,size);g.save();g.translate(X,Y)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);let sw=catImage.naturalWidth/4;g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -130,42 +127,92 @@ function guardianMenu(){
  return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
 }
 
-// A fixed-size, upright sprite in world space. The depth buffer clips it against hills.
-function giantPass(gl,program){
- let pr=program(`attribute vec3 position;attribute vec2 coord;
- uniform vec4 view;uniform float aspect;
- varying vec2 uv;
- void main(){
- vec3 v=position;
- v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
- v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
- uv=coord;
- gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
- }`,`varying vec2 uv;uniform sampler2D skin;uniform float aura;
- void main(){
- vec4 c=texture2D(skin,uv);
- if(c.a<.15)discard;
- gl_FragColor=vec4(c.rgb+vec3(.09,.057,.014)*aura,c.a);
- }`)
- let slot=gl.getAttribLocation(pr,'coord'),buf=gl.createBuffer(),tex=gl.createTexture(),ready=false
- let loc=n=>gl.getUniformLocation(pr,n),skin=loc('skin'),view=loc('view'),aspect=loc('aspect'),aura=loc('aura')
- return (m,frame,flip,size,time)=>{
- gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex)
- if(!ready){
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,catImage)
- for(let v of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,v,gl.CLAMP_TO_EDGE)
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);ready=true}
- gl.activeTexture(gl.TEXTURE0)
- let verts=[],x=m.x-pos[0],z=m.z-pos[2],dist=Math.hypot(x,z)||.01
- for(let [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
- let w=size*(u-.5)
- verts.push(x+w*z/dist,Math.max(0,surfaceY(m.x+w*z/dist,m.z-w*x/dist,P.k))-cameraY+size*(catFootLine(frame)-v)+((m.f>.97)?Math.sin((m.f-.97)/.03*Math.PI)*size*.18:0),z-w*x/dist,(frame%4+.003+.994*(flip?1-u:u))/4,((frame>>2)+.003+.994*v)/4)
+// Yuzu's articulated, world-space orange tabby mesh. The same geometry is
+// used by the overhead painter and the depth-tested perspective renderer.
+const yuzuFur={orange:[.88,.53,.29],cream:[.98,.89,.72],stripe:[.69,.32,.16],pink:[.78,.39,.35],eye:[.58,.68,.32],dark:[.19,.16,.12]};
+const yuzuSphere=[];
+for(let j=0;j<7;j++)for(let i=0;i<12;i++){
+ const point=(u,v)=>[Math.cos(v)*Math.cos(u),Math.sin(v),Math.cos(v)*Math.sin(u)];
+ let a=point(i*tau/12,-Math.PI/2+j*Math.PI/7),b=point((i+1)*tau/12,-Math.PI/2+j*Math.PI/7),c=point((i+1)*tau/12,-Math.PI/2+(j+1)*Math.PI/7),d=point(i*tau/12,-Math.PI/2+(j+1)*Math.PI/7);
+ if(j>0)yuzuSphere.push([a,b,d]);if(j<6)yuzuSphere.push([b,c,d]);
+}
+function yuzuMesh(state,time,size,emit){
+ const {x,y,z,dx,dz,u,f,m}=state,heading=Math.atan2(dz,dx),co=cos(heading),si=sin(heading);
+ const walking=u>0&&u<1,phase=time*.008,bob=walking?.014*sin(phase*2):.005*sin(time*.003);
+ const jump=f>.97?Math.max(0,sin((f-.97)/.03*Math.PI))*.18:0;
+ const world=p=>[x+(p[0]*co-p[2]*si)*size,y+(p[1]+jump)*size,z+(p[0]*si+p[2]*co)*size];
+ function triangle(a,b,c,fur,light=1){emit(world(a),world(b),world(c),fur.map(v=>Math.min(1,v*light)));}
+ function oval(cx,cy,cz,rx,ry,rz,fur,pattern,tilt=0){
+  const ct=cos(tilt),st=sin(tilt);
+  const p=n=>[cx+n[0]*rx*ct-n[1]*ry*st,cy+n[0]*rx*st+n[1]*ry*ct,cz+n[2]*rz];
+  for(const face of yuzuSphere){
+   const n=face.reduce((a,v)=>[a[0]+v[0]/3,a[1]+v[1]/3,a[2]+v[2]/3],[0,0,0]);
+   let shade=.76+.24*Math.max(0,n[1]*.8+n[0]*.35+n[2]*.35);
+   triangle(p(face[0]),p(face[1]),p(face[2]),pattern?pattern(n):fur,shade);
+  }
  }
- gl.useProgram(pr);gl.uniform4f(view,sin(yaw),cos(yaw),sin(pitch),cos(pitch));gl.uniform1f(aspect,W/H);gl.uniform1f(aura,.7+.3*sin(time*.003))
- gl.uniform1i(skin,2)
- gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STREAM_DRAW)
- gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,2,gl.FLOAT,false,20,12)
- gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,6);gl.disable(gl.BLEND)
+ const O=yuzuFur.orange,C=yuzuFur.cream,T=yuzuFur.stripe,D=yuzuFur.dark;
+ const tabby=n=>n[1]<-.48?C:Math.cos(n[0]*12+n[1]*1.8)> .64?T:O;
+ oval(-.045,.40+bob,0,.32,.185,.17,O,tabby);
+ oval(.175,.43+bob,0,.16,.22,.15,O,n=>n[0]>.05||n[1]<-.5?C:O,-.28);
+ const headY=.62+bob-(m.meal&&time-m.meal.at<1900?.09:0);
+ oval(.275,headY,0,.19,.16,.155,O,n=>n[1]<-.25||n[0]>.63?C:Math.cos(n[2]*15+n[1]*2)>.72&&n[1]>.35?T:O);
+ oval(.41,headY-.055,0,.095,.071,.105,C);
+ oval(.484,headY-.027,0,.026,.021,.035,yuzuFur.pink);
+ for(const side of [-1,1]){
+  const s=side, zz=s*.107;
+  // Ear wedges have front, rear and inner surfaces rather than a flat decal.
+  const a=[.19,headY+.08,zz-.057],b=[.35,headY+.08,zz+.057],c=[.235,headY+.285,zz+s*.035],d=[.13,headY+.065,zz+s*.02];
+  triangle(a,b,c,O,.98);triangle(a,c,d,T,.88);triangle(b,d,c,O,.83);triangle(a,d,b,O,.8);
+  triangle([.224,headY+.109,zz],[.323,headY+.10,zz+s*.029],[.242,headY+.239,zz+s*.027],yuzuFur.pink);
+  oval(.365,headY+.032,s*.119,.057,.038,.025,D,null,-.14);
+  oval(.373,headY+.034,s*.134,.039,.026,.015,yuzuFur.eye,null,-.14);
+  oval(.381,headY+.034,s*.145,.009,.023,.006,D);
+  oval(.388,headY+.046,s*.149,.006,.006,.004,C);
+  for(const front of [-1,1]){
+   const hip=front>0?.16:-.24,step=walking?sin(phase+(front*s>0?0:Math.PI)):0,lift=walking?Math.max(0,step)*.075:0;
+   const px=hip+step*.075,legZ=s*.108;
+   oval(hip,.28+bob,legZ,front<0?.11:.071,.13,.075,O,n=>n[1]<-.4?C:O,step*.28);
+   oval((hip+px)/2,.135+lift*.65,legZ,.043,.12,.043,O,n=>n[1]<.12?C:O,step*.35);
+   oval(px+.023,.042+lift,legZ,.075,.042,.057,C);
+  }
+ }
+ // Continuous raised, ringed tail, tapering toward the cream tip.
+ let prev=[-.31,.43+bob,0];
+ for(let j=1;j<=9;j++){
+  let q=j/9,next=[-.31-.29*sin(q*2.1),.43+bob+.35*q+.07*sin(q*Math.PI),.045*sin(q*3+time*.003)*q];
+  let a=Math.atan2(next[1]-prev[1],next[0]-prev[0]),length=Math.hypot(next[0]-prev[0],next[1]-prev[1],next[2]-prev[2]),r=.049-.019*q;
+  oval((prev[0]+next[0])/2,(prev[1]+next[1])/2,(prev[2]+next[2])/2,length*.68+r*.4,r,r,j===9?C:j%3===0?T:O,null,a);prev=next;
+ }
+}
+function yuzuMapMesh(g,state,time,size){
+ let faces=[];
+ yuzuMesh(state,time,size,(a,b,c,color)=>{
+  let p=project(...a),q=project(...b),r=project(...c);if(!p||!q||!r)return;
+  let cross=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  if(Math.abs(cross)<.08)return;
+  let depth=[a,b,c].reduce((s,v)=>s+(v[0]*sin(angle)+v[2]*cos(angle))*cos(mapTilt)+v[1]*sin(mapTilt),0);
+  faces.push({p,q,r,depth,color});
+ });
+ faces.sort((a,b)=>a.depth-b.depth);
+ for(const {p,q,r,color} of faces){let fill='rgb('+color.map(v=>Math.round(v*255)).join(',')+')';poly(g,[p,q,r],fill,fill,.35)}
+}
+function giantPass(gl,program){
+ const pr=program(`attribute vec3 position;attribute vec3 color;uniform vec4 view;uniform float aspect;varying vec3 fur;
+ void main(){vec3 v=position;v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;fur=color;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);}`,`varying vec3 fur;void main(){gl_FragColor=vec4(fur,1.);}`);
+ const slot=gl.getAttribLocation(pr,'color'),buf=gl.createBuffer(),view=gl.getUniformLocation(pr,'view'),aspect=gl.getUniformLocation(pr,'aspect');
+ const data=new Float32Array(6*3*10000);
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
+ return (state,frame,flip,size,time)=>{
+  let p=project(state.x,state.y+.4*size,state.z);if(!p||p[2]<-.1||p[0]<-W||p[0]>2*W)return;
+  let n=0;
+  yuzuMesh(state,time,size,(a,b,c,color)=>{for(const v of [a,b,c]){data[n++]=v[0]-pos[0];data[n++]=v[1]-cameraY;data[n++]=v[2]-pos[2];data[n++]=color[0];data[n++]=color[1];data[n++]=color[2]}});
+  gl.useProgram(pr);gl.uniform4f(view,sin(yaw),cos(yaw),sin(pitch),cos(pitch));gl.uniform1f(aspect,W/H);
+  for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,data.subarray(0,n));
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,24,12);
+  gl.enable(gl.DEPTH_TEST);gl.drawArrays(gl.TRIANGLES,0,n/6);gl.disableVertexAttribArray(slot);
  }
 }
 let drawGiant
