@@ -40,10 +40,15 @@ function catLocation(){
  let day=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1.3),f=clamp((day-m.start)/(m.arrive-m.start),0,1)
  let a=lot(m.from,P.k),b=lot(m.to,P.k),u=clamp((f-.15)/.73,0,1),turn=sin(u*Math.PI)*.33
  let x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u+turn
+ let dx=b.x-a.x,dz=b.z-a.z+(u>0&&u<1?.33*Math.PI*cos(u*Math.PI):0)
  let t=S.w.twister
- if(t){let g=chaseAt(t,Math.min(day,t.end??day)),blend=clamp((day-(t.end??day))/Math.max(.5,t.start+5-(t.end??day)),0,1);x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5;a={x:0,z:0};b=g}
+ if(t){
+  let g=chaseAt(t,Math.min(day,t.end??day)),prev=chaseAt(t,Math.min(day-.025,t.end??day)),blend=clamp((day-(t.end??day))/Math.max(.5,t.start+5-(t.end??day)),0,1)
+  if(blend>0){dx=x-g.x;dz=z-g.z}else if(Math.hypot(g.x-prev.x,g.z-prev.z)>.0001){dx=g.x-prev.x;dz=g.z-prev.z}
+  x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5
+ }
  let y=Math.max(0,surfaceY(x,z,P.k))
- return {m,f,x,z,y,u,dx:b.x-a.x,dz:b.z-a.z}
+ return {m,f,x,z,y,u,dx,dz}
 }
 let prints=[],lastBeat=-1,printWorld=''
 const pawUniforms=new Float32Array(40)
@@ -110,7 +115,14 @@ function guardianView(g,time,map){
  let eating=m.meal&&time-m.meal.at<1900
  if(eating)frame=11
  let jump=f>.97?sin((f-.97)/.03*Math.PI)*r*.18:0
- if(!map&&drawGiant&&!failedGL){drawGiant(state,frame,facing>0,size,jump/r,time);return}
+ if(!map){
+  const distance=Math.hypot(x-pos[0],z-pos[2])
+  if(distance>12.4)return
+  if(drawGiant&&!failedGL&&drawGiant(state,frame,facing>0,size,jump/r,time))return
+  // If the GPU model is temporarily unavailable, keep the same guardian
+  // visible using the imported 3D preview or original art, with terrain LOS.
+  if(!p||!canSee(x,y+size*.42,z))return
+ }
  if(!p)return
  g.save();g.translate(X,Y)
  disk(g,0,0,r*.39,'#26361f55',r*.112)
@@ -126,8 +138,8 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)-(map?angle:yaw),tile=yuzuModelTile(mode,step,heading,map?mapTilt:.1,map?mapRoll:0)
- if(tile){let span=map?size*scale()*1.46:r*1.46,tilt=map?mapTilt:.1,roll=map?mapRoll:0;g.drawImage(tile,-span*(.5-.45/1.46*cos(tilt)*sin(roll)),-span*(.5+.45/1.46*cos(tilt)*cos(roll))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)+(map?angle:yaw),tile=map?yuzuModelTile(mode,step,heading,mapTilt,mapRoll):importedYuzu()?.preview(mode,heading,pitch,0,time)
+ if(tile){let span=map?size*scale()*1.46:r*1.46,tilt=map?mapTilt:pitch,roll=map?mapRoll:0;g.drawImage(tile,-span*(.5-.45/1.46*cos(tilt)*sin(roll)),-span*(.5+.45/1.46*cos(tilt)*cos(roll))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -458,13 +470,12 @@ function importedYuzu(){
  return null
 }
 function giantPass(gl,program){
- const draw=yuzuModelPass(gl,program)
  return (state,frame,flip,size,jump,time)=>{
-  const dx=state.x-pos[0],dz=state.z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
-  if(forward>11.6||forward<.025)return
-  let h=Math.atan2(state.dz,state.dx),[mode,step]=yuzuPoseState(state,frame,time)
-  if(importedYuzu()?.surface(gl,{dx,dy:state.y-cameraY+jump*size,dz,size,heading:h,yaw,pitch,aspect:W/H,mode,time}))return
-  draw(mode,step,{view:[sin(yaw),cos(yaw),sin(pitch),cos(pitch)],anchor:[dx,state.y-cameraY+jump*size,dz,size],heading:[cos(h),sin(h)],settings:[W/H,1,front?1:0,0]})
+  const dx=state.x-pos[0],dz=state.z-pos[2],dy=state.y-cameraY+jump*size
+  const forward=dx*sin(yaw)+dz*cos(yaw),depth=forward*cos(pitch)+(dy+size*.45)*sin(pitch)
+  if(Math.hypot(dx,dz)>12.4||depth<-.8*size)return false
+  const h=Math.atan2(state.dz,state.dx),[mode]=yuzuPoseState(state,frame,time)
+  return !!importedYuzu()?.surface(gl,{dx,dy,dz,size,heading:h,yaw,pitch,aspect:W/H,mode,time,storm:front})
  }
 }
 // Overhead and journal use the same mesh in a lightweight orthographic
