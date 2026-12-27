@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dendropoly</title><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png"><meta property="og:title" content="Dendropoly"><meta property="og:image" content="https://dendropoly-production.up.railway.app/icon.png">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Dendropoly</title><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png"><meta property="og:title" content="Dendropoly"><meta property="og:image" content="https://dendropoly-production.up.railway.app/icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#5a816d;color:#183e35;font:14px/1.45 system-ui;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}button,select{font:inherit;font-weight:550;border:0;cursor:pointer;border-radius:9px;padding:10px 13px;color:inherit;background:#e6ebde}button:hover,button.active{background:#cfeaa1;color:#143b31}button:active{transform:translateY(1px)}button:focus-visible{outline:3px solid #edaa45}
 header,nav,aside,#tools,#feed{position:fixed;border:1px solid #ffffff4a;box-shadow:0 6px 22px #12372a22;border-radius:16px}
@@ -43,9 +43,63 @@ body.fp aside{top:auto;bottom:18px;width:246px;max-height:58%;opacity:.94}body.f
 #atlas svg{display:block;margin-bottom:6px}
 @media(max-width:740px){#atlas{bottom:auto;top:92px;left:7px;padding:7px;font-size:10px}#atlas svg{width:118px;height:43px}}
 .choosing #tools,.choosing nav,.choosing #invite,.choosing #controller{display:none}.choosing canvas{pointer-events:none}.choosing aside{top:50%;transform:translateY(-50%)}@media(max-width:740px){.choosing aside{top:auto;bottom:10px;max-height:52%;transform:none}}
+
+@media (pointer:coarse){
+ body{overscroll-behavior:none}header{top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));padding:6px;flex-wrap:wrap}header strong{font-size:19px}header span{order:5;width:100%;font-size:11px;white-space:normal}header button{min-height:40px}#controller,#traverse{display:none!important}
+ body:not(.choosing) aside,body.fp aside,body.walking aside{top:auto;left:8px;right:8px;width:auto;bottom:calc(118px + env(safe-area-inset-bottom));max-height:30dvh;padding:10px 14px;overscroll-behavior:contain;touch-action:pan-y}aside button{min-height:44px}
+ nav,body.fp nav,body.walking nav{bottom:calc(58px + env(safe-area-inset-bottom));left:8px;right:8px;max-width:none;transform:none;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start;touch-action:pan-x;scrollbar-width:none}nav button{flex:none;min-height:44px;white-space:nowrap}
+ #tools{top:112px;left:8px;max-height:42dvh;overflow:auto}#tools button{min-width:40px;min-height:40px}#atlas{display:none!important}#frontier{top:110px;max-width:90vw;white-space:normal;font-size:11px}#compass{top:90px}#feed{bottom:calc(52px + env(safe-area-inset-bottom));max-width:94vw;pointer-events:none}
+ #mobileBar{position:fixed;z-index:9;bottom:env(safe-area-inset-bottom,0px);left:0;right:0;display:flex;gap:5px;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:#102f29f5;color:#fff;justify-content:center}#mobileBar button{flex:1;min-height:44px;padding:5px 3px;font-size:12px;touch-action:none;background:#e6ebde;color:#183e35}#mobileBar button[data-mobile="grow"]{background:#cfea92}#mobileBar button[data-mobile="harvest"]{background:#e6c49b}#mobileBar button:active{background:#fff4cb}
+ #mobileStick{position:fixed;z-index:8;left:max(18px,env(safe-area-inset-left));bottom:calc(76px + env(safe-area-inset-bottom));width:112px;height:112px;border:1px solid #ffffff70;border-radius:50%;background:#102f2970;touch-action:none}#mobileStick i{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:#e0f2c9bb;pointer-events:none}
+ #mobileJump{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:8;width:66px;height:52px;background:#102f29d9;color:white;touch-action:none}
+ .mobile-clear aside,.mobile-clear nav{display:none!important}.mobile-clear #tools{display:none} .mobile-clear #compass{top:18px} .mobile-clear #frontier{top:48px}
+ .choosing #mobileBar,.choosing #mobileStick,.choosing #mobileJump{display:none!important}
+ @media(orientation:landscape) and (max-height:600px){body:not(.choosing) aside,body.fp aside,body.walking aside{left:auto;right:8px;width:min(290px,38vw);top:78px;bottom:112px;max-height:none}header span{width:auto;order:0;flex:1}#tools{top:70px;max-height:60dvh}nav,body.fp nav,body.walking nav{right:8px;left:8px}#mobileBar button{max-width:170px}}
+}
+#mobileBar[hidden],#mobileStick[hidden],#mobileJump[hidden]{display:none!important}
 </style>
 <canvas aria-label="World view"></canvas>
 <div id="frontier" hidden></div><div id="belt"></div><div id="compass"></div><div id="traverse">Wheel out　Map　　 Tab　Manage　　 L　Life　　 M　Yuzu　　 E　Scan　　 Shift　Sprint　　 Space　Jump　　 Esc　Menu</div><header><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#cfea92" stroke-width="1.6"><path d="M16 31V13M16 27Q1 26 3 10Q17 13 16 27ZM17 22Q15 4 31 3Q32 18 17 22ZM17 22L26 10M16 27L8 17"/></svg><strong>Dendropoly</strong><span id="stats">Opening world…</span><small id="live" style="color:#d4f796;white-space:nowrap">Connecting</small><button id="controller" data-op="tab" data-v="Settings" title="Connect a gamepad and press any button">○ Pad</button><button id="sound" aria-label="Toggle sound">♫ Off</button><button data-op="menu" aria-label="Main menu">☰</button><button id="invite">Invite +</button></header>
 <section id="tools"><button title="Find wildlife" aria-label="Find wildlife on map" data-op="find"><svg width="20" height="21" viewBox="0 0 20 21" fill="#d4f796"><ellipse cx="3" cy="8" rx="2" ry="3"/><ellipse cx="7.5" cy="4" rx="2" ry="3"/><ellipse cx="13" cy="4" rx="2" ry="3"/><ellipse cx="17" cy="8" rx="2" ry="3"/><path d="M4 16Q10 2 16 16Q18 22 10 19Q1 22 4 16"/></svg></button><button title="Shape terrain" data-op="tab" data-v="Terrain">△</button><button title="Rotate left" data-turn="-1">↶</button><button title="Rotate right" data-turn="1">↷</button><button title="Zoom in" data-zoom="1.18">+</button><button title="Zoom out" data-zoom=".85">−</button><button title="Soil fertility" id="soil">◩</button><button title="Center" id="center">⌖</button></section>
 <div id="atlas" hidden></div><div hidden id="pad"></div><aside id="panel">Opening your valley…</aside><nav id="dock"></nav><div id="feed" role="status"></div>
-<script>/*GAME*/</script></html>
+<script>/*GAME*/
+
+;(()=>{
+ if(!matchMedia('(pointer:coarse)').matches&&!navigator.maxTouchPoints)return;
+ const bar=document.createElement('div');bar.id='mobileBar';bar.hidden=true;
+ bar.innerHTML='<button data-mobile="grow">Develop</button><button data-mobile="harvest">Harvest</button><button data-mobile="view">Explore</button><button data-mobile="panel">Hide UI</button><button data-mobile="scan" hidden>Scan</button>';
+ const stick=document.createElement('div');stick.id='mobileStick';stick.hidden=true;stick.setAttribute('aria-label','Movement joystick');stick.innerHTML='<i></i>';
+ const jump=document.createElement('button');jump.id='mobileJump';jump.hidden=true;jump.textContent='Jump';
+ document.body.append(bar,stick,jump);
+ let clear=false,harvesting=false,stickId=null,target=null,wasHarvest=false,previousMode='',touches=new Map(),pinching=false,lastDistance=0;
+ const button=n=>bar.querySelector('[data-mobile="'+n+'"]');
+ const reset=()=>{harvesting=false;stickId=null;stick.firstChild.style.transform='';for(const k of ['KeyW','KeyS','KeyA','KeyD','Space'])keys[k]=0;stopBeam();};
+ const setClear=v=>{clear=v;document.body.classList.toggle('mobile-clear',v);button('panel').textContent=v?'Show UI':'Hide UI';if(!v)reset()};
+ const active=()=>P&&!choosing&&!cinema&&!menu.open&&!fieldGuide.open&&!frontierDialog&&!travel;
+ bar.addEventListener('click',e=>{let a=e.target.dataset.mobile;if(!active())return;if(a==='grow')follow();if(a==='view'){reset();setClear(false);startView()}if(a==='panel')setClear(!clear);if(a==='scan'&&P.mode==='surface')send('scan')});
+ button('harvest').addEventListener('pointerdown',e=>{if(!active())return;e.preventDefault();button('harvest').setPointerCapture(e.pointerId);harvesting=true;});
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])button('harvest').addEventListener(ev,()=>{harvesting=false;stopBeam()});
+ function moveStick(e){let b=stick.getBoundingClientRect(),x=(e.clientX-b.left-b.width/2)/40,y=(e.clientY-b.top-b.height/2)/40,n=Math.max(1,Math.hypot(x,y));x/=n;y/=n;stick.firstChild.style.transform='translate('+x*35+'px,'+y*35+'px)';keys.KeyW=Math.max(0,-y);keys.KeyS=Math.max(0,y);keys.KeyA=Math.max(0,-x);keys.KeyD=Math.max(0,x)}
+ stick.addEventListener('pointerdown',e=>{e.preventDefault();stickId=e.pointerId;stick.setPointerCapture(stickId);moveStick(e)});
+ stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e)});
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(ev,()=>{stickId=null;stick.firstChild.style.transform='';for(const k of ['KeyW','KeyS','KeyA','KeyD'])keys[k]=0});
+ jump.addEventListener('pointerdown',e=>{e.preventDefault();jumpBuffer=.16});
+ function cancelMap(){drag=null;held=null;lookDrag=null;canvas.style.transform=cache.style.transform='';canvas.style.cursor=''}
+ canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!active())return;touches.set(e.pointerId,[e.clientX,e.clientY]);if(P.mode==='map'){target=[e.clientX,e.clientY];if(touches.size===2){pinching=true;cancelMap();let [a,b]=[...touches.values()];lastDistance=Math.hypot(a[0]-b[0],a[1]-b[1]);canvas.setPointerCapture(e.pointerId);e.stopImmediatePropagation()}}},true);
+ canvas.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'||!touches.has(e.pointerId)||!active())return;let old=touches.get(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);if(pinching){e.stopImmediatePropagation();if(touches.size===2){let [a,b]=[...touches.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(lastDistance>0&&!wide){zoom=clamp(zoom*d/lastDistance,.5,3.25);dirty=true}lastDistance=d}return}if(P.mode!=='map'){turnView((e.clientX-old[0])*.005,(old[1]-e.clientY)*.005);lookDrag=null;e.stopImmediatePropagation()}else target=[e.clientX,e.clientY]},true);
+ for(const ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,e=>{if(e.pointerType!=='touch')return;touches.delete(e.pointerId);if(pinching){e.stopImmediatePropagation();cancelMap();if(!touches.size)pinching=false}},true);
+ window.addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+ // Reuse the simulation's existing per-frame beam and movement logic.
+ const original=gamepad;gamepad=function(dt,now,device){original(dt,now,device);let ok=active(),mode=P?.mode||'',walk=ok&&mode!=='map'&&clear;
+ bar.hidden=!ok;stick.hidden=!walk;jump.hidden=!walk||mode!=='surface';
+ if(mode!==previousMode){previousMode=mode;target=null;setClear(false)}
+ button('view').textContent=mode==='map'?'Explore':'Map';button('scan').hidden=mode!=='surface';button('harvest').hidden=mode==='flight';button('grow').hidden=mode==='flight';
+ if(!ok||padActive){if(harvesting||stickId!==null)reset();return}
+ if(harvesting){if(mode==='map'){if(!target)target=[W*.5,H*.36];mapPointerMode=true;updateMapPointer(0,0,dt);mapPointerX=target[0];mapPointerY=target[1];updateMapPointer(0,0,dt)}operateBeam('harvest',now);wasHarvest=true}else if(wasHarvest){stopBeam();wasHarvest=false}
+ };
+ // Lower the default pixel budget on phones while retaining the quality setting.
+ quality=Math.min(quality,.7);resize();
+ const launch=()=>{let el=document.querySelector('#launchControls');if(el&&!el.dataset.mobile){el.dataset.mobile='1';el.innerHTML='<small>Touch controls</small><p>Tap land to select · Drag to pan · Pinch to zoom · Develop to advance · Hold Harvest to dismantle.</p><div id="controllerOption" hidden></div>'}};
+ launch();new MutationObserver(launch).observe(panel,{childList:true});
+})();
+</script></html>
