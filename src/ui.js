@@ -272,8 +272,9 @@ onkeydown=e=>{
  }
  if(e.code==='KeyG'&&P?.mode==='map'&&!choosing&&!cinema&&!e.repeat)harvestHere()
  if(e.code==='KeyF')attack();if(!e.repeat&&e.code==='KeyE'&&P?.mode==='surface')send('scan');if(e.target.tagName!=='SELECT')keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{keys={};edgeTurn=0}
-let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('watch')&&!params.has('world')
-if(params.has('watch'))watchStart();else if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
+let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('world')
+if(params.has('watch')){let u=new URL(location.href);u.searchParams.delete('watch');history.replaceState(null,'',u)}
+if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
 setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden){let moving=P.mode!=='map'&&P.ride==null&&(P.mode==='surface'||pos.some((x,i)=>x!==P.pos[i]));send(moving?'move':'sync',moving?{v:pos.slice()}:{}) }},650)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('sync')})
 canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
