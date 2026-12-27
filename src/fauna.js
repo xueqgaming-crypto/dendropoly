@@ -19,6 +19,21 @@ function loadExternalWildlifeSkins(){
   };img.src='/wildlife-'+type;
  }
 }
+// Actual authored skeletal asset, baked on demand once per session. The existing
+// herd engine continues to select the same row/frame and world position.
+async function installRiggedWildlife(){
+ if(externalWildlifeSkins.has('deer'))return;
+ try{
+  const module=await import('/wildlife-model-baker.js');
+  const canvas=await module.bakeDeer(wildlifeFrames.deer,(frame,row)=>spriteMetrics('deer',frame,1,row)[2]);
+  if(externalWildlifeSkins.has('deer'))return;
+  const g=wildlifeSheet.getContext('2d');
+  for(const row of wildlifeFrames.deer)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);g.clearRect(x,y,w,h);g.drawImage(canvas,x,y,w,h,x,y,w,h)}
+  externalWildlifeSkins.add('deer');wildlifeAtlasVersion++;
+  console.info('Dendropoly: rigged Quaternius deer appearance installed');
+ }catch(e){console.warn('Rigged deer unavailable; retaining wildlife fallback',e.message)}
+}
+setTimeout(installRiggedWildlife,2600)
 function paintOrganism(g,type,row,phase){
  const t=phase*Math.PI*2,move=row===1||row===2||type==='cougar'&&row===3,run=row===2,feed=row===3,rest=row===4
  const colors={rabbit:['#795034','#bb8e60','#ead7b4'],deer:['#714021','#b8783f','#f2d5a0'],bear:['#35231c','#825536','#bd8953'],cougar:['#85512d','#c8935e','#f3d9af'],heron:['#324557','#829eb1','#e8edf0'],fish:['#355b54','#789b83','#e7cf91']}

@@ -3,6 +3,8 @@ const reply=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
 export default {async fetch(req,env){
  const path=new URL(req.url).pathname
  if(path==='/')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'no-referrer','Cache-Control':'no-store'}})
+ if(path==='/wildlife-model-baker.js')return new Response(modelBaker||'',{status:modelBaker?200:404,headers:{'Content-Type':'text/javascript;charset=utf-8','Cache-Control':'no-cache'}})
+ if(Object.hasOwn(wildlifeModels,path))return new Response(Uint8Array.from(atob(wildlifeModels[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'model/gltf-binary','Cache-Control':'public,max-age=3600'}})
  if(Object.hasOwn(crewArt,path))return new Response(Uint8Array.from(atob(crewArt[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
  if(path==='/icon.png')return brandIcon?new Response(Uint8Array.from(atob(brandIcon),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}}):new Response('',{status:404})
  if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'no-cache'}})
