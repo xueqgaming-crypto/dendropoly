@@ -382,3 +382,15 @@ function termitePosition(a,j,time,w){
  const x=clamp(tx(a.site)+.5+Math.cos(angle)*dist,MIN+.02,MAX-.02),z=clamp(tz(a.site)+.5+Math.sin(angle)*dist,MIN+.02,MAX-.02);
  return [x,Math.max(0,elevation(x,z,a.k,w.tiles))+.07,z]
 }
+
+ // Unity is a fictional gravitational engineering project, not a real-world mass model.
+ const unityOffsets=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1],[2,0],[-2,0],[0,2],[0,-2]];
+ function unitySites(center){return unityOffsets.map(([x,z])=>indexAt(tx(center)+x,tz(center)+z))}
+ function unityAvailable(w,p){return p.era>=4&&counts(w,p.id).land>=12&&!w.unity&&!w.singularity}
+ function unityCenter(w,p){let own=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===p.id),home=own[0]??spawn[p.id],best=null,score=Infinity;
+ for(let z=MIN+2;z<MAX-2;z++)for(let x=MIN+2;x<MAX-2;x++){let i=indexAt(x,z),sites=unitySites(i);if(!sites.every(j=>validPlot(j)&&lot(j,p.k).h>.08&&!w.houses?.[j]&&!w.tiles[j]?.yard&&(!w.tiles[j]||w.tiles[j].id===p.id)&&!spawn.includes(j)))continue;
+ let d=Math.hypot(x-tx(home),z-tz(home))+sites.filter(j=>w.tiles[j]?.kind&&w.tiles[j].kind!=='plot').length*3;
+ if(d<score){score=d;best=i}}
+ return best}
+ function unityCost(n){return n===0?{ore:8,data:4}:{ore:2,wood:2}}
+ function unityNext(w){let u=w.unity;if(!u)return null;return unitySites(u.center).find(j=>!u.nodes.includes(j))}
