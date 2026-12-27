@@ -192,7 +192,7 @@ function actCore(s,p,a,now){
  let q=Math.floor(n*stage/6)-Math.floor(n*(stage-1)/6)
  if(q)gains[r]=q
  }
- if(stage===3){t.kind='plot';delete t.stripped;delete t.built}
+ if(stage===3){t.rebuildKind=t.kind;t.kind='plot';delete t.stripped;delete t.built}
  }
  for(let key in gains)b[key]+=gains[key]
  let patch=w.picked[i];patch.day=s.day;patch.until=s.day+20;patch.recover=s.day+5;patch.rev++;patch.cut=0;patch.animal=null
@@ -244,7 +244,8 @@ function actCore(s,p,a,now){
  switch(op){
  case 'renew':{
  tile();access()
- check(a.beam==='grow'&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&strain(w,i)>0,'Aim at harvested land to regenerate it')
+ check(a.beam==='grow'&&(t.stripped||['plot','grove','bloom','pool','trail'].includes(t.kind)&&strain(w,i)>0),'Aim at harvested land to regenerate it')
+ if(t.stripped){pay({wood:2});t.stripped--;if(!t.stripped)delete t.stripped;if(w.picked[i]){w.picked[i].stress=Math.max(1,w.picked[i].stress-1);w.picked[i].rev=(w.picked[i].rev||0)+1}break}
  pay({seed:1})
  let patch=w.picked[i],old=patch.stress??1,next=Math.max(0,old-2)
  if(!next)delete w.picked[i]
@@ -322,7 +323,7 @@ function actCore(s,p,a,now){
  pay({[r]:price})
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;t.kind=v;t.built=s.day;break}
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
