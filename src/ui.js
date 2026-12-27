@@ -118,6 +118,7 @@ function openSpaceDecision(){
 async function send(op='sync',opts={}){
  if((op==='next'&&spaceInvitationDue()||op==='fly'&&P&&!P.launched)&&P?.spaceChoice!=='accepted'){openSpaceDecision();return}
 
+ if(S?.w?.singularity?.choice==='rebirth'&&!['sync','completeRebirth','join'].includes(op))return;
  if(cinema||choosing||menu.open&&!['pause','resume'].includes(op)){
  if(opts.controllerZoom)finishTravel(false)
  if(opts.wheel)changingView=false
@@ -137,13 +138,14 @@ async function send(op='sync',opts={}){
  code=data.code;localStorage.recent=code;localStorage['d-'+code]=data.p.key
  history.replaceState(null,'','?world='+code)
  }
- let changed=P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew)!==JSON.stringify(data.crew)
+ let reborn=(data.p.rebirths||0)>(P?.rebirths||0);if(reborn)valleySeed=data.seed||0;
+ let changed=reborn||P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew)!==JSON.stringify(data.crew)
  if(data.w?.termites?.[data.p.id]&&!S?.w?.termites?.[data.p.id])tell('Termite invasion! Use LT or aim and press G.');
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
  let landChanged=JSON.stringify(S?.w?.erased)!==JSON.stringify(data.w?.erased)||JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
- if(landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
+ if(reborn||landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
  dirty=true;worldRevision++;terrainTiles={...data.w?.wildGrowth,...data.w?.marks,...data.w?.tiles}
  }
  if(JSON.stringify(S?.w?.miso)!==JSON.stringify(data.w?.miso))refresh=true
@@ -159,6 +161,8 @@ async function send(op='sync',opts={}){
  if(!S?.w?.singularity&&data.w?.singularity)tell('Gravitational instability detected');
  if(!S?.w?.aftermath&&data.w?.aftermath){dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
  S=data;P=data.p
+ if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
+ updateSingularityPrompt();
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
@@ -305,7 +309,7 @@ document.onclick=e=>{
  }
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
- if(op==='unityStart'||op==='unityCancel')return send(op,{})
+ if(['unityStart','unityCancel','singularityObserve','singularityRebirth'].includes(op))return send(op,{})
  if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
  if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
@@ -438,4 +442,13 @@ function previewValley(){
 function fireTermite(pest){
  if(busy||menu.open||choosing)return;
  const at=performance.now();stewardshipBeam={kind:'harvest',point:pest,at};beamNext=at+500;send('termiteLaser',{i:pest.j,owner:pest.owner,swarm:pest.swarm,beam:'harvest'})
+}
+
+function updateSingularityPrompt(){
+ let a=S?.w?.singularity,existing=document.getElementById('singularityPrompt');
+ if(!a||a.done||a.choice||S.w.unity?.owner!==P.id){existing?.remove();return}
+ if(existing)return;
+ let modal=document.createElement('div');modal.id='singularityPrompt';modal.style.cssText='position:fixed;z-index:9998;left:50%;top:12%;transform:translateX(-50%);width:min(420px,90vw);background:#10151aee;color:#fff1d4;border:1px solid #a68e65;padding:20px;border-radius:12px;box-shadow:0 8px 40px #0008';
+ modal.innerHTML='<h2>Singularity outcome</h2><p>Observe the collapse and rebuild in the icy aftermath, or fast-forward through cosmic erasure into a new barren world.</p>'+btn('Observe collapse','singularityObserve','','main')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
+ document.body.append(modal);
 }
