@@ -50,7 +50,7 @@ async function send(op='sync',opts={}){
  if(refresh)populate()
  if(op==='relocate'&&!data.error)tell(names[opts.v]+' moved to '+sector(opts.i))
  $('live').textContent='● Live'
- if(op==='claim'&&!data.error)selected=opts.i
+ if(['claim','buy'].includes(op)&&!data.error&&validPlot(opts.i))selected=opts.i
  if(op==='claim'&&!data.error)tell('Claimed '+sector(opts.i)+' • '+regions[biome(opts.i,P.k)][0])
  if(op==='feed'&&!data.error){watching=null;tell('♥ Miso ate '+(names[opts.v]||web[opts.v]?.[0])+' • +1 blessing strength')}
  if(op==='earth'&&!data.error)tell('Terrain saved • '+opts.v)
