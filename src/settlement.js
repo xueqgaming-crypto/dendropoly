@@ -87,8 +87,9 @@ function researcher(g,j,t,speed,facing){
 }
 function residentCount(w,p){
  if(!w||!p)return 0
- let homes=Object.values(w.tiles).filter(t=>t.id===p.id&&t.kind==='home'&&!t.stripped).length
- return p.genesis?Math.min(32,Math.max(2,Math.floor(p.pop||0)),Math.max(2,homes*12)):Math.min(32,Math.max(0,Math.floor(p.pop||0)),homes*12)
+ let buildings=Object.values(w.tiles).filter(t=>t.id===p.id&&!t.stripped&&!t.ash&&['home','lab','sun','mill','tower','port','relay','ark','cloud','nexus','barracks'].includes(t.kind)),homes=buildings.filter(t=>t.kind==='home').length;
+ if(!buildings.length&&!p.genesis)return 0;
+ return Math.min(32,Math.max(p.genesis?2:0,Math.min(8,buildings.length*2),Math.min(homes*12,Math.floor(p.pop||0))))
 }
 function crewCards(){
  if(!residentCount(S.w,P))return ''
@@ -98,14 +99,14 @@ function village(g,map,now){
  if(!S.w)return
  let lots=Object.entries(S.w.tiles).filter(([,t])=>t.id===P.id)
  let recent=lots.filter(([,t])=>S.day-t.built<3)
- let routes=lots.flatMap(([i,t])=>streets(+i,t))
- if(!routes.length&&P.genesis)for(let [i] of lots){let x=tx(+i),z=tz(+i);routes.push([x+.15,z+.18,x+.85,z+.18])}
+ let routes=lots.filter(([,t])=>!t.stripped&&!t.ash).flatMap(([i,t])=>streets(+i,t))
+ if(!routes.length&&residentCount(S.w,P))for(let [i] of lots.filter(([,t])=>!t.stripped&&!t.ash)){let x=tx(+i),z=tz(+i);routes.push([x+.15,z+.18,x+.85,z+.18])}
  if(!routes.length)return
  civilianHits=[];
  let time=now*.001,people=[],residents=residentCount(S.w,P)
  // Paths alone do not attract people; only occupied, intact housing does.
  let homes=lots.filter(([,t])=>t.kind==='home'&&!t.stripped)
- let entrances=homes.flatMap(([i,t])=>streets(+i,t).slice(-1))
+ let entrances=homes.flatMap(([i,t])=>{let x=tx(+i),z=tz(+i);return [[x+.13,z+.13,x+.87,z+.13],[x+.87,z+.18,x+.87,z+.83]]})
  for(let j=0;j<residents;j++){
  let [a,b,c,d]=(j<entrances.length?entrances[j]:routes[j%routes.length]),len=Math.hypot(c-a,d-b)
  let cycle=time*(.16+.037*rand(j))/(.8+len)+j*2.4,part=.5+.73*sin(cycle)
@@ -113,9 +114,9 @@ function village(g,map,now){
  let x=a+f*(c-a)+(a===c?.017*cos(j*2):0),z=b+f*(d-b)+(b===d?.018*sin(j*2):0)
  let h=Math.max(0,surfaceY(x,z,P.k))+.01,p=project(x,h,z)
  if(!p||!map&&(p[2]<.061||p[2]>12||!canSee(x,h+.07,z)))continue
- let size=(map?Math.max(23,scale()*.32):W*.085/p[2])*fieldCrew[j%8][9]
+ let character=[0,3,1,2,4,5,6,7][j%8];let size=(map?Math.max(28,scale()*.38):W*.085/p[2])*fieldCrew[character][10]
  let look=Math.sign(cos(cycle)*((c-a)*cos(map?angle:yaw)-(d-b)*sin(map?angle:yaw)))||1
- people.push({j,p,size,look,walk,beat:time+j*.39,speed})
+ people.push({j:character,p,size,look,walk,beat:time+j*.39,speed})
  }
  people.sort((a,b)=>map?a.p[1]-b.p[1]:b.p[2]-a.p[2])
  for(let {j,p,size,look,beat,speed} of people){
