@@ -97,6 +97,7 @@ function act(s,p,a,now){
  const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(!!a.animal||strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
  actCore(s,p,a,now)
  if(cost)p.beamReserve=charge-cost
+ if(a.op==='harvest'&&(p.harvest?.n||0)!==oldHarvest){let gain=Object.values(p.harvest.yieldBag||{}).reduce((n,v)=>n+Math.max(0,v),0);p.harvestPoints=(p.harvestPoints||0)+gain;}
  if(productive&&(p.harvest?.n||0)!==oldHarvest){
  p.beamReserve=Math.min(6,charge+2);p.beamHarvestEra=p.era
  }
@@ -136,13 +137,13 @@ function actCore(s,p,a,now){
  const targets=[[0,0],[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z)).filter(j=>{let q=w.tiles[j];return q?.id===p.id&&allowed.includes(q.kind)&&!q.yard&&!w.houses?.[j]&&(q.excavation||0)<1.6});
  check(targets.length,'Aim at your open land or habitat');
  for(let j of targets){let q=w.tiles[j];q.excavation=Math.min(1.6,(q.excavation||0)+.25);q.kind='plot';delete q.grade;delete q.flat;delete q.track;delete q.burrow;delete q.growth;}
- p.excavateAt=now;connectExcavations(w,p.k);return
+ p.excavateAt=now;p.harvestPoints=(p.harvestPoints||0)+targets.length;connectExcavations(w,p.k);return
  }
  if(op==='fortify'){
   check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
  }
  if(op==='termiteLaser'){
-  check(w&&['map','surface'].includes(m)&&a.beam==='harvest','Use harvest laser');let swarm=w.termites?.[a.owner];check(swarm&&swarm.id===a.swarm&&Number.isInteger(i)&&swarm.hp[i]>0,'Termite target gone');check(now-(p.termiteShot||0)>=350,'Laser recharging');p.termiteShot=now;swarm.hp[i]=0;if(!swarm.hp.some(Boolean)){delete w.termites[a.owner];p.coins=Math.min(500,p.coins+4);p.notice='Termites eliminated · +4 credits'}return
+  check(w&&['map','surface'].includes(m)&&a.beam==='harvest','Use harvest laser');let swarm=w.termites?.[a.owner];check(swarm&&swarm.id===a.swarm&&Number.isInteger(i)&&swarm.hp[i]>0,'Termite target gone');check(now-(p.termiteShot||0)>=350,'Laser recharging');p.termiteShot=now;p.harvestPoints=(p.harvestPoints||0)+1;swarm.hp[i]=0;if(!swarm.hp.some(Boolean)){delete w.termites[a.owner];p.coins=Math.min(500,p.coins+4);p.notice='Termites eliminated · +4 credits'}return
  }
  if(op==='spaceChoice'){check(w&&p.era>=5&&['accepted','later'].includes(v),'Reach the technological frontier first');if(v==='later')p.groundPromptAt=Math.min(terrestrialStages.length+1,terrestrialTier(p)+3);p.spaceChoice=v;return}
  if(w?.houses?.[i]&&['earth','land','build'].includes(op))check(false,'Remove the building plot first')
