@@ -73,7 +73,8 @@ function ground(g){
  {
  let shore=Math.abs(h)<.78
  if(shore&&map)a=Math.max(a,motion?2:5)
- let hue=[96,53,112,151][biome(i,k)]+(k%4)*6,L=40+sin(x*.81+z*.48)*5+R(1)*5
+ let meadow=.55*sin(x*1.71+z*.83+valleySeed)+.45*cos(z*1.91-x*.72)
+ let hue=[96,53,112,151][biome(i,k)]+(k%4)*6+meadow*13,L=40+sin(x*.81+z*.48)*5+R(1)*5+meadow*4
  for(let u=0;u<a;u++)for(let v=0;v<a;v++){
  let corners=[[0,0],[1,0],[1,1],[0,1]].map(([j,l])=>{let X=x+(u+j)/a,Z=z+(v+l)/a;return [X,groundY(X,Z,k),Z]})
  let points=corners.map(([X,Y,Z])=>project(X,Math.max(0,Y),Z))
