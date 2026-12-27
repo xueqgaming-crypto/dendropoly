@@ -556,6 +556,7 @@ function drawStewardshipBeam(g,now){
  if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
  drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
  if(b.point&&!grow&&b.kind!=='excavate')drawCutDebris(g,now,X,Y,bright,color)
+ if(b.kind==='excavate')drawTerrainImpact(g,now,X,Y,b.point)
 
  if(b.point&&grow){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),phase,phase+4.7);g.stroke();g.beginPath();g.arc(X,Y,19+3*cos(phase),-phase,-phase+3.8);g.stroke();let flare=g.createRadialGradient(X,Y,0,X,Y,24);flare.addColorStop(0,bright);flare.addColorStop(.2,color);flare.addColorStop(1,'transparent');g.fillStyle=flare;g.fillRect(X-24,Y-24,48,48)
@@ -607,7 +608,7 @@ function drawStewardshipBeam(g,now){
  },true)
  window.addEventListener('keydown',e=>{
  if(!desktopEligible()||!['KeyQ','KeyE','KeyV'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':e.code==='KeyE'?'fauna':'excavate';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(e.code==='KeyV'){document.getElementById('terrainOffer')?.remove();equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  },true)
  window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyE'&&desktopLife==='fauna')||(e.code==='KeyV'&&desktopLife==='excavate')){desktopLife=null;stopBeam();hideMapPointer()}},true)
  window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
@@ -865,10 +866,17 @@ function operateTerrainBeam(now){
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);
  clearCut();stewardshipBeam={kind:'excavate',point,at:now};
  if(!point||busy||now<beamNext)return;
- let t=S.w.tiles[point.i];if(!t||t.id!==P.id||(!S.w.erased?.[point.i]&&t.excavation==null)||t.yard||S.w.houses?.[point.i]||(t.excavation||0)>=1.6){beamHint('Excavate a fully harvested owned parcel',now);return}
+ let t=S.w.tiles[point.i];if(t&&(t.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared||t.yard||S.w.houses?.[point.i]||!['plot','grove','bloom','trail','pool','den'].includes(t.kind)||(t.excavation||0)>=8)){beamHint('Aim at open terrain',now);return}
  beamNext=now+650;send('excavate',{i:point.i,precise:true});
 }
 function equipTerrainTool(tool){
  terrainTool=tool==='excavate'?'excavate':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
- tell(terrainTool==='excavate'?'Terrain dematerializer equipped · Hold LT / right mouse to excavate':'Harvest laser equipped');render()
+ tell(terrainTool==='excavate'?'Terrain dematerializer equipped · Hold LT / right mouse to excavate · V to switch':'Harvest laser equipped');render()
+}
+
+function drawTerrainImpact(g,now,X,Y,p){
+ let t=now*.008,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.15,project(p.x,p.y,p.z)?.[2]||1))*.22,9,48);
+ g.save();g.globalCompositeOperation='screen';let glow=g.createRadialGradient(X,Y,0,X,Y,r);glow.addColorStop(0,'#f1ffff');glow.addColorStop(.25,'#7fe5ffb0');glow.addColorStop(1,'#2bc4ff00');g.fillStyle=glow;g.fillRect(X-r,Y-r,r*2,r*2);
+ if(!reduce){if(now-lastCutParticle>65){lastCutParticle=now;emitBurnBits(p,now,5)}for(let j=0;j<9;j++){let a=j*2.4+t,rad=r*(.2+.65*rand(j+Math.floor(t)));g.fillStyle=j%2?'#a6f5ff':'#e4fbff';let xx=X+cos(a)*rad,yy=Y+sin(a)*rad*.5-r*rand(j+12)*.4;g.fillRect(xx,yy,2,2)}}
+ g.strokeStyle='#a5edff';g.lineWidth=1.4;g.beginPath();g.ellipse(X,Y,r*.75,r*.35,0,t,t+Math.PI*1.65);g.stroke();g.globalCompositeOperation='source-over';g.textAlign='center';g.font='600 11px system-ui';g.fillStyle='#c6f7ff';g.fillText('DEMATERIALIZE · '+((S.w.tiles[p.i]?.excavation||0)*20).toFixed(0)+' m',X,Y-r-8);g.restore();
 }
