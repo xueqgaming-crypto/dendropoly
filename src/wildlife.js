@@ -30,7 +30,7 @@ function populate(){
  residents.push({type,x:m?.x??l.x,z:m?.z??l.z,seed:50000+Object.keys(habitats).indexOf(type)*1000+j,site:i,ordinal:j,migration:m,born:m?.born})
  }
  }
- residents=residents.filter(a=>!a.wild||!w.miso?.away?.[a.seed])
+ residents=residents.filter(a=>!a.wild||(!w.miso?.away?.[a.seed]&&!(!w.singularity?.done&&w.singularity?.wildLost?.[a.seed])))
  const active=new Set(residents.map(a=>P.k+'-'+a.type+'-'+a.seed))
  for(let key of animalTurns.keys())if(!active.has(key))animalTurns.delete(key)
  const alive=b=>active.has(P.k+'-'+b.type+'-'+b.a.seed)
@@ -294,6 +294,16 @@ function herdPositions(time){
  }
  return cache
 }
+// Continuous world-space suction ahead of the authoritative destruction front.
+function wildlifeGravity(x,z,time,seed){
+ const a=S.w?.singularity;if(!a||a.done||a.choice==='rebirth'||a.choice==='tundra')return null
+ const day=S.day+clamp((time-S.tick)/5000,0,1),e=gravityEnvelope(a,day)
+ const dx=x-e.x,dz=z-e.z,d=Math.hypot(dx,dz),reach=e.radius+2.8
+ if(d>reach||d<.001)return null
+ const t=easeTravel(clamp((reach-d)/2.8,0,1)),q=Math.atan2(dz,dx)+t*.75
+ const pull=Math.min(.68,t*.53),radius=Math.max(e.horizon*.70,d*(1-pull))
+ return {x:e.x+cos(q)*radius,z:e.z+sin(q)*radius,lift:t*t*.45,scale:1-t*.30,spin:t*.7,amount:t,heading:q+Math.PI*.82}
+}
 function fauna(g,time,map){
  let list=[],over
  if(!residents.length){
@@ -317,6 +327,8 @@ function fauna(g,time,map){
  }else if(zone!=='land')continue
  }
  if(!map&&type==='fish'&&Math.hypot(x-pos[0],z-pos[2])>3.6)continue
+ const suction=wildlifeGravity(x,z,time,a.seed)
+ if(suction){x=suction.x;z=suction.z;h=surfaceY(x,z,P.k);y+=suction.lift;activity='Caught in gravity'}
 
  let p=project(x,Math.max(0,h)+y,z)
  if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
@@ -324,11 +336,13 @@ function fauna(g,time,map){
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
  if(a.born&&time<a.born)continue
  let birth=a.born?clamp((time-a.born)/1100,.06,1):1,birthScale=birth*birth*(3-2*birth)*animalCutScale(a,performance.now())
+ if(suction)birthScale*=suction.scale
  if(type==='deer'&&familyRows(a)===fawnRows)birthScale*=.64
  if(type==='bear'&&!a.wild&&a.ordinal%5===4)birthScale*=.58
  let r=(map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2]))*birthScale
  if(a.born&&time-a.born<2100){let f=clamp((time-a.born)/2100,0,1);g.save();g.globalAlpha=(1-f)*.8;g.strokeStyle='#d8ffb4';g.lineWidth=1.4;g.beginPath();g.ellipse(p[0],p[1],Math.max(3,r*(.7+1.4*f)),Math.max(1.5,r*(.3+.5*f)),0,0,tau);g.stroke();if(!reduce)for(let j=0;j<7;j++){let q=j*2.399+f*3,rr=(.5+f)*Math.max(5,r);disk(g,p[0]+cos(q)*rr,p[1]+sin(q)*rr*.45-r*f*.8,1.3*(1-f)+.5,j%2?'#c8ffa8':'#fff1a4')}g.restore()}
  let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
+ if(suction){dx=cos(suction.heading)*.11;dz=sin(suction.heading)*.11;dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)}
  let moving=clamp(Math.hypot(dx,dz)*52,0,1)
  let X=p[0],Y=p[1]-r*(type==='rabbit'?.55:type==='fish'?0:1)
  let size=map?r/scale():animalSize[type]*birthScale
@@ -351,6 +365,7 @@ function fauna(g,time,map){
  slope=clamp(Math.atan2(surfaceY(x+u,z+v,P.k)-surfaceY(x-u,z-v,P.k),animalSize[type]*1.26),-.54,.54)
  }
  if(old){slope=old.slope+(slope-old.slope)*(1-Math.exp(-dt*11));bank=old.bank+(bank-old.bank)*(1-Math.exp(-dt*6))}
+ if(suction){heading=suction.heading;slope+=suction.spin*.42;bank+=suction.spin*.62}
  let sprite=null
  if(type==='worm'||type==='flea'){
   const stroke=Math.floor(time*(type==='worm'?.004:.011)+a.seed)%6
@@ -375,7 +390,7 @@ function fauna(g,time,map){
  // Preserve ecological behavior for the articulated material renderer; sprite state is presentation only.
  }
  animalTurns.set(key,{x,z,time,heading,gait,moving,slope,bank,sprite})
- list.push({X,Y,foot:p[1],sprite,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank})
+ list.push({X,Y,foot:p[1],sprite,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank,suction})
  }
  list.sort((a,b)=>map?a.foot-b.foot:b.depth-a.depth)
  for(let {x,z,r,lift,type,sprite} of list){
@@ -385,7 +400,8 @@ function fauna(g,time,map){
  if(q)disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
  }
  renderedAnimals=wildModels(g,list.filter(b=>!animalSliceProgress(b.a,performance.now())),time,map)
- beamAnimals=list;if(map)visibleAnimals=list
+ beamAnimals=list.filter(b=>!b.suction||b.suction.amount<.45);if(map)visibleAnimals=beamAnimals
+ if(!reduce)for(const b of list){if(!b.suction||b.suction.amount<.12)continue;const t=b.suction.amount;g.save();g.globalAlpha=t*.65;g.strokeStyle='#ffd2a0';g.lineWidth=Math.max(.6,b.r*.055);for(let j=0;j<5;j++){const q=(time*.0014+rand(b.seed+j*13))%1,dx=cos(b.heading)*b.r*q*2,dy=(rand(b.seed+j*31)-.5)*b.r;g.beginPath();g.moveTo(b.X-dx,b.Y+dy);g.lineTo(b.X-dx*1.5,b.Y+dy-b.r*.13);g.stroke()}g.restore()}
  for(let {X,Y,foot,sprite,slope,r,type,dir,moving,a,lift:y} of list){
  let cut=animalSliceProgress(a,performance.now());if(cut>0){drawAnimalHarvestSplit(g,{X,Y,foot,sprite,slope,r,type,dir,moving,a},cut,time);continue}
  if(!renderedAnimals&&sprite&&wildlifeSheet.naturalWidth){
