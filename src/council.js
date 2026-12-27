@@ -1,5 +1,5 @@
 function costText(cost){return Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')}
-function recommend({p,w,colonies,day}){
+function recommend({p,w,colonies,day,selected}){
  let e=p.era,b=p.bag,k=p.k,u=w?.life,c=w&&counts(w,p.id),own=Object.keys(w?.tiles||{}).map(Number).filter(i=>w.tiles[i].id===p.id)
  let step=(label,op,opts={},why='')=>({label,op,opts,why}),wait=label=>step(label,'wait')
  if(p.ride!=null)return wait('Your pilot controls the ship')
@@ -20,7 +20,7 @@ function recommend({p,w,colonies,day}){
  let why='Need '+n+' '+r+' · '+b[r]+' stored'
  if((p.flow?.[r]||0)>0)return wait(why+' · +'+p.flow[r]+'/day')
  if(r==='ore'){
- let i=own.find(i=>!w.tiles[i].mined)
+ let i=Number.isInteger(selected)?own.find(i=>i===selected&&!w.tiles[i].mined):own.find(i=>!w.tiles[i].mined)
  if(i!=null&&w.health>=50)return step('Mine '+(5+lot(i,k).ore)+' ore','mine',{i},why+' · −6 purity, −5 soil')
  }
  if(['seed','food','wood'].includes(r)&&day>=(p.forage||0))return step('Forage for supplies','forage',{},why)
@@ -52,6 +52,13 @@ function recommend({p,w,colonies,day}){
  }
  let i=own.filter(i=>w.tiles[i].kind==='plot'&&!w.houses?.[i]&&!w.tiles[i].yard).sort((a,b)=>fit(a)-fit(b))[0]
  let name=plans[v][0],cost=plans[v][2]
+ if(Number.isInteger(selected)){
+ let t=w.tiles[selected]
+ if(t?.id===p.id&&t.kind==='plot'&&!w.houses?.[selected]&&!t.yard)return need(cost)||step('Build '+name,'build',{i:selected,v},costText(cost))
+ if(t||!validPlot(selected)||lot(selected,k).h<=0||spawn.some((x,j)=>x===selected&&j!==p.id)||!(selected===spawn[p.id]||canExpand(w,selected,k)))return wait('Select an available dry parcel or your empty plot for '+name)
+ let r=['seed','wood','food'].sort((x,y)=>b[y]-b[x])[0],price=Math.ceil(lot(selected,k).cost*({seed:1.25,wood:1,food:.65})[r])
+ return need({[r]:price})||step('Claim land · −'+price+' '+r,'buy',{i:selected,r},'For '+name)
+ }
  if(i!=null)return need(cost)||step('Build '+name,'build',{i,v},costText(cost))
  let home=own.find(j=>w.tiles[j].kind==='home')??own[0]??spawn[p.id],best=Infinity
  for(let j=0;j<(i==null?4446:324);j++){
