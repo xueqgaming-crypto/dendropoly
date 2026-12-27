@@ -223,7 +223,7 @@ function act(s,p,a,now){
  check(m==='surface'&&['stock','nursery'].includes(op)&&validPlot(i)&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Aim at nearby habitat')
  access()
  check(Object.hasOwn(web,v)&&(!web[v][1]||web[v][1]===t.kind),'Aim at suitable habitat')
- check((['fungus','oak','clover','algae'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
+ check((['fungus','oak','clover','algae','worm','bee','flea'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
  }
  switch(op){
  case 'policy':check([...jobs,'balanced'].includes(v),'Choose a workforce');p.policy=v;break
@@ -269,9 +269,19 @@ function act(s,p,a,now){
  case 'stock':{
  check(c.land&&Object.hasOwn(web,v),'Charter a parcel first')
  check(!missing(w,v),missing(w,v))
- check(w.life[v]<1,'Already established')
- let [,hab,,cost,res]=web[v]
- pay({[res]:cost});w.life[v]=6
+ let [,hab,,cost,res]=web[v],animal=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear'].includes(v),summon=animal&&['flora','fauna'].includes(a.beam),old=Math.floor(w.life[v]||0)
+ check(old<1||summon&&old<15,'Already established or population full')
+ pay({[res]:cost});w.life[v]=old<1?6:Math.min(15,old+1)
+ if(summon){
+ let x=Number.isFinite(a.x)?clamp(a.x,tx(i)+.1,tx(i)+.9):tx(i)+.5,z=Number.isFinite(a.z)?clamp(a.z,tz(i)+.1,tz(i)+.9):tz(i)+.5
+ if(!acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles})){x=tx(i)+.5;z=tz(i)+.5}
+ w.moves??={};w.releases??={};w.releases[v]=i
+ for(let j=old;j<Math.floor(w.life[v]);j++){
+ let qx=clamp(x+Math.cos(j*2.399)*.09,tx(i)+.08,tx(i)+.92),qz=clamp(z+Math.sin(j*2.399)*.09,tz(i)+.08,tz(i)+.92)
+ if(!acceptsAnimal(v,qx,qz,p.k,{...w.marks,...w.tiles})){qx=x;qz=z}
+ w.moves[v+j]={x:qx,z:qz,at:now,born:now}
+ }
+ }
  if(hab){
  let choices=Object.keys(w.tiles).map(Number).filter(j=>w.tiles[j].kind===hab)
  if(m==='surface')choices.sort((a,b)=>Math.hypot(tx(a)+.5-p.pos[0],tz(a)+.5-p.pos[2])-Math.hypot(tx(b)+.5-p.pos[0],tz(b)+.5-p.pos[2]))
