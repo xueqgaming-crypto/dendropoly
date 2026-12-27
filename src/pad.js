@@ -56,6 +56,50 @@ function beamRay(longRange=false){
  return null
 }
 function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotice=msg;beamNoticeAt=now;tell(msg)}}
+// The same campaign council drives the map and first-person objective.
+let objectiveCache=null,objectiveKey='',objectiveAt=0
+function beamObjective(now){
+ if(!S?.w||!P)return null
+ let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,Math.floor(pos[0]*2),Math.floor(pos[2]*2)].join(':')
+ if(objectiveCache&&objectiveKey===key&&now-objectiveAt<900)return objectiveCache
+ objectiveAt=now;objectiveKey=key
+ let w=S.w,first=P.k===0&&!counts(w,P.id).land,state={...S,p:first?{...P,mode:'map'}:P}
+ let a=recommend({...state,selected:undefined}),reserve=P.beamReserve??3
+ let own=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===P.id||S.crew[w.tiles[i].id]?.shared)
+ let dist=i=>Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])
+ let nearest=arr=>arr.sort((a,b)=>dist(a)-dist(b))[0]
+ function harvest(reason,resource){
+ let sites=[]
+ for(let x=Math.floor(pos[0])-5;x<=Math.floor(pos[0])+5;x++)for(let z=Math.floor(pos[2])-5;z<=Math.floor(pos[2])+5;z++){
+ if(!inBounds(x,z))continue
+ let i=indexAt(x,z),t=w.tiles[i]
+ if(t&&!own.includes(i)||strain(w,i)>=4&&!salvageSite(w,i,P.id))continue
+ let plan=harvestPlan(w,i,P.k)
+ if(resource&&!plan.goods[resource])continue
+ let score=dist(i)+strain(w,i)*1.8+(t&&t.kind!=='plot'?4:0)-(resource?(plan.goods[resource]||0)*.35:0)
+ sites.push({i,score})
+ }
+ sites.sort((a,b)=>a.score-b.score)
+ if(!sites.length&&resource)return harvest(reason)
+ return {kind:'harvest',button:'LT',label:resource?'Collect '+resource:'Reclaim materials',detail:reason,i:sites[0]?.i}
+ }
+ if(!a)return null
+ if((['buy','build','part'].includes(a.op)&&!reserve)||(a.op==='next'&&P.beamHarvestEra!==P.era))return objectiveCache=harvest('Supply your next development')
+ let resource=(a.why||a.label).match(/Need \d+ (seed|wood|food|ore|water)\b/)?.[1]
+ if(resource&&['wait','forage','swap','mine'].includes(a.op)&&!(P.flow?.[resource]>0))return objectiveCache=harvest(a.why||a.label,resource)
+ if(['stock','nursery'].includes(a.op)){
+ let v=a.opts.v,hab=web[v][1],sites=own.filter(i=>!hab||w.tiles[i].kind===hab)
+ let kind=['fungus','oak','clover','algae','worm','bee','flea'].includes(v)?'flora':'fauna'
+ return objectiveCache={kind,button:kind==='flora'?'LB':'RB',label:a.label,detail:a.why,i:nearest(sites),action:a}
+ }
+ if(a.op==='wait'){
+ // Keep gathering optional during natural research and population growth.
+ return objectiveCache={kind:'wait',button:'',label:a.label,detail:'World developing · explore or harvest while you wait',action:a}
+ }
+ if(['fly','rescue','settle','return','walk','tab'].includes(a.op))return objectiveCache={kind:'travel',button:'START',label:a.label,detail:'Use the normal travel or map controls',action:a}
+ if(a.op==='done')return objectiveCache={kind:'wait',button:'',label:a.label,detail:'Explore your world',action:a}
+ return objectiveCache={kind:'grow',button:'RT',label:a.label,detail:a.why,i:a.opts?.i,action:a}
+}
 function introduceAtBeam(kind,now){
  if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
  let point=beamRay();stewardshipBeam={kind,point,at:now}
@@ -66,6 +110,11 @@ function introduceAtBeam(kind,now){
  if(!t||!(t.id===P.id||S.crew[t.id]?.shared)){beamHint('Aim at owned or shared habitat',now);return}
  let species=kind==='flora'?['fungus','worm','oak','clover','bee','algae','flea']:['rabbit','deer','fish','heron','cat','cougar','bear']
  let local=species.filter(v=>!web[v][1]||web[v][1]===t.kind)
+ let goal=beamObjective(now)
+ if(goal?.kind===kind&&goal.action?.opts?.v&&local.includes(goal.action.opts.v)){
+ let v=goal.action.opts.v;if(missing(S.w,v)){beamHint(missing(S.w,v),now);return}
+ send(goal.action.op,{i,v,x:point.x,z:point.z,beam:kind});return
+ }
  let eligible=local.filter(v=>(S.w.life[v]||0)<1&&!missing(S.w,v))
  let v=eligible.find(v=>P.bag[web[v][4]]>=web[v][3])
  if(!v){let repeat=local.filter(v=>names[v]&&(S.w.life[v]||0)>=1&&S.w.life[v]<15&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
@@ -94,7 +143,8 @@ function operateBeam(kind,now){
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
  // Get the campaign's next milestone independently of the currently aimed parcel.
- let a=recommend({...state,selected:undefined})
+ let goal=beamObjective(now),a=recommend({...state,selected:undefined})
+ if(goal&&['harvest','flora','fauna'].includes(goal.kind)){beamHint(goal.button+' · '+goal.label,now);return}
  if(!a){beamHint('Aim at an available parcel',now);return}
  if(owned&&strain(S.w,i)>=2&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&P.bag.seed>=1&&reserve>0){
  send('renew',{i,beam:'grow'});return
@@ -116,7 +166,7 @@ function operateBeam(kind,now){
  }
  if(a.op==='mine'&&owned&&!t.mined){a={...a,opts:{...a.opts,i}}}
  if(a.op==='wait'||a.op==='done'||a.op==='tab'){beamHint(a.label+(a.op==='wait'?' · LT gather supplies if needed':''),now);return}
- if(spatial&&a.opts.i!==i){beamHint(a.label+' · aim at a suitable parcel',now);return}
+ if(spatial&&a.opts.i!==i){beamHint(a.label+' · aim at the marked parcel',now);return}
  if(['stock','nursery'].includes(a.op)){
  const hab=web[a.opts.v]?.[1]
  if(hab&&t?.kind!==hab){beamHint('Aim at '+(plans[hab]?.[0]||hab)+' to '+a.label.toLowerCase(),now);return}
@@ -139,7 +189,22 @@ function drawStewardshipBeam(g,now){
  if(P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
- if(padActive){let reserve=P.beamReserve??3,xx=W/2,yy=H*.84;g.fillStyle='#152a23d9';g.beginPath();g.roundRect(xx-111,yy-16,222,43,11);g.fill();g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#e6f4d7';g.fillText(reserve?'LT reclaim · RT develop':'LT harvest to recharge RT',xx,yy-2);for(let j=0;j<6;j++){g.fillStyle=j<reserve?'#bbef91':'#425b47';g.beginPath();g.roundRect(xx-76+j*26,yy+7,22,6,3);g.fill()}}
+ if(padActive){
+ let o=beamObjective(now),reserve=P.beamReserve??3,xx=W/2,yy=H*.79
+ if(o){
+ let color=({grow:'#baff9a',harvest:'#ffc27b',flora:'#b8ed73',fauna:'#92dfff',travel:'#e7e3c5',wait:'#d0dfc9'})[o.kind],width=Math.min(W-24,460)
+ g.fillStyle='#132a23ed';g.beginPath();g.roundRect(xx-width/2,yy-28,width,76,12);g.fill()
+ g.textAlign='center';g.fillStyle=color;g.font='bold 13px system-ui';g.fillText((o.button?o.button+'  ·  ':'')+o.label,xx,yy-7,width-20)
+ g.font='12px system-ui';g.fillStyle='#e1eed8';g.fillText((o.i!=null?'Sector '+sector(o.i)+' · ':'')+(o.detail||'Follow the marked terrain'),xx,yy+12,width-20)
+ for(let j=0;j<6;j++){g.fillStyle=j<reserve?'#bbef91':'#425b47';g.beginPath();g.roundRect(xx-76+j*26,yy+29,22,5,3);g.fill()}
+ if(o.i!=null&&validPlot(o.i)){
+ let x=tx(o.i)+.5,z=tz(o.i)+.5,p=project(x,Math.max(0,surfaceY(x,z,P.k))+.18,z),on=p&&p[0]>30&&p[0]<W-30&&p[1]>70&&p[1]<H*.72
+ if(on){g.strokeStyle=color;g.lineWidth=2;g.globalAlpha=.8;g.beginPath();g.arc(p[0],p[1],16+3*sin(now*.004),0,tau);g.stroke();g.fillStyle=color;g.font='bold 12px system-ui';g.fillText(o.button,p[0],p[1]-24);g.globalAlpha=1}
+ else{let a=Math.atan2(x-pos[0],z-pos[2])-yaw,side=Math.sign(sin(a));g.fillStyle=color;g.font='bold 12px system-ui';g.fillText((side<0?'‹ Turn left':'Turn right ›')+' · '+Math.round(Math.hypot(x-pos[0],z-pos[2])*20)+' m',xx,yy-40)}
+ }
+ }
+ }
+
  if(active){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
