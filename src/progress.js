@@ -1,6 +1,6 @@
 let advice,replaceKey='',replaceUntil=0,guide=true
 function agenda(){
- advice=recommend(S)
+ advice=recommend({...S,selected:P.mode==='map'||P.mode==='surface'?selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
  let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[]
  return '<div class="agenda"><small>Era '+e+' / 10 · '+eras[e-1]+'</small><progress max="'+(goals.length||1)+'" value="'+goals.filter(x=>x[1]).length+'"></progress>'+
@@ -36,7 +36,8 @@ function follow(){
  if(!a)return
  if(a.op==='tab'){tab=a.opts.v;render();return}
  if(['build','buy','mine'].includes(a.op)){
- selected=a.opts.i;cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true;watching=null
+ if(a.opts.i!==selected){render();return}
+ dirty=true;watching=null
  }
  panel.scrollTop=0;padIndex=0
  send(a.op,{...a.opts,guided:true})
