@@ -17,7 +17,7 @@ const records=[
  ['cub','Bear cub','Woodland','Cubs stay near an adult in the same grove.'],
  ['worker','Worker termite','Colonies','Workers consume wood in vulnerable buildings.'],
  ['soldier','Soldier termite','Colonies','The darker, larger head distinguishes this caste.'],
- ['miso','Yuzu','World guardian','Follows a route between parcels. Meals strengthen the next blessing.']
+ ['miso','Yuzu','World guardian','Selected replacement: Mint Siberian Cat (CC0). This preview shows the original seated mesh; animation rigging is required before movement integration.']
 ]
 const fieldGuide=document.createElement('dialog')
 fieldGuide.id='fieldjournal'
@@ -30,16 +30,12 @@ portrait.width=850;portrait.height=490;portrait.hidden=true
 portrait.setAttribute('aria-label','Yuzu, the illustrated valley guardian')
 plate.after(portrait)
 function misoPortrait(t){
- let g=portrait.getContext('2d'),beat=t%6000,mode=beat<3000?'walk':beat<4700?'idle':beat<5600?'rest':'idle',step=mode==='walk'?Math.floor(t*.012)%16:0
+ const g=portrait.getContext('2d')
  g.clearRect(0,0,850,490)
  disk(g,425,425,190,'#26361f55',35)
- g.strokeStyle='#ffe897';g.lineWidth=4
- for(let j=0;j<2;j++){
- g.beginPath();g.ellipse(425,425,207+j*21+6*sin(t*.003),47+j*7,0,0,tau);g.stroke()
- }
- let tile=yuzuModelTile(mode,step,azimuth,clamp(altitude,-.65,.85))
- if(tile)g.drawImage(tile,198,12,454,454)
- else if(catImage.naturalWidth)g.drawImage(yuzuSkin(12),198,12,454,454)
+ const engine=importedYuzu(),tile=engine?.siberianPreview(azimuth,clamp(altitude,-.65,.85))
+ if(tile){g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tile,198,12,454,454)}
+ else{g.fillStyle='#f5e8cc';g.textAlign='center';g.font='16px system-ui';g.fillText(engine?.siberianStatus()||'Loading Siberian model…',425,245)}
 }
 function showSpecimen(i){
  bookIndex=(i+records.length)%records.length
