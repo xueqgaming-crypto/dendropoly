@@ -39,7 +39,7 @@ function misoPortrait(t){
  for(let j=0;j<2;j++){
  g.beginPath();g.ellipse(425,425,207+j*21+6*sin(t*.003),47+j*7,0,0,tau);g.stroke()
  }
- g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,198,12,454,454)
+ g.drawImage(yuzuSkin(frame),198,12,454,454)
 }
 function showSpecimen(i){
  bookIndex=(i+records.length)%records.length

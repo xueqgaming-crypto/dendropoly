@@ -1,5 +1,36 @@
 const catImage=new Image()
 catImage.src='/miso'
+// Preserve the hand-drawn strokes and transparent whiskers. Cache each
+// finished pose for the journal, map and WebGL upload.
+const yuzuSkins=[]
+function yuzuSkin(frame){
+ if(yuzuSkins[frame])return yuzuSkins[frame]
+ const tile=document.createElement('canvas'),s=catImage.naturalWidth/4,n=512
+ tile.width=tile.height=n
+ const g=tile.getContext('2d')
+ g.imageSmoothingQuality='high'
+ g.drawImage(catImage,frame%4*s+1,(frame>>2)*s+1,s-2,s-2,1,1,n-2,n-2)
+ const image=g.getImageData(0,0,n,n),p=image.data,src=p.slice(),row=n*4
+ for(let i=3*row+12;i<p.length-3*row-12;i+=4){
+  if(!src[i+3])continue
+  const r=src[i],b=src[i+2],green=src[i+1]
+  const l=.27*r+.63*green+.1*b
+  const ink=clamp((140-l)/95,0,1)
+  const orange=clamp((r-green-14)/64,0,1)
+  const edge=clamp((src[i+3]-src[i-2*row-5])/255,0,1)
+  const detail=clamp((green-(src[i-7]+src[i+9]+src[i-2*row+1]+src[i+2*row+1])*.25)*.46,-20,14)
+  const glow=edge*(1-ink)
+  p[i]=r+detail+orange*10+glow*42+ink*5
+  p[i+1]=green+detail-orange*10+glow*29-ink*9
+  p[i+2]=b+detail+6-orange*13+ink*10+glow*12
+  // Jewel-green iris pixels, excluding cream fur and dark lashes.
+  if(green>r+3&&green>b+10&&l>48){
+   p[i]=r*.78;p[i+1]=green*1.12;p[i+2]=b+27
+  }
+ }
+ g.putImageData(image,0,0)
+ return yuzuSkins[frame]=tile
+}
 const gifts={spring:'Moon spring',rise:'Cedar ridge',bloom:'Sun meadow'}
 function sector(i){return i<324?String.fromCharCode(65+tx(i))+(1+tz(i)):'['+tx(i)+', '+tz(i)+']'}
 let catRect=null
@@ -95,7 +126,7 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);let sw=catImage.naturalWidth/4;g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -183,26 +214,26 @@ function giantPass(gl,program){
   if(p.a<.18)discard;
   vec3 N=normalize(normal);
   float light=dot(N,vec3(-.43,.74,.51));
-  float rim=pow(1.-N.z,2.)*smoothstep(-.3,.65,N.y);
-  p.rgb*=mix(vec3(.76,.72,.78),vec3(1.09,1.06,1.02),smoothstep(-.65,.86,light));
-  p.rgb+=vec3(1.,.81,.47)*(.32*rim*p.a);
+  float nearWeight=1.-smoothstep(3.,8.,depth);
+  float shade=mix(smoothstep(-.65,.86,light),.68*smoothstep(-.12,.02,light)+.32*smoothstep(.53,.68,light),nearWeight);
+  vec3 fill=mix(vec3(.78,.73,.86),vec3(1.07,1.04,1.01),shade);
+  float rim=smoothstep(.26,.74,1.-N.z)*smoothstep(-.06,.7,N.y-.25*N.x);
+  float ink=smoothstep(.15,.52,p.g/max(.18,p.a));
+  p.rgb=p.rgb*fill+vec3(1.,.76,.42)*(.32*rim*p.a*ink*nearWeight);
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
   vec3 horizon=mix(vec3(.51,.61,.57),vec3(.91,.82,.68),clamp(height*.22,0.,1.));
   gl_FragColor=vec4(mix(p.rgb,horizon*p.a,haze),p.a);
  }`)
  const loc=name=>gl.getUniformLocation(shader,name)
  const view=loc('view'),anchor=loc('anchor'),pose=loc('pose'),storm=loc('storm'),coat=loc('coat')
- const motion=loc("motion"),slope=gl.getAttribLocation(shader,"slope"),frames=[],tile=document.createElement('canvas')
- tile.width=tile.height=512
+ const motion=loc("motion"),slope=gl.getAttribLocation(shader,"slope"),frames=[]
  return ({x,y,z,dx:travelX,dz:travelZ},frame,flip,size,jump,time)=>{
   if(!catImage.naturalWidth)return
   let dx=x-pos[0],dz=z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
   if(forward>11.6||forward<.025)return
   gl.activeTexture(gl.TEXTURE5)
   if(!frames[frame]){
-   const g=tile.getContext('2d'),s=catImage.naturalWidth/4
-   g.clearRect(0,0,512,512)
-   g.drawImage(catImage,frame%4*s+1,(frame>>2)*s+1,s-2,s-2,1,1,510,510)
+   const tile=yuzuSkin(frame)
    const mesh=guardianRelief(tile,frame)
    const part=frames[frame]={coat:gl.createTexture(),v:gl.createBuffer(),i:gl.createBuffer(),count:mesh.indices.length}
    gl.bindBuffer(gl.ARRAY_BUFFER,part.v)
