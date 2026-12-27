@@ -165,7 +165,7 @@ async function send(op='sync',opts={}){
  S=data;P=data.p
  if(newlyCleared&&data.w.tiles?.[opts.i]?.id===P.id)offerTerrainTool(opts.i);
  if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
- updateSingularityPrompt();
+ updateCompressionWarning();let anomaly=data.w?.singularity,anomalyKey=anomaly?.source==='dematerializer'?code+':'+P.k+':'+anomaly.start+':'+anomaly.center:'';let newAnomaly=!!anomalyKey&&anomalyKey!==dematOutcomeSeen;if(newAnomaly)dematOutcomeSeen=anomalyKey;updateSingularityPrompt(newAnomaly);
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
@@ -465,7 +465,7 @@ function fireTermite(pest){
 
 function updateSingularityPrompt(force=false){
  let a=S?.w?.singularity,existing=document.getElementById('singularityPrompt');
- if(!a||a.done||['rebirth','tundra'].includes(a.choice)||S.w.unity?.owner!==P.id){existing?.remove();return}
+ if(!a||a.done||['rebirth','tundra'].includes(a.choice)||(a.owner??S.w.unity?.owner)!==P.id){existing?.remove();return}
  if(existing||!force)return;
  let modal=document.createElement('div');modal.id='singularityPrompt';modal.style.cssText='position:fixed;z-index:9998;left:50%;top:12%;transform:translateX(-50%);width:min(420px,90vw);background:#10151aee;color:#fff1d4;border:1px solid #a68e65;padding:20px;border-radius:12px;box-shadow:0 8px 40px #0008';
  modal.innerHTML='<h2>Singularity outcome</h2><p>Advance through the collapse to the snowy remnants of this world. Your existing technology and inventory will remain.</p>'+btn('Fast-forward to snowy tundra','singularityTundra','','main')+btn('Close','closeSingularity')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
@@ -547,4 +547,12 @@ function openProgressPrompt(kind){
  if(kind==='genesisPrompt')el.innerHTML='<h2>Genesis · Conscious life</h2><p>Your ecosystem is ready for its first inhabitants.</p>'+btn('Generate Creation','genesis','','main');
  else {let gate=ecologyGate(P,S.w);if(!gate)return;el.innerHTML='<h2>Life before civilization</h2><p>Observe the living world before continuing civilization development.</p>'+btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('Confirm and continue','ecologyWitness','','main')}
  el.innerHTML+=btn('Not yet','closeProgressPrompt');document.body.append(el);
+}
+
+let compressionWarningKey='',dematOutcomeSeen='';
+function updateCompressionWarning(){
+ let a=S?.w?.compression,el=document.getElementById('compressionWarning');
+ if(!a||a.mass<60){el?.remove();compressionWarningKey='';return}
+ if(!el){el=document.createElement('div');el.id='compressionWarning';el.style.cssText='position:fixed;z-index:9501;top:12%;left:50%;transform:translateX(-50%);width:min(420px,90vw);padding:13px;background:#301c20ef;color:#ffe2bd;border:1px solid #ec8058;border-radius:9px;pointer-events:none';document.body.append(el)}
+ el.innerHTML='<strong>Dematerializer mass reaching critical weight</strong><p>Local gravitational compression · '+Math.round(a.mass)+'% critical mass. Release the beam to stabilize or continue to trigger a singularity.</p><progress max="100" value="'+a.mass+'" style="width:100%"></progress>';
 }
