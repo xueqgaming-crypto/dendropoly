@@ -256,6 +256,9 @@ function makeValley(){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
  for(let v of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,v,gl.CLAMP_TO_EDGE)
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+ // Cache only the active 23 x 23 window. A harvest usually changes one
+ // parcel. The packed GPU buffer contains no gaps for removed geometry.
+ let parcels=new Map()
  function build(){
  let out=[],k=P.k,growth=succession(S.w)
  function vertex(p,c,m=0,u=0,v=0){out.push(p[0],p[1],p[2],c[0],c[1],c[2],u,v,m)}
@@ -266,10 +269,27 @@ function makeValley(){
  let j=[x+r1*sin(a),y,z+r1*cos(a)],l=[x+r1*sin(b),y,z+r1*cos(b)],u=[x+r2*sin(a),y+h,z+r2*cos(a)],v=[x+r2*sin(b),y+h,z+r2*cos(b)]
  tri(j,l,v,shade,mat);tri(j,u,v,shade,mat)
  }}
+ let next=new Map(),length=0,changed=false
  let X0=Math.floor(pos[0]/5)*5,Z0=Math.floor(pos[2]/5)*5
  for(let z=Z0-9;z<Z0+14;z++)for(let x=X0-9;x<X0+14;x++){
  let i=indexAt(x,z),t=terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j)
  let cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,pool=kind==='pool',h=surfaceY(x+.5,z+.5,k)
+ let stress=strain(S.w,i),key=x+','+z
+ let detail=Math.hypot(X0+2.5-x,Z0+2.5-z)<7
+ let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[pos[0],pos[2]]:null
+ // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
+ let signature=JSON.stringify([valleySeed,k,t,cover,trees,stress,!!S.w?.picked?.[i],
+ pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
+ let part=parcels.get(key)
+ if(part?.signature!==signature){
+ changed=true
+ out.length=0
+ emitParcel()
+ part={signature,mesh:new Float32Array(out)}
+ }
+ next.set(key,part)
+ length+=part.mesh.length
+ function emitParcel(){
  if(pool){
  let rows=shoreRings(i,k,t),mid=[x+.5,waterLevel(i,k,t),z+.5]
  for(let j=0;j<80;j++){
@@ -288,10 +308,10 @@ function makeValley(){
  vertex([X+.01*m,Y+.032+.056*R(j+m+55),Z+.01*cos(m)],[.71,.77,.26],3,0,1)
  }}
  }
- continue
+ return
  }
  let a=t?8:4
- let stress=strain(S.w,i);cover*=1-.25*stress
+ cover*=1-.25*stress
  function point(u,v){
  let X=x+u/a,Z=z+v/a,Y=surfaceY(x+clamp(u/a,.0001,.9999),z+clamp(v/a,.0001,.9999),k)
  return [X,Y,Z]}
@@ -315,16 +335,17 @@ function makeValley(){
  }else{tri(A,B,C,color);tri(A,C,D,color)}
  }
  if(t)streetMesh(i,t,k,tri,column)
- if(pool||h>2.6||t?.yard)continue
+ if(pool||h>2.6||t?.yard)return
  if(kind&&!['plot','grove','bloom'].includes(kind)){
- for(let [pts,c] of lodge(kind,Math.hypot(X0+2.5-x,Z0+2.5-z)<7)){
+ for(let [pts,c] of lodge(kind,detail)){
  if(!keptFace(t,pts))continue
  let [a,b,d,e]=pts.map(([u,v,w])=>[x+.5+u,h+v,z+.5+w])
  let m=c[3]|| (c[0]===1?15:14)
  for(let [v,u,w] of [[a,0,0],[b,1,0],[d,1,1],[a,0,0],[d,1,1],[e,0,1]])vertex(v,c,m,u,w)
  }
- continue
+ return
  }
+ if(stress>=4)return
  if(!S.w?.picked?.[i]&&cover<.65&&R(66)>.72&&h<2)for(let j=0;j<3;j++){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
  if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
@@ -335,12 +356,12 @@ function makeValley(){
  let Ht=(.59+R(j+34)*.78)*(.58+.42*cover),info=[Ht*.7,Math.floor(R(j+70)*(kind==='grove'?10:8)),.9+R(j+61)*.23]
  for(let [u,v] of [[-.5,0],[.5,0],[.5,1],[-.5,0],[.5,1],[-.5,1]])vertex([X,Y+Ht*v-.018,Z],info,2,u,v)
  }
- for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(forest?26:Math.hypot(x-pos[0],z-pos[2])<5?185:61);j++){
+ for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(forest||stress?26:near?185:61);j++){
  let X=x+R(333+j),Z=z+R(555+j),Y=surfaceY(X,Z,k)
  if(Y<.035||Y>2.4)continue
  let tall=.012+R(j+776)*.024,w=.0013+R(j+399)*.0019
  let blade=cover<.32?[.51,.34,.15]:forest?[.17,.25,.07]:[.27,.34,.07],tip=cover<.32?[.93,.76,.45]:[.63+.18*R(j+111),.69,.24]
- let tuft=Math.abs(X-pos[0])<2&&Math.abs(Z-pos[2])<2?5:1
+ let tuft=stress>=2?1:Math.abs(X-pos[0])<2&&Math.abs(Z-pos[2])<2?5:1
  for(let n=0;n<tuft;n++){
  let a=n*2.4+j,dx=.007*cos(a),dz=.007*sin(a)
  vertex([X-w-dz*.25,Y-.006,Z+dx*.25],blade,3);vertex([X+w+dz*.25,Y-.006,Z-dx*.25],blade,3)
@@ -355,8 +376,13 @@ function makeValley(){
  }
  }
  }
- count=out.length/9
- gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW)
+ }
+ if(!changed)return
+ let packed=new Float32Array(length),offset=0
+ for(let {mesh} of next.values()){packed.set(mesh,offset);offset+=mesh.length}
+ parcels=next
+ count=length/9
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW)
  }
  const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
  function use(p,time){

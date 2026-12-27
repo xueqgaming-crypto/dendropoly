@@ -18,7 +18,7 @@ function populate(){
  if(visiting(w,9001))residents.push({type:'bear',x:den.x,z:den.z,seed:9001,wild:true})
  for(let i=0;i<6;i++)if(visiting(w,i))residents.push({type:'bird',x:8.65,z:8.6,seed:i,wild:true})
  }
- if(!w)return
+ if(!w){animalTurns.clear();return}
  for(let [type,kind] of Object.entries(habitats)){
  let landscape={...w.wildGrowth,...w.marks,...w.tiles},sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
  if(!sites.length&&!Object.keys(w.migration?.[type]||{}).length)continue
@@ -29,6 +29,12 @@ function populate(){
  residents.push({type,x:m?.x??l.x,z:m?.z??l.z,seed:50000+Object.keys(habitats).indexOf(type)*1000+j,site:i,ordinal:j,migration:m,born:m?.born})
  }
  }
+ residents=residents.filter(a=>!a.wild||!w.miso?.away?.[a.seed])
+ const active=new Set(residents.map(a=>P.k+'-'+a.type+'-'+a.seed))
+ for(let key of animalTurns.keys())if(!active.has(key))animalTurns.delete(key)
+ const alive=b=>active.has(P.k+'-'+b.type+'-'+b.a.seed)
+ beamAnimals=beamAnimals.filter(alive)
+ visibleAnimals=visibleAnimals.filter(alive)
  for(let a of residents){
  let m=w.moves?.[a.wild?'wild'+a.seed:a.type+a.ordinal]
  if(!m||a.migration&&m.at<=(a.migration.releaseAt||0)||!acceptsAnimal(a.type,m.x,m.z,P.k,terrainTiles))continue
@@ -193,6 +199,11 @@ function herdPositions(time){
 }
 function fauna(g,time,map){
  let list=[],over
+ if(!residents.length){
+ beamAnimals=visibleAnimals=[]
+ renderedAnimals=wildModels(g,list,time,map)
+ return
+ }
  const current=herdPositions(time),future=herdPositions(time+125)
  let nearResidents=residents.filter(a=>{let x=a.migration?.fromX??a.x,z=a.migration?.fromZ??a.z;return Math.hypot(x-(map?cx:pos[0]),z-(map?cz:pos[2]))<(map?Math.max(10,16/zoom):13)||a===watching})
  for(let a of nearResidents){

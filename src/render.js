@@ -121,7 +121,9 @@ function ground(g){
  if(!water&&!forest)n=Math.floor(n*(1-.25*stress))
  if(map&&stress&&!water){
  let [A,B]=project(x+.5,h,z+.5)
- for(let j=0;j<5*stress;j++)disk(g,A+(R(j+100)-.5)*s*.51,B+(R(j+111)-.5)*s*.27,s*.16,'#603c1829',s*.071)
+ // Keep the scar visible with a fixed draw cost even on fully cleared land.
+ let radius=s*(.136+.024*stress)
+ for(let j=0;j<5;j++)disk(g,A+(R(j+100)-.5)*s*.51,B+(R(j+111)-.5)*s*.27,radius,['','#603c1829','#603c1838','#603c1845','#603c1850'][stress],radius*.444)
  }
  if(map&&!S.w?.picked?.[i]&&!water&&cover<.65&&R(66)>.72&&h<2){
  for(let j=0;j<3;j++){
