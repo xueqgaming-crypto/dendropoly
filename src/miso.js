@@ -38,17 +38,19 @@ function catLocation(){
  let m=S.w?.miso
  if(!m)return null
  let day=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1.3),f=clamp((day-m.start)/(m.arrive-m.start),0,1)
- let a=lot(m.from,P.k),b=lot(m.to,P.k),u=clamp((f-.15)/.73,0,1),turn=sin(u*Math.PI)*.33
- let x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u+turn
+ let a=lot(m.from,P.k),b=lot(m.to,P.k),at=guardianAt(m,P.k,day),u=at.u
+ let x=at.x,z=at.z
  let dx=b.x-a.x,dz=b.z-a.z+(u>0&&u<1?.33*Math.PI*cos(u*Math.PI):0)
+ const prev=guardianAt(m,P.k,day-.01),next=guardianAt(m,P.k,day+.01)
+ let speed=Math.hypot(next.x-prev.x,next.z-prev.z)/.10
  let t=S.w.twister
  if(t){
   let g=chaseAt(t,Math.min(day,t.end??day)),prev=chaseAt(t,Math.min(day-.025,t.end??day)),blend=clamp((day-(t.end??day))/Math.max(.5,t.start+5-(t.end??day)),0,1)
   if(blend>0){dx=x-g.x;dz=z-g.z}else if(Math.hypot(g.x-prev.x,g.z-prev.z)>.0001){dx=g.x-prev.x;dz=g.z-prev.z}
-  x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5
+  x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5;speed=Math.max(speed,.65)
  }
  let y=Math.max(0,surfaceY(x,z,P.k))
- return {m,f,x,z,y,u,dx,dz}
+ return {m,f,x,z,y,u,dx,dz,speed}
 }
 let prints=[],lastBeat=-1,printWorld=''
 const pawUniforms=new Float32Array(40)
@@ -138,7 +140,7 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)+(map?angle:yaw),tile=map?yuzuModelTile(mode,step,heading,mapTilt,mapRoll):importedYuzu()?.preview(mode,heading,pitch,0,time)
+ let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)+(map?angle:yaw),opts={speed:state.speed,light:front?.35:.8},tile=map?yuzuModelTile(mode,step,heading,mapTilt,mapRoll,time,opts):importedYuzu()?.preview(mode,heading,pitch,0,time,opts)
  if(tile){let span=map?size*scale()*1.46:r*1.46,tilt=map?mapTilt:pitch,roll=map?mapRoll:0;g.drawImage(tile,-span*(.5-.45/1.46*cos(tilt)*sin(roll)),-span*(.5+.45/1.46*cos(tilt)*cos(roll))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
@@ -152,7 +154,7 @@ function guardianMenu(){
  let m=S.w?.miso
  if(!m)return '<h1>Yuzu</h1><p>Establish a settlement to awaken the guardian here.</p>'
  let log=m.history.map(h=>'<p>Day '+h.day+' · '+sector(h.i)+' · '+gifts[h.effect]+(h.storm?' · Storm shield':'')+'</p>').join('')
- let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
+ let intent=m.mind?.intent||'rest',drives=m.mind?.needs;let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Behavior: '+intent+(drives?' · Energy '+Math.round((1-drives.fatigue)*100)+'%':'')+'</p><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
  let visitor=residents.find(a=>a.wild&&a.type!=='bird'&&!m.away?.[a.seed])
  return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p><hr><small>Imported Maine Coon asset: <a href="https://vinish.dev/free-3d-models/cats" target="_blank" rel="noopener">vinish.dev</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · modified with Yuzu’s scarf, bell and materials.</small>'
 }
@@ -382,8 +384,13 @@ function yuzuPoseMesh(mode,step){
  yuzuPoseCache.set(key,mesh);return mesh
 }
 function yuzuPoseState(state,frame,time){
- let walking=state.u>0&&state.u<1
- return state.m?.meal&&time-state.m.meal.at<1900?['eat',0]:state.f>.97?['jump',0]:walking?['walk',Math.floor(time*.012)%16]:frame===10||frame===13?['rest',0]:['idle',0]
+ const {m,f,u,speed=0}=state,walking=u>0&&u<1
+ if(m?.meal&&time-m.meal.at>=0&&time-m.meal.at<1900)return ['eat',0]
+ if(f>.97)return ['jump',0]
+ if(walking)return [speed>.90?'run':speed>.58?'trot':'walk',Math.floor(time*.012)%16]
+ const intent=m?.mind?.intent||'rest'
+ const mode=({sleep:'sleep',groom:'groom',watch:'watch',investigate:'investigate',alert:'alert',play:'play',socialize:'socialize',rest:'rest'})[intent]||'idle'
+ return [mode,0]
 }
 let drawGiant
 function yuzuModelPass(gl,program){
@@ -475,14 +482,14 @@ function giantPass(gl,program){
   const forward=dx*sin(yaw)+dz*cos(yaw),depth=forward*cos(pitch)+(dy+size*.45)*sin(pitch)
   if(Math.hypot(dx,dz)>12.4||depth<-.8*size)return false
   const h=Math.atan2(state.dz,state.dx),[mode]=yuzuPoseState(state,frame,time)
-  return !!importedYuzu()?.surface(gl,{dx,dy,dz,size,heading:h,yaw,pitch,aspect:W/H,mode,time,storm:front})
+  return !!importedYuzu()?.surface(gl,{dx,dy,dz,size,heading:h,yaw,pitch,aspect:W/H,mode,time,storm:front,speed:state.speed,lookYaw:Math.atan2(pos[2]-state.z,pos[0]-state.x)-h,light:front?.35:.8})
  }
 }
 // Overhead and journal use the same mesh in a lightweight orthographic
 // pass, rather than painting a different cat. Limit refresh to pose/angle changes.
 let yuzuPreview
-function yuzuModelTile(mode,step,h,tilt,roll=0){
- const imported=importedYuzu()?.preview(mode,h,tilt,roll,performance.now())
+function yuzuModelTile(mode,step,h,tilt,roll=0,time=Date.now()+offset,opts={}){
+ const imported=importedYuzu()?.preview(mode,h,tilt,roll,time,opts)
  if(imported)return imported
  if(yuzuPreview===false)return null
  try{
