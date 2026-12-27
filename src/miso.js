@@ -114,7 +114,7 @@ function guardianView(g,time,map){
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
- g.fillStyle='#ffec9b';g.font='bold 11px system-ui';g.textAlign='center';g.fillText(eating?'♥  +1':'✦  MISO',0,top-5)
+ g.fillStyle='#ffec9b';g.font='bold 11px system-ui';g.textAlign='center';g.fillText(eating?'♥  +1':'✦  YUZU',0,top-5)
  catRect=[X,Y,r]
  }
  g.restore()
