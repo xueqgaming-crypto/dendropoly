@@ -42,6 +42,98 @@ function makeFurDetail(){
 }
 // One pigment function for overhead and first-person; black pupils and
 // neutral specular glints are excluded from the amber iris transform.
+// Iris detection uses the original green pigment in the source image, before
+// the amber finish. Keep the source texture immutable and cache the UV bounds.
+const irisCache=new WeakMap()
+const emptyIris=[0,0,0,0]
+function pupilOpenness(seconds){
+ const cycle=((seconds%67)+67)%67
+ // Brief alert/focus episodes with soft transitions. Mostly wide pupils.
+ return 1-faceSmooth(59,60.2,cycle)*(1-faceSmooth(62.2,63.6,cycle))
+}
+const pupilState={value:1}
+function detectIrisRegions(pixels,w,h,flipY=false){
+ const mask=new Uint8Array(w*h),seen=new Uint8Array(w*h),queue=new Int32Array(w*h),regions=[]
+ for(let i=0;i<w*h;i++){
+  const j=i*4,r=pixels[j],g=pixels[j+1],b=pixels[j+2]
+  if(pixels[j+3]>100&&g>49&&g-r>9&&g-b>17&&g>r*1.06)mask[i]=1
+ }
+ for(let i=0;i<mask.length;i++){
+  if(!mask[i]||seen[i])continue
+  let head=0,tail=1,x0=w,y0=h,x1=0,y1=0
+  queue[0]=i;seen[i]=1
+  while(head<tail){
+   const p=queue[head++],x=p%w,y=Math.floor(p/w)
+   x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)
+   for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+    const X=x+dx,Y=y+dy,j=Y*w+X
+    if(X>=0&&X<w&&Y>=0&&Y<h&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
+   }
+  }
+  if(tail>=9)regions.push({x0,y0,x1,y1,n:tail})
+ }
+ // The original black slit may split an iris into two green components.
+ // Join only neighboring halves that overlap vertically.
+ let changed=true
+ while(changed){
+  changed=false
+  outer:for(let i=0;i<regions.length;i++)for(let j=i+1;j<regions.length;j++){
+   const a=regions[i],b=regions[j],ha=a.y1-a.y0+1,hb=b.y1-b.y0+1
+   const overlap=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)+1,gap=Math.max(0,Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1)-1)
+   const width=Math.max(a.x1,b.x1)-Math.min(a.x0,b.x0)+1,height=Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+1
+   if(overlap<.48*Math.min(ha,hb)||gap>Math.max(2,.24*Math.min(ha,hb))||width>1.65*height)continue
+   regions[i]={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1),n:a.n+b.n};regions.splice(j,1);changed=true;break outer
+  }
+ }
+ return regions.filter(a=>{
+  const W=a.x1-a.x0+1,H=a.y1-a.y0+1
+  return W>=5&&H>=5&&W/H>=.44&&W/H<=1.65&&a.n/(W*H)>.25
+ }).sort((a,b)=>b.n-a.n).slice(0,2).map(a=>{
+  const x=(a.x0+a.x1+1)/(2*w),y=(a.y0+a.y1+1)/(2*h)
+  return [x,flipY?1-y:y,(a.x1-a.x0+1)/(2*w),(a.y1-a.y0+1)/(2*h)]
+ })
+}
+function irisRegions(map){
+ if(!map?.image)return []
+ if(irisCache.has(map))return irisCache.get(map)
+ let result=[]
+ try{
+  const image=map.image,w0=image.width||image.naturalWidth,h0=image.height||image.naturalHeight
+  if(w0&&h0){
+   const c=document.createElement('canvas'),scale=Math.min(1,512/Math.max(w0,h0))
+   c.width=Math.max(1,Math.round(w0*scale));c.height=Math.max(1,Math.round(h0*scale))
+   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,c.width,c.height)
+   result=detectIrisRegions(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,!!map.flipY)
+  }
+ }catch(e){console.warn('Yuzu pupil texture:',e.message)}
+ irisCache.set(map,result);return result
+}
+// Reconstruct the dark original slit from the adjacent iris pigment, then
+// shade a new round-to-slit pupil inside the measured iris. Reflections
+// and the outer limbal ring remain the original artwork.
+const pupilGLSL=`
+vec3 pupilRegion(sampler2D tex,vec2 uv,vec3 original,vec4 eye,float openness,float linearMap){
+ if(eye.z<=0.||eye.w<=0.)return original;
+ vec2 p=(uv-eye.xy)/eye.zw;
+ float r=length(p);
+ if(r>.98||openness<.004)return original;
+ float green=smoothstep(.015,.12,original.g-original.r)*smoothstep(.025,.15,original.g-original.b);
+ float dark=1.-smoothstep(.06,.24,max(original.r,max(original.g,original.b)));
+ float restore=dark*(1.-smoothstep(.17,.40,abs(p.x)))*(1.-smoothstep(.84,.98,r));
+ vec2 sampleP=vec2((p.x<0.?-1.:1.)*max(.43,abs(p.x)),clamp(p.y,-.70,.70));
+ vec3 fill=texture2D(tex,eye.xy+sampleP*eye.zw).rgb;
+ if(linearMap>.5)fill=pow(max(fill,vec3(0.)),vec3(1./2.2));
+ vec3 iris=mix(original,fill,restore);
+ vec2 pupilR=vec2(mix(.095,.68,openness),mix(.86,.72,openness));
+ float d=length(p/pupilR);
+ float pupil=1.-smoothstep(.94,1.04,d);
+ float white=smoothstep(.78,.96,min(original.r,min(original.g,original.b)));
+ float edge=1.-smoothstep(.87,.98,r);
+ vec3 color=mix(iris,vec3(.019,.015,.012),pupil*(1.-white));
+ return mix(original,color,edge*clamp(openness*2.4,0.,1.)*max(max(green,dark),.70));
+}
+`;
+
 const guardianPigmentGLSL=`
 vec3 guardianPigment(vec3 rgb, float detail, float fur, float eye){
  float green=smoothstep(.025,.15,rgb.g-rgb.b)*smoothstep(-.035,.10,rgb.g-rgb.r)*smoothstep(.08,.25,rgb.g)*(1.-smoothstep(.84,1.,rgb.g));
@@ -59,13 +151,18 @@ vec3 guardianPigment(vec3 rgb, float detail, float fur, float eye){
 `
 function installGuardianFinish(m){
  const isFur=m.userData?.yuzuRole==='fur',isEye=m.userData?.yuzuRole==='eye',ref=!!m.userData?.yuzuReference&&!!referenceFace
+ const irises=m.userData?.yuzuIrises||[],hasPupils=irises.length>0&&!!m.map
  m.onBeforeCompile=shader=>{
+  shader.uniforms.guardianPupil=pupilState
+  shader.uniforms.guardianIrisA={value:new THREE.Vector4(...(irises[0]||emptyIris))}
+  shader.uniforms.guardianIrisB={value:new THREE.Vector4(...(irises[1]||emptyIris))}
   shader.uniforms.guardianFurMap={value:makeFurDetail()}
   shader.uniforms.guardianFront={value:referenceFace||makeFurDetail()}
   shader.uniforms.guardianSide={value:referenceSide||referenceFace||makeFurDetail()}
   shader.vertexShader=(ref?'attribute vec4 referenceCoord;\n':'')+'varying vec2 guardianUV; varying vec4 guardianFace;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nguardianUV=uv; guardianFace='+(ref?'referenceCoord':'vec4(0.)')+';')
-  shader.fragmentShader='uniform sampler2D guardianFurMap,guardianFront,guardianSide; varying vec2 guardianUV; varying vec4 guardianFace;\n'+guardianPigmentGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.fragmentShader='uniform sampler2D guardianFurMap,guardianFront,guardianSide; uniform float guardianPupil; uniform vec4 guardianIrisA,guardianIrisB; varying vec2 guardianUV; varying vec4 guardianFace;\n'+pupilGLSL+guardianPigmentGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec3 gp=pow(max(diffuseColor.rgb,vec3(0.)),vec3(1./2.2));
+   ${hasPupils?'gp=pupilRegion(map,vMapUv,gp,guardianIrisA,guardianPupil,1.);gp=pupilRegion(map,vMapUv,gp,guardianIrisB,guardianPupil,1.);':''}
    vec4 frontRef=texture2D(guardianFront,guardianFace.xy),sideRef=texture2D(guardianSide,vec2(guardianFace.z,guardianFace.y));
    float sw=smoothstep(.18,.45,abs(guardianFace.x-.5))*${referenceSide?'1.':'0.'};
    vec4 painted=mix(frontRef,sideRef,sw);
@@ -74,7 +171,7 @@ function installGuardianFinish(m){
    diffuseColor.rgb=pow(gp,vec3(2.2));
   `)
  }
- m.customProgramCacheKey=()=> 'guardian-finish-v3-'+isFur+'-'+isEye+'-'+ref
+ m.customProgramCacheKey=()=> 'guardian-finish-v4-'+isFur+'-'+isEye+'-'+ref+'-'+hasPupils
  m.needsUpdate=true
 }
 function loadReferenceFace(){
@@ -111,6 +208,8 @@ function materialize(model){
    m.userData={...m.userData,yuzuRole:role}
    m.map=original.map
    m.normalMap=original.normalMap
+   // Eye maps can be separate materials or embedded in a fur atlas.
+   if(m.map&&(role==='eye'||role==='fur'))m.userData.yuzuIrises=irisRegions(m.map)
    if(m.map)m.map.anisotropy=8
    // Preserve original alpha cutoff for authored fur cards.
    const card=role==='fur'&&!!m.map&&(m.transparent||m.alphaTest>.02)
@@ -331,9 +430,9 @@ function polishSurfaceData(pos,norm,index,skinKeys,epsilon,extent,relax){
   edge(a,b);edge(b,a);edge(b,c);edge(c,b);edge(c,a);edge(a,c)
  }
  for(const node of nodes)node.pin=node.edges.size<3||[...node.edges.values()].some(n=>n!==2)
- const p=nodes.map(n=>n.p.slice()),cap=extent*.0018
+ const p=nodes.map(n=>n.p.slice()),cap=extent*.0032
  // Taubin pair removes small tessellation kinks without shrinking the head.
- for(const step of relax?[.29,-.27,.22,-.20]:[]){
+ for(const step of relax?[.33,-.30,.27,-.24,.20,-.18]:[]){
   const next=p.map((a,i)=>{
    const n=nodes[i];if(n.pin)return a
    let x=0,y=0,z=0;for(const j of n.edges.keys()){x+=p[j][0];y+=p[j][1];z+=p[j][2]}
@@ -411,6 +510,7 @@ function makeActor(renderer){
   if(next!==action){next.reset().play();if(action)action.crossFadeTo(next,.18,false);action=next}
   const now=performance.now(),dt=last?Math.min(.08,Math.max(0,(now-last)/1000)):0;last=now
   mixer.update(dt)
+  pupilState.value=pupilOpenness((Number.isFinite(time)?time:Date.now())*.001)
  }
  return {renderer,scene,root,animate,forward}
 }
@@ -450,8 +550,9 @@ function nativeSurface(gl){
  }`)
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap,faceMap,sideMap,detailMap;uniform float referenceEnabled,sideEnabled,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV;uniform vec4 tint;
- uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
+ uniform float cutoff,hasNormal,storm,roughness,eyeDetail,pupilOpen;uniform vec2 normalScale;uniform vec4 irisA,irisB;
  varying mediump vec3 N,V;varying mediump vec4 yuzuRef;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
+ ${pupilGLSL}
  ${guardianPigmentGLSL}
  void main(){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
@@ -459,15 +560,16 @@ function nativeSurface(gl){
   c.rgb*=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));c.a*=pigment.a;
   float coverageAlpha=1.;
   if(softCard>.5){
-   float width=${derivatives?'clamp(fwidth(c.a)*.85,.035,.16)':'0.055'};
+   float width=${derivatives?'clamp(fwidth(c.a)*1.15,.045,.19)':'0.055'};
    coverageAlpha=smoothstep(cutoff-width,cutoff+width,c.a);
    if(coverageEnabled<.5){
     // Stable 4x4 ordered coverage only at the edge; interior remains opaque.
-    vec2 p=mod(floor(gl_FragCoord.xy),4.);float h=mod(p.x*2.+p.y*3.,4.)*4.+mod(p.x+p.y*2.,4.);
+    vec2 p=mod(floor(gl_FragCoord.xy),4.);vec2 lo=mod(p,2.),hi=floor(p*.5);float h=4.*(2.*mod(lo.x+lo.y,2.)+lo.y)+(2.*mod(hi.x+hi.y,2.)+hi.y);
     if(coverageAlpha<(h+.5)/16.)discard;
     coverageAlpha=1.;
    }else if(coverageAlpha<.005)discard;
   }else if(c.a<cutoff)discard;
+  c.rgb=pupilRegion(coat,t,c.rgb,irisA,pupilOpen,0.);c.rgb=pupilRegion(coat,t,c.rgb,irisB,pupilOpen,0.);
   vec4 frontRef=texture2D(faceMap,yuzuRef.xy),sideRef=texture2D(sideMap,vec2(yuzuRef.z,yuzuRef.y));
   vec4 ref=mix(frontRef,sideRef,smoothstep(.18,.45,abs(yuzuRef.x-.5))*sideEnabled);
   c.rgb=pow(mix(pow(max(c.rgb,vec3(0.)),vec3(2.2)),pow(ref.rgb,vec3(2.2)),ref.a*yuzuRef.w*referenceEnabled),vec3(1./2.2));
@@ -491,7 +593,7 @@ function nativeSurface(gl){
  }`)
  const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord','referenceCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','faceMap','referenceEnabled','sideMap','sideEnabled','detailMap','furFinish','softCard','coverageEnabled'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','faceMap','referenceEnabled','sideMap','sideEnabled','detailMap','furFinish','softCard','coverageEnabled','pupilOpen','irisA','irisB'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -551,6 +653,7 @@ function nativeSurface(gl){
   gl.uniform1f(loc.storm,o.storm?1:0);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,imageTexture(makeFurDetail()));
   gl.uniform1i(loc.sideMap,2);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,referenceSide?imageTexture(referenceSide):white);gl.uniform1f(loc.sideEnabled,referenceSide?1:0);
   gl.uniform1i(loc.faceMap,4);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,referenceFace?imageTexture(referenceFace):white);gl.uniform1i(loc.bones,5);gl.uniform1i(loc.coat,6);gl.uniform1i(loc.normalMap,7)
+  gl.uniform1f(loc.pupilOpen,pupilState.value)
   let draws=0
   try{
    for(const mesh of drawables){
@@ -581,6 +684,7 @@ function nativeSurface(gl){
      gl.uniform1f(loc.hasVertexPigment,g.hasColor&&m.vertexColors?1:0)
      gl.uniform1f(loc.referenceEnabled,referenceFace&&m.userData?.yuzuReference?1:0)
      gl.uniform1f(loc.furFinish,m.userData?.yuzuRole==='fur'?1:0)
+     const irises=m.userData?.yuzuIrises||[];gl.uniform4fv(loc.irisA,irises[0]||emptyIris);gl.uniform4fv(loc.irisB,irises[1]||emptyIris)
      const card=!!m.userData?.yuzuSoftCard;gl.uniform1f(loc.softCard,card?1:0);gl.uniform1f(loc.coverageEnabled,coverage?1:0)
      if(card&&coverage)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
      gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.map?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
