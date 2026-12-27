@@ -601,17 +601,17 @@ function drawStewardshipBeam(g,now){
  if(e.button===0&&typeof singularityClick==='function'&&singularityClick(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
  e.preventDefault();e.stopImmediatePropagation();desktopAim(e);desktopOwn=true;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
- desktopButton=e.button===0?'grow':'harvest';desktopAt=performance.now();
+ desktopMouseButton=e.button;desktopButton=e.button===0?desktopTool:'harvest';desktopAt=performance.now();
  if(P.mode==='surface'&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){try{canvas.requestPointerLock()?.catch(()=>{})}catch{}}
  },true)
  window.addEventListener('pointerup',e=>{
- if(!desktopButton||e.pointerType!=='mouse'||e.button!==(desktopButton==='grow'?0:2))return;
+ if(!desktopButton||e.pointerType!=='mouse'||e.button!==desktopMouseButton)return;
  e.preventDefault();e.stopImmediatePropagation();let now=performance.now(),tap=desktopButton==='grow'&&now-desktopAt<280&&desktopEligible();
  desktopButton=null;stopBeam();hideMapPointer();if(tap)queueRT(now);
  },true)
  window.addEventListener('keydown',e=>{
- if(!desktopEligible()||!['KeyQ','KeyE','KeyV'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(e.code==='KeyV'){document.getElementById('terrainOffer')?.remove();equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ if(!desktopEligible()||!['KeyQ','KeyE','KeyV','Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(/^(Digit|Numpad)[123]$/.test(e.code)){let n=+e.code.slice(-1);equipTerrainTool(n===1?'develop':n===2?'harvest':'excavate');return}if(e.code==='KeyV'){document.getElementById('terrainOffer')?.remove();equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  },true)
  window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyE'&&desktopLife==='fauna')||(e.code==='KeyV'&&desktopLife==='excavate')){desktopLife=null;stopBeam();hideMapPointer()}},true)
  window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
@@ -863,7 +863,7 @@ function controllerPlate(){
 
 function animalSliceProgress(a,now){let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal;return cutAnchor?.animalKey===key?(cutPending?1:cutProgress(now)):0}
 
-let terrainTool='harvest';
+let terrainTool='harvest',desktopTool='grow',desktopMouseButton=-1;
 function operateTerrainBeam(now){
  if(!S?.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);
@@ -873,8 +873,8 @@ function operateTerrainBeam(now){
  beamNext=now+650;send('excavate',{i:point.i,x:point.x,z:point.z,precise:true});
 }
 function equipTerrainTool(tool){
- terrainTool=tool==='excavate'?'excavate':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
- tell(terrainTool==='excavate'?'Terrain dematerializer equipped · Hold LT / right mouse to excavate · V to switch':'Harvest laser equipped');render()
+ terrainTool=tool==='excavate'?'excavate':'harvest';desktopTool=tool==='develop'?'grow':'harvest';document.getElementById('terrainOffer')?.remove();desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+ tell(tool==='develop'?'1 · Development equipped · Click to progress':terrainTool==='excavate'?'3 · Terrain dematerializer equipped · Hold mouse or LT':'2 · Harvest laser equipped · Hold mouse or LT');render()
 }
 
 function drawTerrainImpact(g,now,X,Y,p){
