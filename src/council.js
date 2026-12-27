@@ -89,6 +89,7 @@ function recommend({p,w,colonies,day,selected}){
  if(!c.land)return construct('grove')
  if(e===1&&p.ecoOpening){if(u.fungus<1)return introduce('fungus');if(u.worm<1)return introduce('worm');if(!c.grove)return construct('grove');if(u.oak<1)return introduce('oak');if(!c.bloom)return construct('bloom');if(u.clover<1)return introduce('clover');if(u.rabbit<1)return introduce('rabbit');if(u.deer<1)return introduce('deer');if(!c.pool)return construct('pool');if(u.algae<1)return introduce('algae');}
  if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
+ if(e>=2&&!p.genesis&&c.land>=3&&w.soil>=35&&u.oak>=1&&u.rabbit>=1)return step('Generate Creation · conscious life','genesisPrompt',{},'Choose whether to introduce the first inhabitants')
  let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
  if(frontierDue(p,w,colonies.length))return step('A new frontier','next',{},'Decide the future of your civilization')
  if(!todo.length&&terrestrialPath(p)&&regionalTarget(p))return step('Advance terrestrial development','next',{},'Complete regional research and unlock the next expansion')
@@ -96,7 +97,7 @@ function recommend({p,w,colonies,day,selected}){
  if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
  if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
  let v=todo.includes('worlds')?'worlds':todo[0]
- if(v==='ecologyWitness'){let gate=ecologyGate(p,w);if(gate&&!gate.label.startsWith('Observe'))return step('Restore living habitats','tab',{v:'Life'},gate.label);return step('Observe living habitats','tab',{v:'Life'},gate?.label||'Review wildlife');}
+ if(v==='ecologyWitness'){let gate=ecologyGate(p,w);if(gate&&!gate.label.startsWith('Observe')){let a=introduce(gate.species,2);return {...a,why:gate.label+' · '+(a.why||'')}}return step('Observe and confirm wildlife','ecologyPrompt',{},gate?.label||'Review wildlife');}
  if(v==='districts'){
  let district=developedDistrict(w,p),target=regionalTarget(p,e),pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
  let mix={grove:4,pool:3,bloom:4,trail:2,den:1,home:4,lab:2,sun:2,mill:1,tower:1}
