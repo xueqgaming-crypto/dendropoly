@@ -98,7 +98,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'Start zoom out · ↑ Life  ↓ Land  ← Harvest  → Miso  B menus':P.mode==='surface'?'Start zoom out · B full view    LS move    RS aim    X jump    LB / RB tabs':map?'LS parcel    RS rotate / zoom    D-pad menus    A select    LB / RB tabs    Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'Start zoom out · ↑ Life  ↓ Land  ← Harvest  → Yuzu  B menus':P.mode==='surface'?'Start zoom out · B full view    LS move    RS aim    X jump    LB / RB tabs':map?'LS parcel    RS rotate / zoom    D-pad menus    A select    LB / RB tabs    Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
