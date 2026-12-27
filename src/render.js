@@ -63,6 +63,7 @@ function ground(g){
  let t=inside&&terrainTiles[i],kind=t?.kind,R=j=>rand(i*100+k*99+j),water=h<0||kind==='pool',cover=groundCover(i,k,terrainTiles,growth),trees=remainingTrees(S.w,i,canopyCount(i,k,t,cover,R(3))),forest=trees>0,a=motion?(map||-d>3?1:2):map?(Math.abs(h)<.52&&zoom>.68?4:2):Math.hypot(x-pos[0],z-pos[2])<2?4:2
  let stress=strain(S.w,i);cover*=1-.25*stress
  let cutting=cut?.i===i?cut:null,forming=form?.i===i?form:null
+ if(S.w?.erased?.[i])cover=0;else if(cutting)cover*=1-cutting.f
  if(t&&(t.grade||t.flat!=null||t.pond||t.track||t.burrow))a=8
  let wetland=kind==='pool'&&map
  let groundY=wetland?height:surfaceY
@@ -81,7 +82,7 @@ function ground(g){
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
  let dryHue=32+5*band,dryLight=58+band*4+shade+clamp(y*8,0,6)
  let local=cover
- if((!forest&&!t?.kind||wetland)&&!S.w?.picked?.[i]){
+ if((!forest&&!t?.kind||wetland)&&!S.w?.picked?.[i]&&!S.w?.erased?.[i]&&!cutting){
  local=growth
  for(let [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
  let near=terrainTiles[indexAt(x+u,z+v)]?.kind
@@ -152,7 +153,7 @@ function ground(g){
  let Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover),w=Ht*.215
  if(!map&&(p[2]<.24||B-Ht>H))continue
  if(map)treeHits.push({A,B,Ht,X,Z,i,slot:j})
- let progress=cutting?.site==='tree'&&cutting.slot===j?cutting.f:0
+ let progress=cutting?.site==='tree'?clamp(cutting.f*1.3-R(j+902)*.3,0,1):0
  if(progress>=1)continue
  if(map&&!motion){
  g.save();g.globalAlpha*=1-progress;g.translate(A,B);g.rotate(.26)
@@ -168,7 +169,7 @@ function ground(g){
  }
  }else {
  let color=cover<.3?(j%2?'#957043':'#dfc484'):kind==='bloom'?['#fff9ca','#ffac70','#faf6ff'][j%3]:R(j)>.91?'#ffda7e':j%3?'#35461999':'#c9bc578c'
- if(cutting&&Math.hypot(X-cutting.x,Z-cutting.z)<cutting.f*.52||forming&&forming.f<.14+.62*R(j+109))continue
+ if(cutting&&R(j+931)<cutting.f||forming&&forming.f<.14+.62*R(j+109))continue
  let d=r*(.009+R(j)*.024)
  poly(g,[[A,B],[A-d*.48,B-d],[A+d*.22,B-d*.24],[A+d*.62,B-d*.88],[A+d*.42,B]],color)
  }
