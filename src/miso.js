@@ -142,7 +142,7 @@ function guardianMenu(){
  let log=m.history.map(h=>'<p>Day '+h.day+' · '+sector(h.i)+' · '+gifts[h.effect]+(h.storm?' · Storm shield':'')+'</p>').join('')
  let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
  let visitor=residents.find(a=>a.wild&&a.type!=='bird'&&!m.away?.[a.seed])
- return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
+ return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p><hr><small>Imported Maine Coon asset: <a href="https://vinish.dev/free-3d-models/cats" target="_blank" rel="noopener">vinish.dev</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · modified with Yuzu’s scarf, bell and materials.</small>'
 }
 
 // Yuzu: articulated, world-oriented guardian. Fur colors are sampled from
@@ -449,12 +449,21 @@ function yuzuModelPass(gl,program){
   gl.bindTexture(gl.TEXTURE_2D,oldTexture);gl.activeTexture(oldUnit)
  }
 }
+let yuzuImportedModule,yuzuImportedLoading,yuzuImportedRetry=0
+function importedYuzu(){
+ if(yuzuImportedModule)return yuzuImportedModule
+ if(!yuzuImportedLoading&&performance.now()>=yuzuImportedRetry){
+  yuzuImportedLoading=import('/yuzu-engine.js').then(m=>{yuzuImportedModule=m;m.preload()}).catch(e=>{console.warn('Yuzu loader:',e.message);yuzuImportedRetry=performance.now()+30000}).finally(()=>{yuzuImportedLoading=null})
+ }
+ return null
+}
 function giantPass(gl,program){
  const draw=yuzuModelPass(gl,program)
  return (state,frame,flip,size,jump,time)=>{
   const dx=state.x-pos[0],dz=state.z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
   if(forward>11.6||forward<.025)return
   let h=Math.atan2(state.dz,state.dx),[mode,step]=yuzuPoseState(state,frame,time)
+  if(importedYuzu()?.surface(gl,{dx,dy:state.y-cameraY+jump*size,dz,size,heading:h,yaw,pitch,aspect:W/H,mode,time}))return
   draw(mode,step,{view:[sin(yaw),cos(yaw),sin(pitch),cos(pitch)],anchor:[dx,state.y-cameraY+jump*size,dz,size],heading:[cos(h),sin(h)],settings:[W/H,1,front?1:0,0]})
  }
 }
@@ -462,6 +471,8 @@ function giantPass(gl,program){
 // pass, rather than painting a different cat. Limit refresh to pose/angle changes.
 let yuzuPreview
 function yuzuModelTile(mode,step,h,tilt,roll=0){
+ const imported=importedYuzu()?.preview(mode,h,tilt,roll,performance.now())
+ if(imported)return imported
  if(yuzuPreview===false)return null
  try{
   if(!yuzuPreview){
