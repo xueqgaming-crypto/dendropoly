@@ -146,6 +146,114 @@ function addScarf(model,box,forward){
  bell.position.set(0,-r*1.16,r*1.03);group.add(bell)
  model.add(group);model.updateMatrixWorld(true);neck.attach(group)
 }
+// Yuzu turnaround: real RGB samples from the cream ruff, tabby and tail
+// panels. Each 8x16 sample is resampled into a tapered, alpha-cut fur ribbon.
+const guardianSwatches=[
+'sY96yamTpH5ls493tI93uJR9qYVuoXhe0LWjx6iSuZV7z7CbxqONn3lhpYFqtI52zK6bz7Kd38Sy3b+qwqCJn3phtI93vpuE17yr3sa28eDU0rKbv5qCr4x0yqqVx6WP3ca27dvO4Me23sSyza2YrIdw2Luo0bWh3MW13cKw38W089/Su5uGv5+L48u62Lyqz7Kg59PF9eba1bijq4dv3MKy59HC2b6t5c/C69bJ0LWjr4x2wqKN6NTG5M2/17uq3cW2vZyHnntmyKuX07el793S4cq62L6usJB7nHdhwKOR4sq53cW16dXJ2b+u07inoH5puZmG3cW24cq65tPG2sO00LSizbGhtpeD1r+x486/5dLE28S11LilzLGhwKWVxKiX3ci759TH5NDDzK+d1LmnuZyLqop40rqr18Cy6djN1byqvJ2Lyq6doYBsrIp1ya+f17+x38i6uJmFoYBuv6GOon9qvp+MyK6f0LSkuJiFmnZipYRxsY97sI14yq2a',
+'i2VOuo9yqHxeXkEzUjwzSjUtQSwlVTkumXJasYZqako5TjcvSDQuTTYtYkIzkmhPiGVOd1dFRzErQy8rXUI2fFVBnnBUwZJxbE9ASzUuRTErVDkulGtRrXpavItqu49xXkQ6OiklTTUsjmVNuIlovo5stIdoiWVRRjIsQi4ogVtGvY5txph1r4RlfVtIRzMsQC0oa04/uYtsy5x6t4psfV1MRC8qPiwoSTMrlW9Zyp18vpFxjWhTSzUvQi8rOyola00+v5R4xpp7nnVcVz40QjArQC4pWj8zmXNezqOGsoluYkY6PColRTErZEQ3lGpSqYJrwpd8iGVTRDArOSgkaUk8n3BWvI1vto52rIRsVz41Py0pVDsynnJYvY5wu49ztY1zhWNRPSolQy4ojmdSvo9vuo5ynXdgnnljXEE1PiokZ0o8uo1wxZp7m3RcX0U6gWBOVDowXkE1mnNcy6CCtoxxZEg7OiomcFFCZEc5hWBNt4txxZp+kW1ZQi4pOyol',
+'UkA7U0E7WEY/b1pRim9g3r2k1q+Sq39jVEE7U0E7WUZAXUlBtZyN6smvyJt7qHteVEE7WUdAV0Q9fWdb58+87c61yp18t4tuVEI9XElCfmle1L+v+uPO6cap166Q1rGXWkhCV0M9inRp6dnM++bU7s6z5sWtzKaNV0U/cFtT1si+//Tk9djA6cmv0KmOnnRbYEtDsJ6V/OrZ9NCx58Ciz6WIonZdkWlTd2Nb08C09N3I58GkvY1vnHFYimNPlW9bpI6C6NG/7MuxzJx8p3lehmBMgF5NclJDvKeb1byq6sCdypt8mnBafVtKd1ZHYEM3nIZ88OHR7MSlp3ddeVREgF5PbU9DX0Q6w7Cj/OTMz6CCj2ROg2BSe1xQZEk/Vj415dPD8c+0tYdslm1Zh2ZYak5EVj83Uzs07dTA27OXrX1jlnBebE5CUTkySDMsWEE63cCs2ayOr4RrclFEWT81RjErSTQuVj443r2m3K6Qk2tWX0I4TDQuQi4pUTs0TTgy'
+].map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)))
+let guardianFurMap
+function furCardTexture(){
+ if(guardianFurMap)return guardianFurMap
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128
+ const g=canvas.getContext('2d'),im=g.createImageData(256,128)
+ // Four 64-pixel tiles: cream, warm tabby, plume and dark tabby.
+ for(let tile=0;tile<4;tile++)for(let y=0;y<128;y++)for(let x=0;x<64;x++){
+  const u=(x+.5)/64,v=(y+.5)/128
+  const src=guardianSwatches[tile===3?1:tile]
+  const col=Math.min(7,Math.floor(u*8)),row=Math.min(15,Math.floor(v*16)),j=(row*8+col)*3
+  const taper=.49*Math.pow(1-v,.65),edge=Math.max(0,1-Math.abs(u-.5)/Math.max(.003,taper))
+  const strand=.70+.30*Math.sin(u*91+v*6+Math.sin(v*13)*.8)
+  const alpha=limit(edge*4)*limit(v*18+.25)*limit((1-v)*20)*strand
+  const i=(y*256+tile*64+x)*4,k=tile===3?.66:1
+  for(let c=0;c<3;c++)im.data[i+c]=src[j+c]*k*(.91+.12*Math.sin(u*124+v*2))
+  im.data[i+3]=255*alpha
+ }
+ g.putImageData(im,0,0)
+ guardianFurMap=new THREE.CanvasTexture(canvas);guardianFurMap.colorSpace=THREE.SRGBColorSpace;guardianFurMap.anisotropy=8
+ return guardianFurMap
+}
+const furSeed=n=>{let x=Math.sin(n*127.1+311.7)*43758.5453123;return x-Math.floor(x)}
+function furRegion(name,y,front,facing,side){
+ // Keep the eyes, nose and muzzle clear; cheek cards point away from face.
+ if(/ear/.test(name)&&y>.72)return {tile:3,length:.083,width:.021,up:true}
+ if(/tail/.test(name))return {tile:2,length:.105,width:.033}
+ if(/head|skull|jaw/.test(name)||y>.73&&front>.23){
+  if(facing>.38||side<.045)return null
+  return {tile:y<.82?0:1,length:.073,width:.023}
+ }
+ if(/neck|chest|throat/.test(name)||front>.20&&y>.37&&y<.75){
+  if(y<.30)return null
+  return {tile:0,length:.115,width:.033}
+ }
+ if(y>.29&&y<.82&&!/leg|paw|toe|foot|ankle/.test(name))
+  return {tile:1,length:.048,width:.022}
+ return null
+}
+// Generate a limited, deterministic set of ribbons in the actual rig's bind
+// pose. Every ribbon inherits the source vertex's four skin influences.
+// No head/body replacement, billboard, new animation or new skeleton.
+function addGuardianFur(model,box,forward){
+ const H=box.max.y-box.min.y,center=box.getCenter(new THREE.Vector3()),frontAxis=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward))
+ if(!(H>0))return
+ const bodyMeshes=[];model.traverse(o=>{
+  if(o.isSkinnedMesh&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight&&o.geometry.attributes.normal)bodyMeshes.push(o)
+ })
+ const material=new THREE.MeshStandardMaterial({map:furCardTexture(),color:0xffffff,roughness:.94,alphaTest:.32,side:THREE.DoubleSide,depthWrite:true})
+ material.userData={yuzuRole:'fur',yuzuFurCards:true}
+ let budget=1400
+ for(const mesh of bodyMeshes){
+  if(budget<=0)break
+  const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material]
+  if(mats.some(m=>m.userData?.yuzuRole!=='fur'||m.alphaTest>.05))continue
+  const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal,joints=geo.attributes.skinIndex,weights=geo.attributes.skinWeight
+  const world=mesh.matrixWorld,inv=world.clone().invert(),normalMatrix=new THREE.Matrix3().getNormalMatrix(world)
+  const positions=[],normals=[],uvs=[],skinIndices=[],skinWeights=[],indices=[],used=new Set(),candidates=[]
+  const v=new THREE.Vector3(),normal=new THREE.Vector3(),rel=new THREE.Vector3()
+  const component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
+  for(let i=0;i<p.count;i++){
+   let dominant=0
+   for(let k=1;k<4;k++)if(component(weights,i,k)>component(weights,i,dominant))dominant=k
+   const bone=mesh.skeleton.bones[component(joints,i,dominant)],name=(bone?.name||'').toLowerCase()
+   v.fromBufferAttribute(p,i).applyMatrix4(world);normal.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize();rel.copy(v).sub(center)
+   const y=(v.y-box.min.y)/H,front=rel.dot(frontAxis)/H,side=Math.abs(rel.x*frontAxis.z-rel.z*frontAxis.x)/H
+   const region=furRegion(name,y,front,normal.dot(frontAxis),side)
+   if(!region)continue
+   // Spatial de-duplication avoids stacks at UV seams and dense topology.
+   const cell=H*(region.tile===0||region.tile===2?.030:.039),key=[Math.round(v.x/cell),Math.round(v.y/cell),Math.round(v.z/cell)].join(',')
+   if(used.has(key))continue;used.add(key)
+   candidates.push({i,region,priority:(region.tile===0||region.tile===2?2:region.up?3:1)+furSeed(i)})
+  }
+  candidates.sort((a,b)=>b.priority-a.priority)
+  for(const {i,region} of candidates.slice(0,budget)){
+   v.fromBufferAttribute(p,i).applyMatrix4(world);normal.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize()
+   const direction=new THREE.Vector3(0,region.up?1:-1,0).addScaledVector(frontAxis,region.tile===1?-.65:-.16)
+   direction.addScaledVector(normal,-direction.dot(normal))
+   if(direction.lengthSq()<.0001)direction.crossVectors(normal,frontAxis)
+   if(direction.lengthSq()<.0001)continue
+   direction.normalize()
+   const sideVector=new THREE.Vector3().crossVectors(normal,direction).normalize()
+   const length=H*region.length*(.78+.39*furSeed(i+14)),width=H*region.width*(.8+.35*furSeed(i+71)),base=positions.length/3
+   for(let row=0;row<3;row++)for(const side of [-1,1]){
+    const t=row/2,point=v.clone().addScaledVector(direction,t*length).addScaledVector(normal,H*.004+length*.50*t).addScaledVector(sideVector,side*width*.5*(1-.90*t))
+    point.applyMatrix4(inv);positions.push(point.x,point.y,point.z)
+    normals.push(n.getX(i),n.getY(i),n.getZ(i))
+    uvs.push((region.tile*64+(side<0?1:63))/256,1-t)
+    for(let k=0;k<4;k++){skinIndices.push(component(joints,i,k));skinWeights.push(component(weights,i,k))}
+   }
+   indices.push(base,base+2,base+1,base+1,base+2,base+3,base+2,base+4,base+3,base+3,base+4,base+5)
+   budget--
+  }
+  if(!indices.length)continue
+  const g=new THREE.BufferGeometry()
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
+  g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinIndices,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(skinWeights,4));g.setIndex(indices);g.computeBoundingSphere()
+  const fur=new THREE.SkinnedMesh(g,material);fur.name='Yuzu reference fur cards';fur.frustumCulled=false
+  mesh.add(fur);fur.bind(mesh.skeleton,mesh.bindMatrix);fur.bindMode=mesh.bindMode;fur.normalizeSkinWeights()
+ }
+}
+
 function makeActor(renderer){
  const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
  materialize(model)
@@ -153,6 +261,7 @@ function makeActor(renderer){
  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3())
  if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid guardian model bounds')
  const forward=nativeForward(model,box)
+ try{addGuardianFur(model,box,forward)}catch(e){console.warn('Yuzu fur cards unavailable:',e.message)}
  addScarf(model,box,forward)
  const factor=.96/size.y,center=box.getCenter(new THREE.Vector3())
  model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z))
@@ -284,6 +393,7 @@ function nativeSurface(gl){
   try{
    for(const mesh of drawables){
     if(!mesh.visible)continue
+    if(mesh.material?.userData?.yuzuFurCards&&Math.hypot(o.dx,o.dz)>5.8)continue
     const g=geometry(mesh)
     gl.uniformMatrix4fv(loc.world,false,mesh.matrixWorld.elements)
     gl.activeTexture(gl.TEXTURE5)
