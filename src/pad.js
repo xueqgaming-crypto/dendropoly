@@ -1,7 +1,9 @@
 // Standard browser Gamepad layout. Poll once per rendered frame.
 let padDown=[],padRepeat=0,padIndex=0,padArea='panel',padActive=false,padCursor=0,padLast=0,padKeys={}
-let mapPointer=null,mapPointerX=0,mapPointerY=0,mapPointerMode=true,mapPointerMoved=false
-function hideMapPointer(){if(mapPointer)mapPointer.hidden=true}
+let mapPointer=null,mapPointerX=0,mapPointerY=0,mapPointerMode=true,mapPointerMoved=false,mapHoveredControl=null
+function pointerControl(){return document.elementFromPoint(mapPointerX,mapPointerY)?.closest('button,a,select')||null}
+function updatePointerHover(){let el=mapPointerMode&&mapPointer&&!mapPointer.hidden?pointerControl():null;if(mapHoveredControl!==el){mapHoveredControl?.classList.remove('gamefocus');mapHoveredControl=el}if(el&&!el.disabled)el.classList.add('gamefocus')}
+function hideMapPointer(){if(mapPointer)mapPointer.hidden=true;mapHoveredControl?.classList.remove('gamefocus');mapHoveredControl=null}
 function updateMapPointer(x,z,dt){
  if(!mapPointer){
  mapPointer=document.createElement('div');mapPointer.setAttribute('aria-hidden','true')
@@ -9,15 +11,15 @@ function updateMapPointer(x,z,dt){
  document.body.append(mapPointer);mapPointerX=W*.45;mapPointerY=H*.45
  }
  if(x||z){mapPointerMode=true;mapPointerMoved=true;mapPointerX=clamp(mapPointerX+x*Math.abs(x)*dt*750,12,innerWidth-12);mapPointerY=clamp(mapPointerY+z*Math.abs(z)*dt*750,12,innerHeight-12)}
- mapPointer.hidden=!mapPointerMode;mapPointer.style.left=mapPointerX+'px';mapPointer.style.top=mapPointerY+'px'
+ mapPointer.hidden=!mapPointerMode;mapPointer.style.left=mapPointerX+'px';mapPointer.style.top=mapPointerY+'px';updatePointerHover()
  if(!wide&&mapPointerMode&&(x||z)&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas){
  let edge=48,dx=mapPointerX<edge?-(edge-mapPointerX)/edge:mapPointerX>W-edge?(mapPointerX-W+edge)/edge:0,dz=mapPointerY<edge?-(edge-mapPointerY)/edge:mapPointerY>H-edge?(mapPointerY-H+edge)/edge:0
  if(dx||dz){cx=clamp(cx+(dx*cos(angle)+dz*sin(angle))*dt*8,MIN,MAX);cz=clamp(cz+(-dx*sin(angle)+dz*cos(angle))*dt*8,MIN,MAX);dirty=true}
  }
 }
 function clickMapPointer(){
- let el=document.elementFromPoint(mapPointerX,mapPointerY),control=el?.closest('button,a,select')
- if(control){if(control.tagName==='SELECT'){control.selectedIndex=(control.selectedIndex+1)%control.options.length;control.dispatchEvent(new Event('change',{bubbles:true}))}else control.click();return}
+ let el=document.elementFromPoint(mapPointerX,mapPointerY),control=pointerControl()
+ if(control){if(control.disabled)return;if(control.tagName==='SELECT'){control.selectedIndex=(control.selectedIndex+1)%control.options.length;control.dispatchEvent(new Event('change',{bubbles:true}))}else control.click();return}
  if(el!==canvas)return
  if(wide>0){selectStar({clientX:mapPointerX,clientY:mapPointerY});return}
  let p=surveyPoint(mapPointerX,mapPointerY);if(p){selectPoint(p);if(tab!=='Terrain')tab='Land';render()}
@@ -26,6 +28,7 @@ const dead=x=>Math.abs(x||0)<.18?0:x
 function focusPad(){
  document.querySelectorAll('.gamefocus').forEach(el=>el.classList.remove('gamefocus'))
  if(!padActive)return
+ if(P?.mode==='map'&&mapPointerMode&&mapPointer&&!mapPointer.hidden){updatePointerHover();return mapHoveredControl}
  let group=padArea==='panel'?panel:padArea==='header'?document.querySelector('header'):nav
  let els=[...group.querySelectorAll('button,select,a')]
  if(!els.length)return
@@ -60,7 +63,7 @@ function mapBeamPoint(){
  // Preserve the ray intersection height: projecting this point must return the cursor, not the ground underneath a roof.
  return p?{...p}:null
 }
-function beamRay(longRange=false){
+function beamRay(longRange=false,hitTrees=!longRange){
  const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
  const limit=longRange?Math.hypot(MAX-MIN,MAX-MIN):2.1,treeCache=new Map()
  for(let d=.065;d<=limit;d+=longRange&&d>3?.08:.025){
@@ -70,7 +73,7 @@ function beamRay(longRange=false){
  let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
  let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
  let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
- if(!longRange){let R=j=>rand(i*100+P.k*99+j);if(!treeCache.has(i))treeCache.set(i,localTrees(S.w,i,P.k));let trees=treeCache.get(i);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
+ if(hitTrees){let R=j=>rand(i*100+P.k*99+j);if(!treeCache.has(i))treeCache.set(i,localTrees(S.w,i,P.k));let trees=treeCache.get(i);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
  if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z}
  }
  return null
@@ -225,7 +228,7 @@ function guideExpansion(dt,now,manual,map){
 }
 function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
- let point=P.mode==='map'?mapBeamPoint():beamRay(kind==='grow')
+ let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
  stewardshipBeam={kind,point,at:now}
  if(kind==='harvest'){
  if(!point){clearCut();return}
@@ -239,7 +242,7 @@ function operateBeam(kind,now){
  }else clearCut()
  if(now<beamNext||busy)return
  beamNext=now+(kind==='grow'?520:CUT_MS)
- if(!point){beamHint(P.mode==='map'?'Move the cursor over a land parcel':kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
+ if(!point){beamHint(P.mode==='map'?'Move the cursor over a land parcel':'Aim at visible land',now);return}
  const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
@@ -552,13 +555,15 @@ function gamepad(dt,now,device){
  el.dispatchEvent(new Event('change',{bubbles:true}))
  }else{padIndex+=dy||dx;focusPad()}
  }
- if(press(0)&&map&&mapPointerMode&&mapPointerMoved){clickMapPointer()}else if(press(0)){let el=focusPad();if(el?.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change',{bubbles:true}))}else{padIndex=0;el?.click()}focusPad()}
+ if(press(0)&&map&&mapPointerMode&&mapPointer&&!mapPointer.hidden){clickMapPointer()}else if(press(0)){let el=focusPad();if(el?.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change',{bubbles:true}))}else{padIndex=0;el?.click()}focusPad()}
  if(press(1)){tab=map?'Land':'Explore';padIndex=0;padArea='panel';render()}
  }
  if(map){
  if(press(10)){mapPointerMode=!mapPointerMode;if(!mapPointerMode)hideMapPointer();else{mapPointerMoved=true;updateMapPointer(0,0,dt)}}
- if(u&&!wide){angle+=u*dt*1.8;dirty=true}
- if(v){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
+ let overPanel=mapPointerMode&&mapPointer&&!mapPointer.hidden&&panel.contains(document.elementFromPoint(mapPointerX,mapPointerY))
+ if(overPanel&&v){panel.scrollTop+=v*dt*620;updatePointerHover()}
+ if(u&&!wide&&!overPanel){angle+=u*dt*1.8;dirty=true}
+ if(v&&!overPanel){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
  if((buttons[6]||rtHeld)&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
@@ -576,7 +581,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT cut · LB/RB life · RS zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT long-range cut · LB/RB life · RS zoom/scroll · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
