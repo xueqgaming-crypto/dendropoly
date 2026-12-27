@@ -259,7 +259,7 @@ function actCore(s,p,a,now){
  let n=Math.min(2,500+500*Number(p.parts.includes('Cargo'))-b.wood)
  check(n>0,'Wood inventory full')
  w.felled??={};w.felled[i]=(w.felled[i]||0)|(1<<slot)
- if((w.felled[i]&1023)===1023||!treeSlots(w,i,p.k,tiles).length){w.felled[i]=1023;w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i]}
+ if(a.beam==='harvest'){let extra=treeSlots(w,i,p.k,tiles).length;let gain=Math.min(extra*2,Math.max(0,500+500*Number(p.parts.includes('Cargo'))-b.wood-n));n+=gain;clearHarvestParcel(w,i)}else if(!treeSlots(w,i,p.k,tiles).length)clearHarvestParcel(w,i)
  if(tiles[i]?.kind==='grove')w.life.oak=Math.max(Math.min(1,w.life.oak),w.life.oak-1)
  w.soil=Math.max(0,w.soil-1)
  b.wood+=n
@@ -301,7 +301,7 @@ function actCore(s,p,a,now){
  p.harvest={i,n:(p.harvest?.n||0)+1,yieldBag:gains,salvage:h?'Workshop cleared':'Site cleared'}
  return
  }
- gather(s,w,p,i);if(a.beam==='harvest'&&strain(w,i)>=4){w.erased??={};w.erased[i]=1;w.felled??={};w.felled[i]=1023;if(w.wildGrowth)delete w.wildGrowth[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}}return
+ gather(s,w,p,i);if(a.beam==='harvest'&&lot(i,p.k).h>0&&t?.kind!=='pool')clearHarvestParcel(w,i);return
  }
  if(op==='claim'){
  let l=tile()
@@ -606,4 +606,10 @@ function stepSingularity(s,w,k){
  if(targets.length){let [i,t]=targets[Math.floor(rand(s.day+k*31)*targets.length)];if(rand(s.day*17+k)<.55){w.tiles[i]={id:t.id,kind:'plot',ash:true};if(w.houses)delete w.houses[i];w.soil=Math.max(8,w.soil-1)}}
  }
  }
+}
+
+function clearHarvestParcel(w,i){
+ w.erased??={};w.erased[i]=1;w.felled??={};w.felled[i]=1023;
+ for(let table of [w.wildGrowth,w.marks,w.windfall])if(table)delete table[i];
+ let t=w.tiles[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}
 }
