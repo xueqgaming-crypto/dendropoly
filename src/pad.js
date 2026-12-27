@@ -36,16 +36,17 @@ function focusPad(){
 }
 // First-person stewardship beams use the existing authoritative world actions.
 let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[]
-function beamRay(){
+function beamRay(longRange=false){
  const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
- for(let d=.065;d<=2.1;d+=.025){
+ const limit=longRange?Math.hypot(MAX-MIN,MAX-MIN):2.1
+ for(let d=.065;d<=limit;d+=longRange&&d>3?.08:.025){
  let x=pos[0]+dx*d,z=pos[2]+dz*d,y=eye+dy*d
  if(!inBounds(x,z))break
  let i=indexAt(x,z),ground=Math.max(0,surfaceY(x,z,P.k)),t=S.w?.tiles[i]
  let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
  let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
  let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
- if(y<=ground+height&&Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55)return {i,x,y:Math.max(y,ground+.015),z}
+ if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z}
  }
  return null
 }
@@ -72,17 +73,24 @@ function introduceAtBeam(kind,now){
 }
 function operateBeam(kind,now){
  if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05){stewardshipBeam=null;return}
- let point=beamRay()
+ let point=beamRay(kind==='grow')
  stewardshipBeam={kind,point,at:now}
  if(now<beamNext||busy)return
  beamNext=now+360
- if(!point){beamHint('Aim at nearby terrain',now);return}
+ if(!point){beamHint(kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
  const i=point.i,t=S.w.tiles[i]
  if(kind==='harvest'){
  if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){beamHint('Another steward owns this parcel',now);return}
  send('harvest',{i,salvage:salvageSite(S.w,i,P.id),beam:kind});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
+ if(!t&&(!firstHome||i===spawn[P.id])&&lot(i,P.k).h>0&&!spawn.some((x,j)=>x===i&&j!==P.id)){
+ const prices={wood:1,seed:1.25,food:.65}
+ let options=Object.keys(prices).map(r=>({r,cost:Math.ceil(lot(i,P.k).cost*prices[r])})).sort((a,b)=>P.bag[b.r]-P.bag[a.r])
+ let offer=options.find(a=>P.bag[a.r]>=a.cost)
+ if(offer){selected=i;dirty=true;watching=null;send('buy',{i,r:offer.r,guided:true,beam:'grow'});return}
+ beamHint('Need resources to claim '+sector(i),now);return
+ }
  let a=recommend({...S,p:firstHome?{...P,mode:'map'}:P,selected:i})
  if(!a||a.op==='wait'||a.op==='done'||a.op==='tab'){beamHint(a?.label||'Aim at an available parcel',now);return}
  if(['buy','build','mine','claim'].includes(a.op)&&a.opts.i!==i){beamHint('Aim at a suitable parcel to '+a.label.toLowerCase(),now);return}
