@@ -334,20 +334,32 @@ function termiteHit(X,Y){
   if(d<r&&d<distance){distance=d;best={owner:+owner,swarm:a.id,j,i:indexAt(v[0],v[2]),x:v[0],y:v[1],z:v[2]}}
  }return best
 }
+// Eight cached gait frames per caste; all swarm members reuse the same artwork.
+const termiteAtlas=new Map();
+function termiteSprite(phase,soldier){
+ let key=phase+':'+soldier;if(termiteAtlas.has(key))return termiteAtlas.get(key);
+ let c=document.createElement('canvas');c.width=224;c.height=144;let g=c.getContext('2d');g.translate(104,72);g.scale(51,51);
+ let f=phase*tau/8;
+ function oval(x,y,rx,ry,colors){let h=g.createRadialGradient(x-rx*.28,y-ry*.4,rx*.03,x,y,Math.max(rx,ry));h.addColorStop(0,colors[0]);h.addColorStop(.48,colors[1]);h.addColorStop(1,colors[2]);g.fillStyle=h;g.beginPath();g.ellipse(x,y,rx,ry,0,0,tau);g.fill();g.strokeStyle='#65462e88';g.lineWidth=.018;g.stroke()}
+ g.lineCap='round';g.lineJoin='round';
+ for(let side of [-1,1])for(let j=0;j<3;j++){let x=-.12+j*.24,w=sin(f+j*Math.PI+(side>0?Math.PI:0))*.20;let points=[[x,side*.16],[x-.15+w,side*.43],[x-.40+w,side*.64],[x-.30+w,side*.76]];for(let layer=0;layer<2;layer++){g.strokeStyle=layer?'#c6a173':'#513822';g.lineWidth=layer?.038:.075;g.beginPath();points.forEach(([u,v],n)=>n?g.lineTo(u,v):g.moveTo(u,v));g.stroke()}}
+ oval(-.57,0,.61,.32,['#fff2d2','#d8b88a','#92704c']);
+ for(let j=0;j<6;j++){let x=-1.03+j*.17,ry=.27*Math.sqrt(Math.max(.1,1-((x+.57)/.64)**2));g.strokeStyle='#a4815a80';g.lineWidth=.025;g.beginPath();g.ellipse(x,0,.07,ry,0,-Math.PI/2,Math.PI/2);g.stroke()}
+ oval(.12,0,.29,.23,['#f4e3bb','#b98e5d','#705032']);oval(.49,0,soldier?.34:.27,soldier?.27:.22,soldier?['#e7af67','#a56531','#59341f']:['#f0d9ac','#bc9868','#7b5736']);
+ for(let side of [-1,1]){g.strokeStyle='#71462d';g.lineWidth=.028;g.beginPath();g.moveTo(.68,side*.08);g.quadraticCurveTo(.88,side*.15,1.16+sin(f+side)*.07,side*.43);g.stroke();for(let j=0;j<8;j++){let t=j/7;oval(.68+.48*t+sin(f+side)*.07*t,side*(.08+.35*t*t),.021,.021,['#d8b27e','#99704b','#61412c'])}g.strokeStyle=soldier?'#4c2c1c':'#996840';g.lineWidth=soldier?.085:.037;g.beginPath();g.moveTo(.69,side*.09);g.quadraticCurveTo(soldier?1.02:.82,side*.21,soldier?1.12:.87,side*.025);g.stroke()}
+ termiteAtlas.set(key,c);return c;
+}
 function drawTermites(g){
  const time=Date.now()+offset;let total=0,seconds=Infinity;
- for(const a of Object.values(S.w?.termites||{})){
-  seconds=Math.min(seconds,Math.max(0,Math.ceil((a.due-time)/1000)));
-  for(let j=0;j<a.hp.length;j++)if(a.hp[j]){
-   total++;const q=project(...termitePosition(a,j,time,S.w));if(!q)continue;
-   const [x,y]=q,r=P.mode==='map'?clamp(scale()*.1,5,16):clamp(W*.023/q[2],4,35);
-   g.save();g.translate(x,y);g.scale(r,r);g.rotate(Math.sin(time*.003+j)*.45);
-   for(const side of [-1,1])for(let k=0;k<3;k++){g.strokeStyle='#5a3825';g.lineWidth=.085;g.beginPath();g.moveTo((k-1)*.28,side*.13);g.lineTo((k-1)*.37+.10*Math.sin(time*.025+k),side*.57);g.stroke()}
-   disk(g,-.40,0,.38,'#e1bd86',.24);disk(g,.02,0,.23,'#bd8f53',.19);disk(g,.35,0,.23,'#815331',.21);
-   g.strokeStyle='#603b22';g.lineWidth=.07;for(const side of [-1,1]){g.beginPath();g.moveTo(.48,side*.08);g.lineTo(.83,side*.25);g.stroke()}
-   g.restore();disk(g,x,y-r*1.3,3,'#ff9257')
-  }
- }
+ for(const a of Object.values(S.w?.termites||{})){seconds=Math.min(seconds,Math.max(0,Math.ceil((a.due-time)/1000)));
+ for(let j=0;j<a.hp.length;j++)if(a.hp[j]){
+ total++;let p=termitePosition(a,j,time,S.w),q=project(...p);if(!q)continue;
+ let future=project(...termitePosition(a,j,time+90,S.w)),[x,y]=q,r=P.mode==='map'?clamp(scale()*.10,4,16):clamp(W*.027/q[2],4,55);
+ if(x<-r*3||y<-r*3||x>W+r*3||y>H+r*3)continue;
+ let heading=future?Math.atan2(future[1]-y,future[0]-x):j*2.399,frame=reduce?0:Math.floor(time/75+j*2)%8;
+ g.save();g.translate(x,y);g.globalAlpha=.28;disk(g,0,r*.26,r*1.15,'#201a16',r*.32);g.globalAlpha=1;g.rotate(heading);g.drawImage(termiteSprite(frame,j%4===0),-r*2.04,-r*1.41,r*4.39,r*2.82);g.restore();
+ disk(g,x,y-r*1.45,Math.max(2,r*.12),'#ff9257');
+ }}
  if(total){g.save();g.textAlign='center';g.font='bold 13px system-ui';g.fillStyle='#512d20';g.fillRect(W/2-125,121,250,27);g.fillStyle='#fff0d0';g.fillText('TERMITES · '+total+' left · '+seconds+'s to damage',W/2,139);g.restore()}
 }
 
