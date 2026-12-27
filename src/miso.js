@@ -178,7 +178,7 @@ function guideMiso(){
 function welcomeMiso(){
  const card=document.createElement('section')
  card.id='welcomeMiso';card.setAttribute('aria-label','Meet Miso')
- card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Miso.</h2><p>I grow groves and bring springs to dry ground. Harvest a parcel and plant your first grove. Feed me to strengthen my next blessing.</p></div><button aria-label="Dismiss greeting">×</button>'
+ card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Miso.</h2><p>I grow groves and bring springs to dry ground. Claim a parcel and plant your first grove. Feed me to strengthen my next blessing.</p></div><button aria-label="Dismiss greeting">×</button>'
  document.body.append(card)
  const dismiss=()=>card.remove()
  card.querySelector('button').onclick=dismiss
