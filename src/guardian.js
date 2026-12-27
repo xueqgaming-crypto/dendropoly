@@ -1,4 +1,4 @@
-// Each settled planet has one shared Miso. Time advances with the world clock.
+// Each settled planet has one shared Yuzu. Time advances with the world clock.
 function awaken(w,day,k){
  w.life.bear??=0
  w.marks??={}
