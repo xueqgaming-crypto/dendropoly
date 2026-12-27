@@ -1,10 +1,31 @@
 let initialized
+let yuzuBytes,yuzuDownload,yuzuRetryAt=0
+const YUZU_SOURCE='https://vinish-models.pages.dev/cats/maine-coon.glb'
+async function yuzuAsset(){
+ if(yuzuBytes)return yuzuBytes
+ if(Date.now()<yuzuRetryAt)throw Error('Model temporarily unavailable')
+ if(!yuzuDownload)yuzuDownload=(async()=>{
+  const res=await fetch(YUZU_SOURCE,{signal:AbortSignal.timeout(25000)})
+  if(!res.ok||Number(res.headers.get('content-length'))>20000000)throw Error('Model download unavailable')
+  const bytes=await res.arrayBuffer()
+  if(bytes.byteLength<20||bytes.byteLength>20000000)throw Error('Invalid model length')
+  const dv=new DataView(bytes)
+  if(dv.getUint32(0,true)!==0x46546c67||dv.getUint32(4,true)!==2||dv.getUint32(8,true)!==bytes.byteLength)throw Error('Invalid GLB')
+  return yuzuBytes=bytes
+ })().catch(e=>{yuzuRetryAt=Date.now()+30000;throw e}).finally(()=>{yuzuDownload=null})
+ return yuzuDownload
+}
 const reply=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
 export default {async fetch(req,env){
  const path=new URL(req.url).pathname
  if(path==='/')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'no-referrer','Cache-Control':'no-store'}})
  if(Object.hasOwn(crewArt,path))return new Response(Uint8Array.from(atob(crewArt[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
  if(path==='/icon.png')return brandIcon?new Response(Uint8Array.from(atob(brandIcon),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}}):new Response('',{status:404})
+ if(path==='/yuzu-engine.js'&&req.method==='GET')return typeof yuzuEngine==='string'&&yuzuEngine?new Response(yuzuEngine,{headers:{'Content-Type':'text/javascript;charset=utf-8','Cache-Control':'no-cache'}}):new Response('',{status:503})
+ if(path==='/yuzu.glb'&&req.method==='GET'){
+  try{return new Response(await yuzuAsset(),{headers:{'Content-Type':'model/gltf-binary','Cache-Control':'public,max-age=86400'}})}
+  catch(e){return new Response('Guardian asset temporarily unavailable',{status:503,headers:{'Retry-After':'30','Cache-Control':'no-store'}})}
+ }
  if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'no-cache'}})
  if(path==='/torch'||path==='/air'||path==='/storm')return new Response(Uint8Array.from(atob(path==='/torch'?torchSound:path==='/storm'?thunder:song),c=>c.charCodeAt(0)),{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public,max-age=86400'}})
  if(path!=='/play'||req.method!=='POST')return new Response('',{status:404})
