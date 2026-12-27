@@ -21,9 +21,10 @@ function worldMask(){
  let q=b.getContext('2d');q.filter='blur(5px)';q.drawImage(c,0,0)
  return q.getImageData(0,0,1440,720).data
 }
-function bakePlanet(i,n){
+let sharedWorldMask=null;
+function bakePlanet(i,n,yaw=0,tilt=.3){
  let sheet=document.createElement('canvas');sheet.width=sheet.height=n
- let g=sheet.getContext('2d'),im=g.createImageData(n,n),d=im.data,mask=i===0?worldMask():null
+ let g=sheet.getContext('2d'),im=g.createImageData(n,n),d=im.data,mask=i===0?(sharedWorldMask??=worldMask()):null
  let table=Float32Array.from({length:65536},(_,j)=>rand(j+37*i)-.5)
  function noise(a,b){
  let x=Math.floor(a),y=Math.floor(b),u=a-x,v=b-y
@@ -41,7 +42,7 @@ function bakePlanet(i,n){
  let x=(2*k+1-n)/n,y=(2*j+1-n)/n,z2=1-x*x-y*y
  if(z2<=0)continue
  let z=Math.sqrt(z2),L=-.706*x-.528*y+.47*z,sun=Math.sqrt(Math.max(0,L)),rim=(1-z)**3
- let lon=Math.atan2(x,.955*z+.296*y),lat=Math.asin(clamp(.296*z-.955*y,-1,1))
+ let lon=Math.atan2(x,cos(tilt)*z+sin(tilt)*y)+yaw,lat=Math.asin(clamp(sin(tilt)*z-cos(tilt)*y,-1,1));lon=((lon+Math.PI)%tau+tau)%tau-Math.PI
  let a=lon*8+35,b=lat*8+47
  let m=fb(a,b),v=fb(a*3,b*3),grain=table[(j*n+k)&65535]
  let h=mask?mask[4*(clamp(Math.floor(720+4*(lon*57.296+9+3.7*m+v*2)),0,1439)+1440*clamp(Math.floor(360-4*(lat*57.296+m*2+v*1.5)),0,719))+3]/255-.51+.44*v:m-.045
@@ -72,11 +73,14 @@ function bakePlanet(i,n){
  }
  g.putImageData(im,0,0);return sheet
 }
-function globe(g,x,y,r,i,detail){
- let n=detail?704:64,key=i+'-'+n
+function globe(g,x,y,r,i,detail,rotation){
+ let moving=rotation&&typeof rotateDrag!=='undefined'&&rotateDrag?.wide,n=detail?(moving?128:448):64;
+ let yaw=rotation?Math.round(rotation.yaw/(moving?.13:.025))*(moving?.13:.025):0,tilt=rotation?Math.round(rotation.tilt/(moving?.13:.025))*(moving?.13:.025):.3;
+ let key=i+'-'+n+(rotation?':'+yaw.toFixed(2)+':'+tilt.toFixed(2):'')
  if(!planetCache.has(key)){
- if(detail&&planetCache.size>36)for(let id of planetCache.keys())if(id.endsWith('-704')&&id!=='0-704'){planetCache.delete(id);break}
- planetCache.set(key,bakePlanet(i,n))
+ if(rotation){for(let id of planetCache.keys())if(id.startsWith(i+'-')&&id.includes(':'))planetCache.delete(id)}
+ if(planetCache.size>=40)planetCache.delete(planetCache.keys().next().value);
+ planetCache.set(key,bakePlanet(i,n,yaw,tilt))
  }
  g.save();g.translate(x,y)
  if(detail){
@@ -84,7 +88,7 @@ function globe(g,x,y,r,i,detail){
  halo.addColorStop(0,'#96e9ffd9');halo.addColorStop(.12,'#47acfe63');halo.addColorStop(.45,'#389ffd20');halo.addColorStop(1,'#197cee00')
  disk(g,0,0,r*1.23,halo)
  }
- g.rotate(-.19)
+ g.rotate(rotation?.roll??-.19)
  g.drawImage(planetCache.get(key),-r,-r,2*r,2*r)
  g.restore()
 }
