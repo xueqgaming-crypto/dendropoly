@@ -68,14 +68,14 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  if(fish&&old&&facing!==old.facing)turnUntil=time+410
  let resting=rand(lap+seed*177)<.35
  let moving=speed>(old?.active ? .009 : .018)
- let row=0,lift=0,step=gait/tau,cycle=phase*.66
+ let row=0,lift=0,step=((gait/tau)%1+1)%1,cycle=phase*.66
  if(fish){
  let jump=(phase%14)/.86
  if(jump<1){row=4;cycle=jump}
  else if(time<turnUntil){row=2;cycle=1-(turnUntil-time)/410}
  else if(activity==='Stalking'||u>.77&&u<.94)row=3
  else if(moving)row=1
- if(row===1)cycle=phase*1.6
+ if(row===1)cycle=step
  }else if(bird){
  let f=a.migration?routeProgress(a,time):easeTravel(u/.65)
  if(f>.005&&f<.995&&(a.migration||rand(seed+lap)>.65)&&moving){
@@ -87,7 +87,7 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  speed>({rabbit:.29,deer:.24,cougar:.25,bear:.19})[type]||activity==='Evading'?2:1
  if(rabbit&&row===1&&speed>(old?.state==='hop'?.085:.115))row=5
  cycle=step
- if(rabbit&&row!==1)lift=.045*Math.sin(Math.PI*(step%1))**2*clamp(speed*8,0,1)
+ if(rabbit&&row!==1){let aerial=clamp((step-.28)/.55,0,1);lift=.045*4*aerial*(1-aerial)*clamp(speed*8,0,1)}
  }else if(resting)row=4
  else if(type!=='cougar'&&u>.22||type==='cougar'&&activity==='Stalking')row=3
  // Require a brief stable stop before settling into a low pose.
@@ -97,7 +97,7 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  if(row===5){row=cycle%1<.18||cycle%1>.82?1:2}
  let frames=wildlifeFrames[type][row]
  // Sample tiny distant animals less frequently, without restarting the clock.
- let i=Math.floor((cycle%1)*frames.length)
+ let i=Math.min(frames.length-1,Math.floor(((cycle%1+1)%1)*frames.length))
  // The last cougar walk cell is an extended bound. Reserve it for the
  // acceleration into a run, keeping slow steps on the three planted poses.
  if(type==='cougar'&&row===1&&speed<.21)i=[0,1,2,1][i]
