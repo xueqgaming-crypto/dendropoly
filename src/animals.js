@@ -161,8 +161,8 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  const bear=type==='bear',deer=type==='deer',rabbit=type==='rabbit',lion=type==='lions',bob=type==='cat'
  let coat={deer:0xb87b42,bear:0x62472e,cat:0xa67548,cougar:0xcba16c,rabbit:0xb18a65,lions:0xd29748}[type]||0x985932
  let foot=deer?0x39261d:bear?0x211d1c:coat
- let H0=deer?1.23:bear?1.08:rabbit?.49:.8,gait=rabbit?t*1.8*Math.PI*2:travelPhase??phase*(bear?.58:1),sway=sin(gait*2)*.033*moving
- let h=H0+sway+.013*sin(t*2.45),w=bear?.49:rabbit?.4:.348,l=rabbit?.6:.86
+ let H0=deer?1.23:bear?1.08:rabbit?.49:.8,gait=travelPhase??phase*(bear?.58:1),sway=sin(gait*2)*.033*moving
+ let h=H0*(act==='Resting'?.56:1)+sway+.013*sin(t*2.45),w=bear?.49:rabbit?.4:.348,l=rabbit?.6:.86
  let down=act==='Grazing'||act==='Foraging'||act==='Drinking'?.5+.5*sin(t*1.55):act==='Stalking'?.38:0
  if(act==='Evading')down=0
  // A tapered rib cage overlaps the haunches, withers and sternum.
@@ -246,7 +246,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  ball(hx+muzzle*1.68,hy-.086,0,.059,.045,.077,ink)
  for(let s of pair){
  let ear=[hx-.081,hy+head*.72,s*head*.62]
- if(bear||lion){ball(...ear,.098,.131,.115,coat);ball(ear[0]+.052,ear[1]+.025,ear[2],.058,.088,.077,ink)}
+ if(bear||lion||type==='cougar'){ball(...ear,.098,.131,.115,coat);ball(ear[0]+.052,ear[1]+.025,ear[2],.058,.088,.077,ink)}
  else{
  let tip=[hx-.19+.055*sin(t*2+s)+.079*Math.max(0,cos(t*2.4+s))**18,hy+(rabbit?.85:deer?.55:.49),s*(deer?.36:.243)]
  bone(ear,tip,rabbit?.089:.079,coat,1.22)
@@ -258,7 +258,7 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  bone([hx+muzzle*.93,hy-.16,s*head*.49],[hx+muzzle*1.53,hy-.142,s*head*.21],.009,ink)
  }
  eye(hx+head*.765,hy+.056,s*head*.697,rabbit?.056:.042)
- if(detail&&(bob||lion||bear))for(let j=0;j<4;j++){
+ if(detail&&(bob||lion||bear||type==='cougar'))for(let j=0;j<4;j++){
  let X=hx+(bear?.337:.31)
  bone([X,hy-.12+j*.022,s*.127],[X+.13,hy-.16+j*.038,s*(bear?.275:.415)],.004,cream)
  }
@@ -315,16 +315,16 @@ function wildlifeRenderer(gl){
  }
  shader(gl.VERTEX_SHADER,`attribute vec3 unit,center,U,V,T,paint;
  uniform float smoothMesh;uniform vec4 lens,view;uniform vec3 eye;uniform float survey;
- varying vec3 pigment,norm,model,sight;varying float fog;
+ varying vec3 pigment,norm,model,sight;varying float fog,material;
  void main(){
  vec3 shape=unit;
- if(paint.r>1.5){
+ if(mod(paint.r,4.)>1.5){
  float a=abs(unit.x);
  shape.yz*=1.+.21*a*a-.12*a*a*a*a;
  shape.y+=.095*cos(unit.x*5.+1.36)+.045*unit.x;
  }
  vec3 p=center+shape.x*U+shape.y*V+shape.z*T-eye;
- sight=-p;model=unit; pigment=paint; if(paint.r>1.5)pigment.r-=2.;
+ sight=-p;model=unit; material=floor(paint.r/4.); pigment=vec3(paint.r-material*4.,paint.gb); if(pigment.r>1.5)pigment.r-=2.;
  norm=normalize(unit.x*U/max(dot(U,U),.0000000001)+unit.y*V/max(dot(V,V),.0000000001)+unit.z*T/max(dot(T,T),.0000000001));
  if(smoothMesh>.5){p=center-eye;model=V;norm=U;sight=-p;}
  float a=p.x*view.y-p.z*view.x,b=p.x*view.x+p.z*view.y;
@@ -337,7 +337,7 @@ function wildlifeRenderer(gl){
  gl_Position=vec4(a*1.32,y*lens.y*1.32,d*1.001-.012,d);fog=min(.65,d*d*.01);
  }}`)
  shader(gl.FRAGMENT_SHADER,`precision highp float;
- varying vec3 pigment,norm,model,sight;varying float fog;
+ varying vec3 pigment,norm,model,sight;varying float fog,material;
  void main(){
  vec3 n=normalize(norm);
  vec3 sun=normalize(vec3(-.48,.56,.783)),viewer=normalize(sight);
@@ -347,6 +347,9 @@ function wildlifeRenderer(gl){
  // Directional micro-normal and fine coat breakup, in local anatomical coordinates.
  float fine=fract(sin(dot(floor(model*vec3(291.,193.,337.)),vec3(12.9898,78.233,37.719)))*43758.5453);
  float clump=sin(model.x*49.+model.y*22.+4.*sin(model.z*12.));
+ if(material>.5&&material<1.5){fibers=sin(model.x*75.+6.*sin(model.y*18.))*sin(model.y*125.);clump=sin(model.x*24.+model.y*9.);}
+ if(material>1.5&&material<2.5){vec2 q=vec2(model.x*22.,model.y*28.);q.x+=.5*mod(floor(q.y),2.);vec2 cell=fract(q)-.5;fibers=smoothstep(.30,.47,length(cell));clump=sin(model.x*26.);}
+ if(material>2.5){fibers=sin(model.x*32.)*.4;clump=0.;}
  vec3 micro=normalize(n+vec3(fibers*.055,(fine-.5)*.08,clump*.035));
  light=dot(micro,sun);
  float ambient=.52+.19*micro.y;
@@ -355,7 +358,7 @@ function wildlifeRenderer(gl){
  c+=vec3(.055,.039,.022)*pow(max(0.,light),5.);
  float rim=pow(1.-abs(clamp(dot(viewer,n),-1.,1.)),3.);
  c+=vec3(1.,.775,.43)*(.075+.12*grain)*rim*max(0.,light+.38);
- float gloss=1.-smoothstep(.065,.22,max(pigment.r,pigment.g));
+ float gloss=material>1.5?.65:1.-smoothstep(.065,.22,max(pigment.r,pigment.g));
  c+=vec3(.92,.92,.83)*(.035+.48*gloss)*pow(max(0.,dot(n,normalize(viewer+sun))),32.);
  c*=mix(vec3(.72,.79,.84),vec3(1.1,1.045,.98),smoothstep(-.85,.5,n.y));
  gl_FragColor=vec4(mix(c,vec3(.69,.74,.64),fog),1.);
@@ -379,15 +382,15 @@ function wildlifeRenderer(gl){
  let n=0,hi=mode===2,skinN=0,ic=0
  const sprites=[]
  for(let a of list){
- if(a.sprite&&wildlifeSheet.naturalWidth&&!(mode===0&&a.r>=32&&['rabbit','deer','bear','cougar','heron','fish'].includes(a.type))){sprites.push(a);continue}
- let {type,x,y,z,heading,seed,activity,moving}=a,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
+ if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2&&a.r<(mode===1?19:24)){sprites.push(a);continue}
+ let {type,x,y,z,heading,seed,activity,moving}=a,materialID=type==='fish'?2:type==='heron'||type==='bird'?1:['bee','insects','flea'].includes(type)?3:0,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
- if(n>=data.length)return
+ if(n+15>data.length)return
  data[n++]=x+c*X-s*Z;data[n++]=y+k*Y;data[n++]=z+s*X+c*Z
  data[n++]=c*u-s*w;data[n++]=k*v;data[n++]=s*u+c*w
  data[n++]=c*d-s*f;data[n++]=k*e;data[n++]=s*d+c*f
  data[n++]=c*h-s*j;data[n++]=k*i;data[n++]=s*h+c*j
- data[n++]=((col>>16)&255)/255+(col>0xffffff?2:0);data[n++]=((col>>8)&255)/255;data[n++]=(col&255)/255
+ data[n++]=((col>>16)&255)/255+(col>0xffffff?2:0)+materialID*4;data[n++]=((col>>8)&255)/255;data[n++]=(col&255)/255
  }
  let C=cos(a.slope||0),D=sin(a.slope||0),B=cos(a.bank||0),A=sin(a.bank||0)
  function tiltPart(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
@@ -410,7 +413,7 @@ function wildlifeRenderer(gl){
  skinData[skinN++]=(c*ox-s*oz)/k;skinData[skinN++]=B*oy-A*nz;skinData[skinN++]=(s*ox+c*oz)/k
  skinData[skinN++]=2*f;skinData[skinN++]=u;skinData[skinN++]=v
  skinData[skinN++]=0;skinData[skinN++]=0;skinData[skinN++]=0
- skinData[skinN++]=(R+(rc-R)*shade)*wash/255;skinData[skinN++]=(G+(gc-G)*shade)*wash/255;skinData[skinN++]=(F+(bc-F)*shade)*wash/255
+ skinData[skinN++]=(R+(rc-R)*shade)*wash/255+materialID*4;skinData[skinN++]=(G+(gc-G)*shade)*wash/255;skinData[skinN++]=(F+(bc-F)*shade)*wash/255
  if(q===0)return
  let l=base+j*stride+q,r=base+((j+1)%rings)*stride+q
  indices[ic++]=l-1;indices[ic++]=l;indices[ic++]=r
