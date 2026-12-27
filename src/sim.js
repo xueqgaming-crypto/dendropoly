@@ -600,14 +600,14 @@ function stepSingularity(s,w,k){
  if(a&&!a.done){
  let age=s.day-a.start;if(age<2)return;
  a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
- let x=tx(a.center)+.5,z=tz(a.center)+.5;
+ let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5;
  for(let [key,t] of Object.entries(w.tiles)){
  let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)>a.radius)continue;
  if(t.kind==='home'){let p=s.players.find(p=>p.id===t.id);if(p)p.pop=Math.max(0,p.pop-3)}
  // Leave the ownership grid and terrain edits in place for reconstruction.
- w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})};
+ w.tiles[i]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{}),...(t.excavation!=null?{excavation:t.excavation,flooded:t.flooded}:{})};
  if(w.houses)delete w.houses[i];if(w.marks)delete w.marks[i];if(w.wildGrowth)delete w.wildGrowth[i];
- if(!t.ash){a.consumed++;a.mass+=2}
+ if(!t.ash){a.consumed++;a.mass+=2;w.erased??={};w.erased[i]=1}
  }
  for(let key of Object.keys(w.wildGrowth||{})){let i=+key;if(Math.hypot(tx(i)+.5-x,tz(i)+.5-z)<=a.radius)delete w.wildGrowth[i]}
  for(let type of Object.keys(w.life))w.life[type]*=.86;
@@ -636,7 +636,7 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  if(!a||a.owner!==p.id||Math.hypot(x-a.x,z-a.z)>.65||now-a.last>3000)a=w.compression={owner:p.id,center:i,x,z,mass:0,last:now};
  a.last=now;a.mass=Math.min(100,a.mass+10);
  if(a.mass>=60){
- let radius=.45+(a.mass-60)*.045;
+ let radius=.45+(a.mass-60)*.02;
  for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
  let X=tx(a.center)+dx,Z=tz(a.center)+dz;if(!inBounds(X,Z)||Math.hypot(X+.5-a.x,Z+.5-a.z)>radius)continue;
  let j=indexAt(X,Z),t=w.tiles[j];if(t?.id!=null&&t.id!==p.id&&!s.players[t.id]?.shared)continue;
@@ -645,5 +645,5 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
  }
  }
- if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',automatic:true,choice:'tundra',tundraAt:now+5000,center:a.center,start:s.day,radius:1.5,mass:100,consumed:0};delete w.compression}
+ if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',automatic:true,choice:'observe',x:a.x,z:a.z,center:a.center,start:s.day,radius:.35,mass:100,consumed:0};delete w.compression}
 }

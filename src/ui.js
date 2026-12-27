@@ -104,7 +104,7 @@ function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()
 function focusLot(){walkPoint=null;selected=P.mode==='map'&&validPlot(P.focus)?P.focus:spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true}
 let frontierDialog=null
 function spaceReady(){return P&&S?.w&&P.era===5&&!P.launched&&!milestones(P,S.w,S.colonies.length).some(g=>!g[1])}
-function spaceInvitationDue(){return P&&S?.w&&frontierDue(P,S.w,S.colonies.length)}
+function spaceInvitationDue(){return P&&S?.w&&(!S.w.singularity||S.w.singularity.done)&&frontierDue(P,S.w,S.colonies.length)}
 function openSpaceDecision(){
  if(frontierDialog)return
  if(document.pointerLockElement)releasePointer();keys={};padKeys={};stewardshipBeam=null;guideQueued=0
@@ -161,7 +161,8 @@ async function send(op='sync',opts={}){
  const completed=(data.p.harvest?.n||0)>(P?.harvest?.n||0)
  if(!S?.w?.singularity&&data.w?.singularity)tell('Gravitational instability detected');
  let collapsing=data.w?.singularity?.choice==='tundra'&&!data.w.singularity.done
- if(collapsing){
+ let forming=data.w?.singularity?.automatic&&!data.w.singularity.done&&!S?.w?.singularity
+ if(collapsing||forming){
   desktopStop();stopBeam();rtQueue=guideQueued=0
   for(let id of ['progressPrompt','terrainOffer','fieldChat','interiorOffer'])$(id)?.remove()
   if(frontierDialog){frontierDialog.close();frontierDialog.remove();frontierDialog=null}
@@ -178,7 +179,7 @@ async function send(op='sync',opts={}){
  }
  if(newlyCleared&&data.w.tiles?.[opts.i]?.id===P.id)offerTerrainTool(opts.i);
  if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
- updateCompressionWarning();let anomaly=data.w?.singularity,anomalyKey=anomaly?.source==='dematerializer'?code+':'+P.k+':'+anomaly.start+':'+anomaly.center:'';let newAnomaly=!!anomalyKey&&anomalyKey!==dematOutcomeSeen;if(newAnomaly)dematOutcomeSeen=anomalyKey;updateSingularityPrompt(newAnomaly);
+ updateCompressionWarning();updateSingularityPrompt()
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
@@ -200,6 +201,10 @@ async function send(op='sync',opts={}){
  if(changed){wide=lift=desiredLift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
 
  document.body.classList.toggle('collapsing',!!collapsing)
+ if(forming&&S.w.singularity.owner===P.id&&op==='excavate'){
+  focusBlackHole()
+  tell('Black hole formed · Watch the valley collapse')
+ }
  if(changed&&opts.wheel){
  zoom=3.0;lift=P.mode==='surface'?.22:0;desiredLift=0;wheelLockUntil=performance.now()+650
  if(P.mode==="surface"){yaw=angle+Math.PI;pitch=-.085}
@@ -360,7 +365,10 @@ function render(){
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
  // Leave the normal guided action first, including on small screens.
  body+=unityPanel(w)
- if(w.singularity&&!w.singularity.done)body='<div class="agenda"><h2>Gravitational anomaly</h2><p>Event horizon expanding · '+w.singularity.consumed+' parcels consumed.</p>'+((w.singularity.owner??w.unity?.owner)===id&&!w.singularity.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body;
+ if(w.singularity&&!w.singularity.done){
+  let event=w.singularity,age=clamp(S.day-event.start,0,36)
+  body='<div class="agenda"><h2>Black hole · '+sector(event.center)+'</h2><progress max="36" value="'+age+'"></progress><p>Day '+age+' of 36 · '+event.consumed+' parcels consumed</p>'+btn('Locate black hole','focusBlackHole')+((event.owner??w.unity?.owner)===id&&!event.choice?btn('Choose outcome','showSingularity'):'')+'</div>'+body
+ }
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
@@ -395,6 +403,7 @@ document.onclick=e=>{
  }
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
+ if(op==='focusBlackHole')return focusBlackHole()
  if(op==='showSingularity')return updateSingularityPrompt(true)
  if(op==='closeSingularity'){document.getElementById('singularityPrompt')?.remove();return}
  if(op==='unityHide'||op==='unityShow'){
@@ -544,9 +553,19 @@ function fireTermite(pest){
  const at=performance.now();stewardshipBeam={kind:'harvest',point:pest,at};beamNext=at+500;send('termiteLaser',{i:pest.j,owner:pest.owner,swarm:pest.swarm,beam:'harvest'})
 }
 
+function focusBlackHole(){
+ let event=S.w?.singularity
+ if(!event||event.done)return
+ let x=event.x??tx(event.center)+.5,z=event.z??tz(event.center)+.5
+ if(P.mode==='map'){
+  wide=0;cx=x;cz=z;dirty=true
+ }else if(P.mode==='surface'){
+  trackCat=false;facePoint(x,blackHoleHeight(event,x,z),z)
+ }
+}
 function updateSingularityPrompt(force=false){
  let a=S?.w?.singularity,existing=document.getElementById('singularityPrompt');
- if(!a||a.done||['rebirth','tundra'].includes(a.choice)||(a.owner??S.w.unity?.owner)!==P.id){existing?.remove();return}
+ if(!a||a.done||a.automatic||['rebirth','tundra'].includes(a.choice)||(a.owner??S.w.unity?.owner)!==P.id){existing?.remove();return}
  if(existing||!force)return;
  let modal=document.createElement('div');modal.id='singularityPrompt';modal.style.cssText='position:fixed;z-index:9998;left:50%;top:12%;transform:translateX(-50%);width:min(420px,90vw);background:#10151aee;color:#fff1d4;border:1px solid #a68e65;padding:20px;border-radius:12px;box-shadow:0 8px 40px #0008';
  modal.innerHTML='<h2>Singularity outcome</h2><p>Advance through the collapse to the snowy remnants of this world. Your existing technology and inventory will remain.</p>'+btn('Fast-forward to snowy tundra','singularityTundra','','main')+btn('Close','closeSingularity')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
@@ -593,7 +612,7 @@ function cabinGlass(x,y){
  return x>l&&x<l+w&&y>t&&y<t+h
 }
 
-function singularityClick(e){let a=S?.w?.singularity;if(!a||a.done||wide||P.mode==='flight'||!singularityHit)return false;let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(document.pointerLockElement===canvas){x=W/2;y=H/2}if(Math.hypot(x-singularityHit.x,y-singularityHit.y)>singularityHit.r)return false;updateSingularityPrompt(true);return true}
+function singularityClick(e){let a=S?.w?.singularity;if(!a||a.done||wide||P.mode==='flight'||!singularityHit)return false;let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(document.pointerLockElement===canvas){x=W/2;y=H/2}if(Math.hypot(x-singularityHit.x,y-singularityHit.y)>singularityHit.r)return false;if(a.automatic)tell('Gravitational collapse · '+a.consumed+' parcels consumed');else updateSingularityPrompt(true);return true}
 
 // Leave the middle transparent so terrain, people and pointer coordinates stay live.
 function drawCabinStation(g){
@@ -640,7 +659,7 @@ function openProgressPrompt(kind){
  el.innerHTML+=btn('Not yet','closeProgressPrompt');document.body.append(el);
 }
 
-let compressionTimer,dematOutcomeSeen='';
+let compressionTimer;
 function updateCompressionWarning(){
  let a=S?.w?.compression,el=document.getElementById('compressionWarning');
  clearTimeout(compressionTimer)

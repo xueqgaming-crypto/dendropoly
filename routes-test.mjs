@@ -21,12 +21,20 @@ for(let i=0;i<4;i++)play('excavate',{i:133})
 assert.equal(w.singularity.source,'dematerializer')
 assert.equal(residentCount(w,p),0)
 const backup=structuredClone(s)
-assert.equal(w.singularity.choice,'tundra')
+assert.equal(w.singularity.choice,'observe')
 assert(w.singularity.automatic)
 assert.throws(()=>play('singularityTundra'),/already/)
 assert.throws(()=>play('completeTundra'),/progress/)
-now+=8000
-play('completeTundra')
+w.tiles[135]={kind:'tower',id:0}
+w.tiles[141]={kind:'tower',id:0}
+function days(n){for(let i=0;i<n;i++){s.day++;stepSingularity(s,w,0)}}
+days(1)
+assert(!w.aftermath && !w.tiles[135].ash)
+days(6)
+assert(w.tiles[135].ash && !w.tiles[141].ash)
+days(28)
+assert(w.tiles[141].ash && !w.aftermath)
+days(1)
 assert(w.aftermath.fireUntil>s.day)
 assert.equal(p.era,5)
 play('build',{i:134,v:'home'})
@@ -44,7 +52,7 @@ assert(!s.worlds[0].singularity)
 `)(assert,class Image {})
 console.log('Optional frontier, compression, tundra rebuilding and rebirth passed')
 
-// An unattended transition must finish even when the owner closes the game.
+// Rejoining must preserve the slow valley collapse, including the final day.
 const {DB}=await import('./local.mjs')
 const worker=(await import('./worker/index.js')).default
 let clock=Date.now(),realNow=Date.now
@@ -67,13 +75,22 @@ try{
  for(let i=0;i<8;i++)await beam()
  assert(!current.w.singularity)
  await beam()
- assert.equal(current.w.singularity.tundraAt,clock+5000)
+ assert.equal(current.w.singularity.tundraAt,undefined)
+ assert.equal(current.w.singularity.choice,'observe')
  assert(!current.w.aftermath)
  clock+=5100
  await play('join')
+ assert(!current.w.singularity.done&&!current.w.aftermath)
+ for(let i=1;i<35;i++){
+  clock+=5000
+  await play('sync')
+  assert(!current.w.aftermath)
+ }
+ clock+=5000
+ await play('sync')
  assert(current.w.singularity.done&&current.w.aftermath)
  assert.equal(current.w.tiles[133].id,0)
  await play('sync')
  assert(current.w.aftermath)
 }finally{Date.now=realNow}
-console.log('Beam cooldown, ten-hit collapse and automatic aftermath on reconnect passed')
+console.log('Beam cooldown, ten-hit collapse and 36-day observation and automatic aftermath passed')

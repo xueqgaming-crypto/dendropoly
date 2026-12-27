@@ -37,12 +37,12 @@ export default {async fetch(req,env){
  if(raidStep(s,now))changed=true
  let steps=s.paused?0:Math.floor((now-s.time)/5000)
  if(steps>0){let count=Math.min(steps,4);advance(s,count);s.time=now-(now-s.time)%5000;changed=true}
- // Finish a beam-triggered collapse on the next request, even if the
- // original player disconnected during the transition.
- for(let [k,w] of Object.entries(s.worlds)){
+ // Upgrade pending five-second beam transitions without changing completed
+ // worlds or a manually selected Unity ending.
+ for(let w of Object.values(s.worlds)){
   let event=w.singularity
-  if(event?.automatic&&!event.done&&now>=event.tundraAt){
-   event.start=s.day-36;stepSingularity(s,w,+k);changed=true
+  if(event?.automatic&&!event.done&&event.choice==='tundra'){
+   event.choice='observe';delete event.tundraAt;changed=true
   }
  }
  let error

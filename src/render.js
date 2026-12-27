@@ -372,7 +372,32 @@ function drawTermites(g){
  if(total){g.save();g.textAlign='center';g.font='bold 13px system-ui';g.fillStyle='#512d20';g.fillRect(W/2-125,121,250,27);g.fillStyle='#fff0d0';g.fillText('TERMITES · '+total+' left · '+seconds+'s to damage',W/2,139);g.restore()}
 }
 
-let singularityHit=null;
+let singularityHit=null
+function blackHoleHeight(a,x,z){
+ return Math.max(0,surfaceY(x,z,P.k))+(a.automatic?.16:.45)
+}
+// Keep the accretion disk aligned with the world as the camera rotates.
+// The inward trails follow the same expansion clock as the parcel losses.
+function drawInfall(g,X,Y,r,age,now){
+ let clock=now*.001,tilt=P.mode==='map'?mapRoll:0
+ g.save();g.translate(X,Y);g.rotate(tilt)
+ let halo=g.createRadialGradient(0,0,r,0,0,r*3.2)
+ halo.addColorStop(0,'#ffb56d52');halo.addColorStop(.44,'#49264836');halo.addColorStop(1,'#27192600')
+ disk(g,0,0,r*3.2,halo)
+ if(!reduce){
+  let count=24+Math.floor(48*age)
+  for(let j=0;j<count;j++){
+   let seed=rand(j+781),t=(seed+clock*(.085+.05*rand(j+33)))%1
+   let theta=seed*tau+3*t+6*t*t,dist=r*(1.18+3.5*(1-t)**2)
+   let yScale=.38+.26*rand(j+907)
+   g.globalAlpha=.85*sin(t*Math.PI)
+   g.strokeStyle=j%3?'#ffe1a6':'#a9deef';g.lineWidth=.8+rand(j+49)*1.3
+   g.beginPath();g.moveTo(cos(theta)*dist,sin(theta)*dist*yScale)
+   g.lineTo(cos(theta-.11)*(dist+1.4),sin(theta-.11)*(dist+1.4)*yScale);g.stroke()
+  }
+ }
+ g.restore()
+}
 function drawUnityEvent(g,now){
  singularityHit=null;
  let w=S.w;if(!w||wide||P.mode==='flight')return;
@@ -384,8 +409,14 @@ function drawUnityEvent(g,now){
  let c=w.compression;if(c&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
  let a=w.singularity;
  if(a&&!a.done){
- let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
+ let x=a.x??tx(a.center)+.5,z=a.z??tz(a.center)+.5,p=project(x,blackHoleHeight(a,x,z),z);
  if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.065+Math.sqrt(a.mass||1)*.013),3,Math.min(22,W*.025));
+ if(a.automatic){
+  let day=S.day-a.start+clamp((Date.now()+offset-S.tick)/5000,0,1),age=clamp(day/36,0,1)
+  let unit=P.mode==='map'?scale():W*.66/p[2]
+  r=clamp(unit*(.14+.87*age+.014*Math.sqrt(a.consumed)),10+26*age,Math.min(W,H)*.19)
+  drawInfall(g,X,Y,r,age,now)
+ }
  singularityHit={x:X,y:Y,r:Math.max(18,r*1.7)};
  drawKerrSingularity(g,X,Y,r,now);
  }
@@ -444,7 +475,7 @@ function drawKerrSingularity(g,X,Y,r,now){
 let lastGravityPaint=0,lastGravityBuzz=0;
 function singularityProximity(){
  let a=S?.w?.singularity;if(!a||a.done||wide||a.choice==='rebirth')return 0;
- let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],d=Math.hypot(x-tx(a.center)-.5,z-tz(a.center)-.5);
+ let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],d=Math.hypot(x-(a.x??tx(a.center)+.5),z-(a.z??tz(a.center)+.5));
  let horizon=Math.max(.25,Math.sqrt(a.mass||1)*.035);return clamp(1-(d-horizon)/8,0,1);
 }
 function singularityRumble(now,f){
@@ -469,7 +500,7 @@ function drawRebirth(now){
 let tundraSending=false;
 function drawTundraTransition(now){
  let a=S?.w?.singularity;if(!a||a.done||a.choice!=='tundra'){tundraSending=false;return false}
- let f=clamp(1-(a.tundraAt-Date.now()-offset)/(a.automatic?5000:8000),0,1),g=ctx,x=W*.5,y=H*.45;
+ let f=clamp(1-(a.tundraAt-Date.now()-offset)/8000,0,1),g=ctx,x=W*.5,y=H*.45;
  g.save();g.fillStyle='#080c14';g.fillRect(0,0,W,H);
  if(f<.62){
  let t=f/.62;globe(g,x,y,Math.max(5,H*.23*(1-t*.86)),P.k,true);
@@ -480,5 +511,5 @@ function drawTundraTransition(now){
  for(let j=0;j<70;j++){let xx=(rand(j+71)*W+now*.06)%W,yy=(rand(j+9)*H+now*.045)%H;disk(g,xx,yy,1.4,'#ffffffaa')}
  }
  g.globalAlpha=1;g.textAlign='center';g.fillStyle=f<.62?'#ffe7c8':'#263e51';g.font='bold 18px system-ui';g.fillText(f<.62?'Black hole formed · Gravitational collapse':'Age of Ash and Ice',x,H*.83);g.restore();
- if(f>=1&&!busy&&!tundraSending){tundraSending=true;Promise.resolve(send(a.automatic?'sync':'completeTundra')).finally(()=>{tundraSending=false})}return true
+ if(f>=1&&!busy&&!tundraSending){tundraSending=true;Promise.resolve(send('completeTundra')).finally(()=>{tundraSending=false})}return true
 }
