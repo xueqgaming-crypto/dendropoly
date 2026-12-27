@@ -206,3 +206,33 @@ function highlightParcel(){
  }}
  ctx.restore()
 }
+
+// Decode once. Run one pressure jet through a gain envelope per sustained
+// beam, independent of how many targets are harvested during the hold.
+let torchClip,torchLoading=false,torchVoice
+function primeTorch(){
+ if(torchLoading||torchClip||!windCtx)return
+ torchLoading=true
+ fetch('/torch').then(r=>r.arrayBuffer()).then(b=>windCtx.decodeAudioData(b))
+ .then(clip=>{torchClip=clip}).catch(()=>{torchLoading=false})
+}
+function torch(active){
+ if(!active||!soundEnabled||document.hidden||menu.open||fieldGuide.open){
+ if(!torchVoice)return
+ let {source,gain}=torchVoice,t=windCtx.currentTime
+ gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.021)
+ source.stop(t+.13);torchVoice=null
+ return
+ }
+ if(torchVoice||!windCtx||!torchClip||windCtx.state!=='running')return
+ let source=windCtx.createBufferSource(),gain=windCtx.createGain(),t=windCtx.currentTime
+ source.buffer=torchClip;source.loop=true
+ source.playbackRate.setValueAtTime(.83,t)
+ source.playbackRate.exponentialRampToValueAtTime(1,t+.14)
+ gain.gain.value=0;gain.gain.setTargetAtTime(.53,t,.028)
+ source.connect(gain).connect(windCtx.destination)
+ source.onended=()=>{source.disconnect();gain.disconnect()}
+ source.start(t);torchVoice={source,gain}
+}
+addEventListener('blur',()=>torch(false))
+document.addEventListener('visibilitychange',()=>torch(false))

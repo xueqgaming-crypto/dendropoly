@@ -51,9 +51,12 @@ function makeValley(){
  const space=`vec3 lightSpace(vec3 p){
  return vec3(dot(p,vec3(.8525,0.,.5226)),dot(p,vec3(.272,-.854,-.444)),dot(p,vec3(.446,-.52,-.727))*.42)/3.25;
  }`
- const caster=program(`attribute vec3 position;uniform vec3 origin;`+space+`
- void main(){gl_Position=vec4(lightSpace(position-origin),1.);}`,`
- void main(){float d=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`)
+ const caster=program(`attribute vec3 position;uniform vec3 origin;varying vec3 casterPoint;`+space+`
+ void main(){casterPoint=position;gl_Position=vec4(lightSpace(position-origin),1.);}`,`
+ varying vec3 casterPoint;uniform vec4 front;
+ void main(){
+ if(front.w>0.&&all(lessThan(abs(casterPoint.xz-front.xy),vec2(.49)))&&casterPoint.y>front.z)discard;
+ float d=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`)
  let shadowFrame=gl.createFramebuffer(),sunTexture=gl.createTexture(),sunDepth=gl.createRenderbuffer()
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.activeTexture(gl.TEXTURE1)
  gl.bindTexture(gl.TEXTURE_2D,sunTexture)
@@ -65,13 +68,14 @@ function makeValley(){
  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,sunDepth)
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
  let shadowKey='',center=[0,0,0]
- function sunlight(){
- let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])
+ function sunlight(cut){
+ let id=key+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*16):-1)+':'+(cut?.site?cut.i:'')
  if(id===shadowKey)return
  shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,2048,2048)
  gl.enable(gl.DEPTH_TEST);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.useProgram(caster);gl.uniform3fv(gl.getUniformLocation(caster,'origin'),center)
+ gl.uniform4f(gl.getUniformLocation(caster,'front'),cut?.x||0,cut?.z||0,cut?.site?cut.ground+Math.max(0,cut.limit):0,cut?.site&&cut.site!=='tree'?1:0)
  gl.enableVertexAttribArray(0)
  for(let j=1;j<=3;j++)gl.disableVertexAttribArray(j)
  for(let [buf,size] of [[buffer,count],[buildings,blockCount]]){
@@ -113,7 +117,7 @@ function makeValley(){
  varying float depth,kind;
  varying vec3 original;
  uniform vec4 cutting;
- uniform vec3 cutBounds;
+ uniform vec3 cutBounds;uniform vec2 dismantle;
  uniform vec4 forming;
  uniform vec3 formBounds;
  uniform float clock;
@@ -217,6 +221,20 @@ function makeValley(){
  }
  // Dissolve real material fragments outward from the laser contact; the ground is scorched, never made transparent.
  if(cutting.w>0.&&all(greaterThanEqual(original.xz,cutBounds.xy))&&all(lessThan(original.xz,cutBounds.xy+vec2(1.)))){
+ if(dismantle.x>1.5){
+ if(m==2.&&distance(original.xz,cutting.xz)<.0001){
+ float edge=1.-cutting.w-uv.y+.04*(texture2D(grain,uv*3.).r-.5);
+ if(edge<0.||cutting.w>=1.)discard;
+ c+=vec3(1.4,.64,.09)*exp(-edge*72.);
+ }
+ }else if(dismantle.x>.5){
+ if(m>4.5){
+ float dust=texture2D(grain,original.xz*6.+original.y*13.).r;
+ float line=dismantle.y-original.y+(dust-.5)*.029;
+ if(line<0.||cutting.w>=1.)discard;
+ c+=vec3(1.5,.62,.11)*exp(-line*110.);
+ }
+ }else{
  float d=length((world-cutting.xyz)*vec3(1.,.55,1.));
  float radius=mix(.025,.62,cutting.w);
  float grainCut=texture2D(grain,world.xz*8.+vec2(world.y*11.,world.y*17.)).r;
@@ -227,6 +245,7 @@ function makeValley(){
  float ash=smoothstep(0.,.13,edge);
  c=mix(c,vec3(.16,.115,.075),ash*.92);
  c+=vec3(1.,.36,.035)*exp(-abs(edge)*58.)*(.45+.55*grainCut);
+ }
  }
  }
  // Actual server-confirmed geometry reveals in a rising, grain-textured reconstruction front.
@@ -278,7 +297,7 @@ function makeValley(){
  let detail=Math.hypot(X0+2.5-x,Z0+2.5-z)<7
  let near=Math.hypot(x-pos[0],z-pos[2])<5,tuft=near&&stress<2?[pos[0],pos[2]]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
- let signature=JSON.stringify([valleySeed,k,t,cover,trees,stress,!!S.w?.picked?.[i],
+ let signature=JSON.stringify([valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
  pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
@@ -350,7 +369,7 @@ function makeValley(){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
  if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,[.75,.61,.42])}
  }
- if(forest)for(let j=0;j<trees;j++){
+ if(forest)for(let j of treeSlots(S.w,i,k,terrainTiles)){
  let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k)
  if(Y<.025)continue
  let Ht=(.59+R(j+34)*.78)*(.58+.42*cover),info=[Ht*.7,Math.floor(R(j+70)*(kind==='grove'?10:8)),.9+R(j+61)*.23]
@@ -415,7 +434,7 @@ function makeValley(){
  let mesh=houseGeometry();blockCount=mesh.length/9;revision=houseRevision
  gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
  }
- sunlight()
+ let cut=cutField(time);sunlight(cut)
  gl.disable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT)
  use(air,time);gl.uniform1f(uniforms.get(air).storm,front?1:0);gl.uniform3f(uniforms.get(air).daylight,-.446,.52,.727)
  gl.bindBuffer(gl.ARRAY_BUFFER,quad)
@@ -423,7 +442,8 @@ function makeValley(){
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
  gl.enable(gl.DEPTH_TEST);use(land,time)
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
- let cut=cutField(time);gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
+ gl.uniform2f(gl.getUniformLocation(land,'dismantle'),cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
+ gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
  let form=formationField(time);gl.uniform4f(gl.getUniformLocation(land,'forming'),form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(gl.getUniformLocation(land,'formBounds'),form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
  gl.uniform3fv(uniforms.get(land).origin,center);gl.uniform1f(uniforms.get(land).storm,front?1:0)
  gl.uniform1f(uniforms.get(land).gust,breeze);gl.uniform3f(uniforms.get(land).eye,pos[0],cameraY,pos[2])

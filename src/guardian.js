@@ -82,7 +82,7 @@ function galeStep(w,k,day,cycle){
  let i=indexAt(p.x,p.z),a=w.tiles[i]||w.marks[i]
  if(w.picked?.[i]||w.windfall?.[i]||t.lost>=6||Math.hypot(tx(i)+.5-p.x,tz(i)+.5-p.z)>.61)continue
  let cover=groundCover(i,k,{...w.marks,...w.tiles},succession(w))
- let count=canopyCount(i,k,a,cover,rand(i*100+k*99+3))
+ let count=remainingTrees(w,i,canopyCount(i,k,a,cover,rand(i*100+k*99+3)))
  if(!count||elevation(tx(i)+.5,tz(i)+.5,k,w.tiles)<=0)continue
  let loss=Math.min(count,2,6-t.lost)
  w.windfall??={};w.windfall[i]={loss,until:day+14}

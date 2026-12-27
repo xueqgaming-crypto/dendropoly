@@ -41,12 +41,40 @@ function focusPad(){
 let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[],rumbleAt=0,organismCycle={flora:0,fauna:0}
 const beamRhythm={grow:[[100,.24,.42,245],[65,.16,.3,200]],harvest:[[60,.42,.65,140],[45,.28,.48,145],[80,.48,.7,210]],flora:[[55,.12,.35,180],[55,.18,.44,180],[105,.22,.55,350]],fauna:[[125,.38,.55,270],[70,.23,.35,370]]}
 let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
-const CUT_MS=1200
+const CUT_MS=1200,DEMOLISH_MS=5000
+let demolition=null,queuedDemolition=null
+function buildingCut(i,site,now,slot){
+ if(site==='tree'){
+ slot??=treeSlots(S.w,i,P.k,terrainTiles)[0]
+ let R=j=>rand(i*100+P.k*99+j)
+ let x=tx(i)+.08+R(10+slot)*.84,z=tz(i)+.08+R(45+slot)*.84
+ let ground=surfaceY(x,z,P.k),top=(.59+R(34+slot)*.78)*(.58+.42*groundCover(i,P.k,terrainTiles,succession(S.w))*(1-.25*strain(S.w,i)))
+ return {i,site,slot,k:P.k,x,z,ground,top,at:now,duration:3000}
+ }
+ let h=S.w.houses?.[i],x=tx(i)+.5,z=tz(i)+.5
+ let ground=h?.base??surfaceY(x,z,P.k),top=0
+ if(h){for(let cell in h.cells)top=Math.max(top,(Math.floor(cell/144)+1)*BLOCK)}
+ else for(let [pts] of lodge(site,true)){
+ if(keptFace(S.w.tiles[i],pts))for(let p of pts)top=Math.max(top,p[1])
+ }
+ return {i,site,k:P.k,x,z,ground,y:ground+top,top,at:now,duration:DEMOLISH_MS}
+}
+function demolitionField(job,f){
+ let limit=job.top+.025-(job.top+.085)*f
+ return {...job,f,limit,y:job.ground+Math.max(0,limit)}
+}
 let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0,cutSerial=0
-function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/CUT_MS,0,1):0}
-function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor&&!cutAnchor.animal?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
-function clearCut(){if(cutTarget!==-1){dirty=true;cutSerial++}cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
-function beginCut(point,now){cutSerial++;cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
+function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/(demolition?.duration||CUT_MS),0,1):0}
+function cutField(now){
+ if(queuedDemolition)return demolitionField(queuedDemolition,clamp((now-queuedDemolition.at)/queuedDemolition.duration,0,1))
+ let f=cutProgress(now)
+ if(demolition)return demolitionField(demolition,cutPending?1:f)
+ return f>0&&cutAnchor&&!cutAnchor.animal?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
+function clearCut(){demolition=null;if(cutTarget!==-1){dirty=true;cutSerial++}cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
+function beginCut(point,now){
+ let site=!point.animal&&harvestTarget(point.i)
+ demolition=site?buildingCut(point.i,site,now,point.slot):null
+ cutSerial++;cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
 function beamRumble(now,impact=false){
  let kind=stewardshipBeam?.kind||rhythmKind||'grow'
  if(kind!==rhythmKind){rhythmKind=kind;rhythmStep=0;rumbleAt=0}
@@ -71,10 +99,10 @@ function beamRay(longRange=false,hitTrees=!longRange){
  if(!inBounds(x,z))break
  let i=indexAt(x,z),ground=Math.max(0,surfaceY(x,z,P.k)),t=S.w?.tiles[i]
  let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
- let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
- let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
- if(hitTrees){let R=j=>rand(i*100+P.k*99+j);if(!treeCache.has(i))treeCache.set(i,localTrees(S.w,i,P.k));let trees=treeCache.get(i);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
- if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z}
+ let built=t?.yard||t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
+ let slot,height=built&&center<.29?(t.yard?(Object.keys(S.w.houses?.[i]?.cells||{}).length ? .5 : 0):.25):0
+ if(hitTrees){let R=j=>rand(i*100+P.k*99+j);if(!treeCache.has(i))treeCache.set(i,treeSlots(S.w,i,P.k,terrainTiles));for(let j of treeCache.get(i)){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1)){height=Math.max(height,y-ground+.001);slot=j;break}}}
+ if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z,slot}
  }
  return null
 }
@@ -96,7 +124,7 @@ function beamObjective(now){
  for(let x=Math.floor(origin[0])-5;x<=Math.floor(origin[0])+5;x++)for(let z=Math.floor(origin[1])-5;z<=Math.floor(origin[1])+5;z++){
  if(!inBounds(x,z))continue
  let i=indexAt(x,z),t=w.tiles[i]
- if(t&&!own.includes(i)||strain(w,i)>=4&&!salvageSite(w,i,P.id))continue
+ if(t&&!own.includes(i)||strain(w,i)>=4||salvageSite(w,i,P.id))continue
  let plan=harvestPlan(w,i,P.k)
  if(resource&&!plan.goods[resource])continue
  let score=dist(i)+strain(w,i)*1.8+(t&&t.kind!=='plot'?4:0)-(resource?(plan.goods[resource]||0)*.35:0)
@@ -249,18 +277,30 @@ function animalCutScale(a,now){
 function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
- if(kind==='harvest')point=animalBeamPoint(point)||point
+ if(queuedDemolition)return
+ if(kind==='harvest'&&P.mode==='map'&&point){
+ let tree=treeHits.findLast(t=>Math.abs(mapPointerX-t.A)<t.Ht*.24&&mapPointerY<t.B&&mapPointerY>t.B-t.Ht*.94)
+ if(tree)point={...point,i:tree.i,slot:tree.slot,x:tree.X,z:tree.Z}
+ }
+ if(kind==='harvest'&&!(demolition&&point?.i===demolition.i))point=animalBeamPoint(point)||point
  stewardshipBeam={kind,point,at:now}
  if(kind==='harvest'){
+ if(cutPending){stewardshipBeam.point=cutAnchor;return}
  if(!point){clearCut();return}
  if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&cutTarget!==point.i)beginCut(point,now)
  if(point.animal&&!cutPending)cutTarget=point.i
- // While a cut is being committed, keep its displayed tip on the submitted impact.
- if(cutPending){stewardshipBeam.point=cutAnchor;return}
  let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
+ if(demolition?.site==='tree'&&P.bag.wood>=500+500*Number(P.parts.includes('Cargo'))){
+ beamHint('Wood inventory full',now);clearCut();return
+ }
  if(!cutPending){cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k)}
  if((P.mode==='map'||failedGL)&&now-lastCutPaint>85){lastCutPaint=now;dirty=true}
- if(cutPending||now-cutAt<CUT_MS)return
+ if(demolition){
+ if(harvestTarget(point.i)!==demolition.site){clearCut();return}
+ let front=demolitionField(demolition,cutProgress(now))
+ stewardshipBeam.point={...point,x:front.x,z:front.z,y:front.y}
+ }
+ if(cutPending||now-cutAt<(demolition?.duration||CUT_MS))return
  }else clearCut()
  if(now<beamNext||busy)return
  beamNext=now+(kind==='grow'?520:CUT_MS)
@@ -270,7 +310,7 @@ function operateBeam(kind,now){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
  if(!point.animal&&plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
- let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact,animal:cutAnchor.animal})).finally(()=>{if(cutSerial===serial){clearCut();dirty=true}});return
+ let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact,treeSlot:demolition?.slot,animal:cutAnchor.animal})).finally(()=>{if(cutSerial===serial){clearCut();dirty=true}});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
@@ -282,10 +322,9 @@ function operateBeam(kind,now){
  let offer=reserve?claimOffer(i):null
  if(offer){selected=i;dirty=true;watching=null;send('buy',{i,r:offer.r,guided:true,beam:'grow'});return}
  }
- if(owned&&reserve>0&&(t.stripped||strain(S.w,i)>0&&['plot','grove','bloom','pool','trail'].includes(t.kind))){
+ if(owned&&reserve>0&&(t.stripped||(S.w.felled?.[i]||strain(S.w,i)>0)&&['plot','grove','bloom','pool','trail'].includes(t.kind))){
  if(t.stripped?P.bag.wood>=2:P.bag.seed>=1){send('renew',{i,beam:'grow'});return}
  }
- if(owned&&reserve>0&&t.kind==='plot'&&t.rebuildKind&&plans[t.rebuildKind]&&P.era>=plans[t.rebuildKind][1]&&Object.entries(plans[t.rebuildKind][2]).every(([r,n])=>P.bag[r]>=n)){send('build',{i,v:t.rebuildKind,guided:true,beam:'grow'});return}
  if(goal&&['harvest','flora','fauna'].includes(goal.kind)){beamHint(goal.button+' · '+goal.label,now);return}
  if(!a){beamHint('Aim at an available parcel',now);return}
  let spatial=['buy','build','mine'].includes(a.op)
@@ -407,9 +446,9 @@ function drawBalanceSense(g,now){
  g.restore()
 }
 function drawCutDebris(g,now,X,Y,bright,color){
- let f=cutProgress(now),p=cutAnchor;if(!p)return
+ let f=cutProgress(now),p=demolition?demolitionField(demolition,f):cutAnchor;if(!p)return
  if(!reduce&&now-lastCutParticle>38){lastCutParticle=now
- for(let j=0;j<5;j++){let a=Math.random()*tau,r=.025+Math.random()*.12
+ for(let j=0;j<5;j++){let a=Math.random()*tau,r=demolition?.09+Math.random()*.19:.025+Math.random()*.12
  cutParticles.push({x:p.x+cos(a)*r,y:p.y+Math.random()*.11,z:p.z+sin(a)*r,vx:cos(a)*(.09+Math.random()*.22),vz:sin(a)*(.09+Math.random()*.22),vy:.10+Math.random()*.22,at:now,life:450+Math.random()*550,hot:j<2,k:P.k,size:.005+Math.random()*.014})}
  if(cutParticles.length>180)cutParticles.splice(0,cutParticles.length-180)
  }

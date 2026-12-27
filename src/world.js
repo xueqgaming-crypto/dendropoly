@@ -279,7 +279,21 @@ function bill(p,cells){
 function pieces(p,r){return p.bag[r]*bundleSize+Math.floor(p.offcuts?.[r]||0)}
 
 function strain(w,i){return w?.picked?.[i]?.stress??(w?.picked?.[i]?1:0)}
+// Persistent bits identify trunks by their original procedural slot. Never
+// renumber neighbors when a tree is harvested, even across a save/rejoin.
+function standingSlots(w,i,count){
+ if(strain(w,i)>=4)return []
+ let mask=w?.felled?.[i]||0,slots=[]
+ for(let j=0;j<count;j++)if(!(mask&(1<<j)))slots.push(j)
+ slots.length=Math.max(0,slots.length-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
+ return slots
+}
+function treeSlots(w,i,k,tiles){
+ let cover=groundCover(i,k,tiles,succession(w))
+ return standingSlots(w,i,canopyCount(i,k,tiles[i],cover,rand(i*100+k*99+3)))
+}
 function remainingTrees(w,i,count){
+ if(w?.felled?.[i])return standingSlots(w,i,count).length
  if(strain(w,i)>=4)return 0
  return Math.max(0,count-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
 }
@@ -327,7 +341,7 @@ function bankHeight(i,x,z,k,t){
 }
 function salvageSite(w,i,id){
  let t=w.tiles[i],h=w.houses?.[i]
- if(!t||t.id!==id||strain(w,i)<4)return ''
+ if(!t||t.id!==id)return ''
  if(h&&Object.keys(h.cells).length)return 'workshop'
  return !['plot','bloom','grove','pool'].includes(t.kind)?t.kind:''
 }

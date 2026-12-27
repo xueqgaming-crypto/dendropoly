@@ -1,6 +1,8 @@
 const wildlifeFrames={"rabbit":[[[28,18,43,50],[129,18,41,50],[230,18,40,50],[330,18,40,50],[430,18,40,50]],[[529,22,42,46],[629,22,42,46],[729,23,42,45],[829,23,42,45],[930,23,40,45]],[[23,102,54,38],[123,104,54,36],[222,104,55,36],[322,103,56,37],[421,101,57,39]],[[528,97,43,43],[627,105,45,35],[727,105,45,35],[827,105,45,35],[927,104,46,36]],[[24,181,51,31],[124,182,52,30],[224,182,51,30],[324,182,51,30],[424,182,51,30]]],"bear":[[[517,164,65,48],[617,165,66,47],[716,165,67,47],[817,165,66,47]],[[915,167,69,45],[15,240,69,44],[114,240,71,44],[215,239,70,45]],[[312,242,76,42],[412,242,76,42],[512,241,75,43],[613,239,74,45]],[[716,241,68,43],[817,242,65,42],[917,241,65,43],[18,313,64,43]],[[114,321,71,35],[215,321,70,35],[315,321,70,35],[413,321,73,35]]],"heron":[[[525,297,50,59],[625,297,49,59],[724,297,51,59],[824,297,52,59],[924,297,51,59]],[[25,374,49,54],[126,373,48,55],[227,373,46,55],[325,374,49,54],[426,373,48,55]],[[527,374,45,54],[628,375,44,53],[725,374,50,54],[828,374,44,54],[926,374,47,54]],[[20,456,60,44],[120,457,60,43],[215,465,69,35],[315,464,69,36]],[[414,435,71,65],[517,437,66,63],[615,437,69,63],[705,456,90,44]]],"deer":[[[824,442,51,58],[927,440,46,60],[27,512,46,60],[127,512,45,60],[227,514,45,58]],[[323,525,53,47],[423,525,54,47],[523,527,54,45],[624,526,52,46],[724,526,51,46]],[[823,529,53,43],[924,529,51,43],[24,602,51,42],[124,603,52,41],[224,602,52,42]],[[322,606,56,38],[423,605,53,39],[523,604,53,40],[623,604,54,40],[724,605,52,39]],[[822,602,56,42],[922,603,56,41],[21,674,57,42],[122,674,56,42],[222,674,56,42]]],"cougar":[[[317,668,66,48],[419,669,62,47],[519,668,62,48],[619,668,62,48]],[[713,680,73,36],[813,681,74,35],[913,680,73,36],[8,752,83,36]],[[111,752,77,36],[211,751,77,37],[311,754,77,34],[413,743,74,45]],[[511,761,78,27],[611,761,77,27],[715,760,69,28],[817,759,66,29]],[[915,754,70,34],[14,826,72,34],[115,826,69,34],[215,829,69,31]]],"fish":[[[319,830,62,30],[415,830,69,30],[512,832,76,28],[609,830,82,30]],[[717,825,66,35],[816,826,67,34],[913,827,73,33],[11,898,77,34]],[[116,899,68,33],[217,891,65,41],[317,896,65,36],[422,890,55,42]],[[519,902,62,30],[617,902,66,30],[717,900,66,32],[815,899,69,33]],[[911,895,78,37],[9,943,82,61],[107,939,86,65],[205,962,90,42]]]}
+// Frame coordinates use the original sheet's pixels. The refined atlas
+// is packed at double density with transparent gutters for mip filtering.
 const wildlifeSheet=new Image()
-wildlifeSheet.src='/fauna1'
+wildlifeSheet.src='/fauna2'
 const wildlifeStates={
  rabbit:['idle','walk','run','eat','rest','hop'],
  deer:['idle','walk','run','graze','rest'],
@@ -66,6 +68,9 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  let frames=wildlifeFrames[type][row]
  // Sample tiny distant animals less frequently, without restarting the clock.
  let i=Math.floor((cycle%1)*frames.length)
+ // The last cougar walk cell is an extended bound. Reserve it for the
+ // acceleration into a run, keeping slow steps on the three planted poses.
+ if(type==='cougar'&&row===1&&speed<.21)i=[0,1,2,1][i]
  // The final aerial heron pose has its wings down. Reverse through
  // the intermediate feathers on the upstroke instead of snapping back.
  if(bird&&row===4)i=[0,1,2,3,2,1][Math.floor((cycle%1)*6)]
@@ -79,13 +84,15 @@ function spriteMetrics(type,frame,r,row){
  // The fish rows depict different lengths. Match nose-to-tail
  // scale within each swim stroke while retaining the full turn arc.
  if(type==='fish'&&row<2)unit*=68/w
+ if(type==='cougar'&&row===3)unit*=74/w
+ if(type==='rabbit'&&row===0)unit*=41/w
  // Flight pivots at the torso, standing poses at the feet.
  let anchor=type==='fish'?(row===4?.92:.5):type==='heron'&&row===4?(frame[3]<50?.35:.79):1-2/h
  return [w*unit,h*unit,anchor]
 }
 function drawWildFrame(g,type,frame,r,row){
  let [w,h,anchor]=spriteMetrics(type,frame,r,row)
- g.drawImage(wildlifeSheet,...frame,-w/2,-anchor*h,w,h)
+ g.drawImage(wildlifeSheet,...frame.map(n=>n*2),-w/2,-anchor*h,w,h)
 }
 // Batch all visible atlas quads against the same depth buffer as the valley.
 // Positions are projected in CSS pixels, matching pointer and beam targeting.

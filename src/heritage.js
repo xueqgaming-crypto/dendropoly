@@ -31,18 +31,38 @@ function lodge(kind,detail=false){
  foundry(kind,box,spire,face,detail)
  structures.set(key,faces);return faces
 }
-function surveyHouse(g,x,y,z,kind,r){
+// Slice faces in world space before the survey projection so the roof,
+ // walls, windows and stilts disintegrate in the same order in both views.
+function sliceStructure(points,limit){
+ let result=[],a=points.at(-1)
+ for(let b of points){
+ if((a[1]<=limit)!==(b[1]<=limit)){
+ let t=(limit-a[1])/(b[1]-a[1])
+ result.push([a[0]+(b[0]-a[0])*t,limit,a[2]+(b[2]-a[2])*t])
+ }
+ if(b[1]<=limit)result.push(b)
+ a=b
+ }
+ return result
+}
+function surveyHouse(g,x,y,z,kind,r,cut){
+ if(cut?.f>=1)return
  let center=project(x,y,z);if(!center)return
  let [A,B]=center
  disk(g,A+r*.11,B+r*.026,r*.53,'#2e1b0980',r*.24)
  disk(g,A,B,r*.42,'#130e0580',r*.17)
  let faces=lodge(kind,r>102).filter(([pts])=>keptFace(terrainTiles[indexAt(x,z)],pts)).map(([points,c])=>{
  let d=0
+ if(cut)points=sliceStructure(points,cut.limit)
+ if(points.length<3)return null
  let pts=points.map(([u,v,w])=>{d+=w*cos(angle)+u*sin(angle)+v*.76;return [A+(u*cos(angle)-w*sin(angle))*r,B+((w*cos(angle)+u*sin(angle))*.55-v*.835)*r]})
- return [d,pts,'rgb('+c.slice(0,3).map(v=>Math.min(255,Math.round(v*255))).join(',')+')']
- })
+ return [d/pts.length,pts,'rgb('+c.slice(0,3).map(v=>Math.min(255,Math.round(v*255))).join(',')+')',cut&&points.map((p,j)=>p[1]===cut.limit?pts[j]:null).filter(Boolean)]
+ }).filter(Boolean)
  faces.sort((a,b)=>a[0]-b[0])
- for(let [,pts,color] of faces)poly(g,pts,color,color,.53)
+ for(let [,pts,color,edge] of faces){
+ poly(g,pts,color,color,.53)
+ if(edge?.length>=2)poly(g,edge,null,'#ffce74',1.25)
+ }
  for(let i=0;i<18;i++){
  let a=i*2.4,X=A+r*.4*cos(a),Y=B+r*.24*sin(a)
  if(sin(a)<-.22||Math.abs(cos(a))<.26)continue

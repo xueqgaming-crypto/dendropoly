@@ -32,9 +32,13 @@ assert.deepEqual(harvestPlan(w,135,0).goods,{ore:1})
 advance(s,5);assert.equal(strain(w,135),3)
 advance(s,15);assert(!w.picked[135]);assert(localTrees(w,135,0)>0)
 w.tiles[136]={id:0,kind:'home'}
-for(let j=0;j<4;j++)play('harvest',136)
+let previousWood=p.bag.wood
 assert.throws(()=>play('harvest',136))
-for(let j=0;j<3;j++)play('harvest',136,{salvage:'home'})
+play('harvest',136,{salvage:'home'})
+assert.equal(p.bag.wood,previousWood+4)
+assert.throws(()=>play('harvest',136,{salvage:'home'}))
+assert(!w.tiles[136].rebuildKind)
+advance(s,21)
 assert.equal(w.tiles[136].kind,'plot')
 for(let type of stations)for(let [pts,c] of lodge(type,true)){assert(pts.flat().every(Number.isFinite));assert(c.every(Number.isFinite))}
 const W=1440,H=900,cx=8,cz=8,P=p,scale=()=>135,terrainTiles={},surfaceY=(x,z,k)=>height(x,z,k)

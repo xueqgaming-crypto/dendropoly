@@ -27,7 +27,7 @@ function seasonUpdate(data){
  let card=document.createElement('div')
  card.className='haul';card.setAttribute('role','status')
  document.querySelector('.haul')?.remove()
- card.innerHTML='<small>✦ Harvest '+h.n+'　/　'+sector(h.i)+'</small><div>'+entries.map(([key,n])=>'<span>+'+n+' '+key+'<b>'+data.p.bag[key]+' total</b></span>').join('')+'</div>'+(h.salvage|| (h.cost?'Land acquired · −'+h.cost+' '+h.r:(strain(w,h.i)===4?'Depleted':'Cover '+(100-25*strain(w,h.i))+'%')+' · recovers by day '+w.picked[h.i].until))
+ card.innerHTML='<small>✦ Harvest '+h.n+'　/　'+sector(h.i)+'</small><div>'+entries.map(([key,n])=>'<span>+'+n+' '+key+'<b>'+data.p.bag[key]+' total</b></span>').join('')+'</div>'+(h.salvage|| (h.treeSlot!=null?'Tree harvested':h.cost?'Land acquired · −'+h.cost+' '+h.r:(strain(w,h.i)===4?'Depleted':'Cover '+(100-25*strain(w,h.i))+'%')+' · recovers by day '+w.picked[h.i].until))
  document.body.append(card)
  if(!reduce)card.querySelectorAll('span').forEach((el,j)=>el.animate([{opacity:0,transform:'translateY(15px)'},{opacity:1,transform:'scale(1.16)'},{transform:'scale(1)'}],{duration:540,delay:360+j*120,fill:'backwards'}))
  setTimeout(()=>card.remove(),3300)
@@ -99,26 +99,50 @@ function fieldEffects(g,map,time){
 function harvestButton(i){
  let t=S.w.tiles[i],patch=S.w.picked?.[i]
  if(t&&t.id!==P.id&&!S.crew[t.id]?.shared)return ''
- let site=salvageSite(S.w,i,P.id)
- if(site)return btn('Harvest · dismantle','harvest','','salvage')+'<p>'+(site==='workshop'?'Removes your top layer of blocks.':'Removes part '+((t.stripped||0)+1)+' of 3 from your '+plans[site][0]+'.')+' Salvage returns half the material.</p>'
+ let site=harvestTarget(i)
+ if(site==='tree')return btn('Harvest tree · 3 seconds','harvest','','salvage')+'<p>+2 wood · Press again to cancel.</p>'
+ if(site)return btn('Dismantle · 5 seconds','harvest','','salvage')+'<p>Clears the entire '+(site==='workshop'?'workshop':plans[site][0])+'. Recover half the materials. Press again to cancel.</p>'
  let {goods,animal,stress}=harvestPlan(S.w,i,P.k)
  let status=patch?'<p>'+['','Light use','Thinning','Nearly bare','Depleted'][stress]+' · full recovery on day '+patch.until+'</p><progress max="4" value="'+(4-stress)+'"></progress>':''
  return btn('Harvest · '+sector(i),'harvest','','main')+'<p>'+costText(goods)+(animal?' · takes 1 '+names[animal]:'')+' · −'+(1+stress)+' soil</p>'+status
 }
+function harvestTarget(i){
+ return salvageSite(S.w,i,P.id)||(treeSlots(S.w,i,P.k,terrainTiles).length?'tree':'')
+}
 function harvestHere(){enqueueHarvest(P.mode==='surface'?parcelInSight():selected)}
 function enqueueHarvest(i){
  if(!S.w||cinema||choosing||menu.open)return
- harvestQueue.push({i,k:P.k,code,site:salvageSite(S.w,i,P.id)})
+ if(queuedDemolition){
+ if(queuedDemolition.i===i){queuedDemolition=null;dirty=true;tell('Demolition canceled')}
+ return
+ }
+ harvestQueue.push({i,k:P.k,code,site:harvestTarget(i)})
  drainHarvest()
 }
 function drainHarvest(){
- if(busy||!harvestQueue.length)return
+ if(busy||queuedDemolition||!harvestQueue.length)return
  if(!S?.w||menu.open||choosing||cinema){harvestQueue=[];return}
  while(harvestQueue.length){
  let job=harvestQueue.shift()
  if(job.code!==code||job.k!==P.k)continue
- let site=salvageSite(S.w,job.i,P.id)
+ let site=harvestTarget(job.i)
  if(site!==job.site)continue
+ if(site){
+ if(site==='tree'&&P.bag.wood>=500+500*Number(P.parts.includes('Cargo'))){tell('Wood inventory full');continue}
+ clearCut()
+ let target=queuedDemolition=buildingCut(job.i,site,performance.now())
+ function tick(now){
+ if(queuedDemolition!==target)return
+ if(now-lastCutPaint>65){dirty=true;lastCutPaint=now}
+ if(job.code!==code||job.k!==P.k||!S.w||harvestTarget(job.i)!==site||menu.open||choosing||cinema){
+ queuedDemolition=null;return
+ }
+ if(now-target.at<target.duration||busy){requestAnimationFrame(tick);return}
+ send('harvest',{i:job.i,salvage:site==='tree'?'':site,treeSlot:target.slot}).finally(()=>{queuedDemolition=null;dirty=true;drainHarvest()})
+ }
+ requestAnimationFrame(tick)
+ break
+ }
  send('harvest',{i:job.i,salvage:site})
  break
  }

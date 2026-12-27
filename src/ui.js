@@ -28,18 +28,18 @@ function soundLabel(){ $('sound').textContent=soundEnabled?'♫ On':'♫ Off' }
 function unlockSound(){
  if(!soundEnabled||menu.open)return;
  if(music.paused)music.play().catch(()=>{});
- try{startWind()}catch{}
+ try{startWind();primeTorch()}catch{}
  try{rewardAudio ||= new (window.AudioContext||window.webkitAudioContext)();if(rewardAudio.state==='suspended')rewardAudio.resume().catch(()=>{})}catch{}
 }
 music.autoplay=soundEnabled;
 soundLabel();
 if(soundEnabled)music.play().catch(()=>{});
 for(const event of ['pointerdown','keydown','touchend'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#sound'))unlockSound()},{capture:true,passive:true});
-$('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendropoly-sound',soundEnabled?'on':'off');music.autoplay=soundEnabled;if(soundEnabled)unlockSound();else music.pause();weather(performance.now(),true);soundLabel()};
+$('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendropoly-sound',soundEnabled?'on':'off');music.autoplay=soundEnabled;if(soundEnabled)unlockSound();else {music.pause();torch(false)}weather(performance.now(),true);soundLabel()};
 function rewardEffect(claim,i,gains){
  try{
  const a=rewardAudio;
- if(soundEnabled&&a?.state==='running'){
+ if((claim||!torchVoice)&&soundEnabled&&a?.state==='running'){
  const notes=claim?[523.25,659.25,783.99,1046.5]:[185,280,420];
  notes.forEach((f,j)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+j*(claim?.065:.035);o.type=claim?'sine':'triangle';o.frequency.setValueAtTime(f,t);if(!claim)o.frequency.exponentialRampToValueAtTime(f*.65,t+.09);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+(claim?.28:.12));o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+(claim?.3:.14))});
  }
@@ -97,7 +97,7 @@ async function send(op='sync',opts={}){
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
- let landChanged=JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
+ let landChanged=JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
  if(landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
  dirty=true;worldRevision++;terrainTiles={...data.w?.wildGrowth,...data.w?.marks,...data.w?.tiles}
  }
@@ -336,7 +336,7 @@ onkeydown=e=>{
  return
  }
  if(e.code==='KeyL')fieldPanel('Life')
- if(e.code==='KeyG'&&S.w)harvestHere()
+ if(e.code==='KeyG'&&!e.repeat&&S.w)harvestHere()
  if(e.code==='KeyB')toggleBuild()
  if(e.code==='KeyM'){trackCat=!trackCat;render()}
  if(buildMode&&/^Digit[1-6]$/.test(e.code))selectMaterial(+e.code.at(-1))

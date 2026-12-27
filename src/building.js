@@ -25,10 +25,14 @@ function houseGeometry(){
  }
  return new Float32Array(out)
 }
-function drawHouses(g,map){
+function drawHouses(g,map,cut){
  let quads=[]
  for(let h of Object.values(S.w?.houses||{})){
  visitFaces(h,(verts,col)=>{
+ if(cut?.site==='workshop'&&cut.i===h.i){
+ verts=sliceStructure(verts,cut.ground+cut.limit)
+ if(verts.length<3)return
+ }
  let points=verts.map(v=>project(...v))
  if(points.includes(null))return
  let depth=verts.reduce((d,[x,y,z])=>d+(map?x*sin(angle)+z*cos(angle)+y*.75:-Math.hypot(x-pos[0],y-pos[1],z-pos[2])),0)

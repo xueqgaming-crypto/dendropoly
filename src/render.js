@@ -38,7 +38,9 @@ function poolPoints(i){
  return shoreRings(i,P.k,t)[0].map(p=>project(...p))
 }
 function rim(i){if(terrainTiles[i]?.kind==='pool')return poolPoints(i);let x=tx(i),z=tz(i);return [[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>project(x+u,Math.max(0,surfaceY(x+u,z+v,P.k))+.014,z+v))}
+let treeHits=[]
 function ground(g){
+ treeHits=[]
  let start=performance.now()
  terrainScale(motion&&groundMs>0?(P.mode==='map'?.8:.7):1)
  let map=P.mode==='map',s=scale(),list=[],k=P.k,growth=succession(S.w),cut=cutField(performance.now()),form=formationField(performance.now())
@@ -135,7 +137,9 @@ function ground(g){
  poly(g,[[A-r,B],[A-r*.45,B-r*.75],[A+r*.47,B-r*.65],[A+r*.12,B-r*.26]],'#c1a481')
  }}
 
- for(let j=0;j<n;j++){
+ let slots=forest&&S.w?.felled?.[i]?treeSlots(S.w,i,k,terrainTiles):null
+ for(let ordinal=0;ordinal<n;ordinal++){
+ let j=slots?slots[ordinal]:ordinal
  let X=x+.08+R(10+j)*.84,Z=z+.08+R(j+45)*.84,Y=surfaceY(X,Z,k),p=project(X,Math.max(Y,0)+.012,Z)
  if(!p||p[0]<-90||p[0]>W+90||p[1]<0||!map&&p[1]>H+W*.98/p[2])continue
  let r=map?s:Math.min(W*.66/p[2],W),[A,B]=p
@@ -144,15 +148,21 @@ function ground(g){
  if(forest){
  let Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover),w=Ht*.215
  if(!map&&(p[2]<.24||B-Ht>H))continue
+ if(map)treeHits.push({A,B,Ht,X,Z,i,slot:j})
+ let progress=cutting?.site==='tree'&&cutting.slot===j?cutting.f:0
+ if(progress>=1)continue
  if(map&&!motion){
- g.save();g.translate(A,B);g.rotate(.26)
+ g.save();g.globalAlpha*=1-progress;g.translate(A,B);g.rotate(.26)
  disk(g,w*1.14,0,w*2.1,'#1b1a0d60',w*.66)
  disk(g,w*.46,0,w*.91,'#0b2b3342',w*.4);g.restore()
  }
- let loss=cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):forming?1-clamp(forming.f*1.6-Math.hypot(X-forming.x,Z-forming.z)*.45,0,1):0
+ let loss=cutting?.site?progress:cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):forming?1-clamp(forming.f*1.6-Math.hypot(X-forming.x,Z-forming.z)*.45,0,1):0
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
  tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
- if(loss>0)g.restore()
+ if(loss>0){
+ if(progress)disk(g,A,B-Ht*(1-loss),Ht*.12,'#ffce7499',1.3)
+ g.restore()
+ }
  }else {
  let color=cover<.3?(j%2?'#957043':'#dfc484'):kind==='bloom'?['#fff9ca','#ffac70','#faf6ff'][j%3]:R(j)>.91?'#ffda7e':j%3?'#35461999':'#c9bc578c'
  if(cutting&&Math.hypot(X-cutting.x,Z-cutting.z)<cutting.f*.52||forming&&forming.f<.14+.62*R(j+109))continue
@@ -164,11 +174,17 @@ function ground(g){
  let p=project(x+.5,h,z+.5);if(!p)continue
  let [A,B]=p,r=map?s:Math.min(W*.66/p[2],W),floors=1+Object.keys(plans).indexOf(kind)%4
  if(map){
- if(cutting||forming){g.save();g.beginPath();let rise=forming?Math.max(.03,1.7*forming.f):1.7-.8*cutting.f;g.rect(A-r*1.5,B-r*rise,r*3,r*(rise+.4));g.clip()}
- surveyHouse(g,x+.5,h,z+.5,kind,r)
- if(cutting||forming)g.restore()
+ if(forming){g.save();g.beginPath();let rise=Math.max(.03,1.7*forming.f);g.rect(A-r*1.5,B-r*rise,r*3,r*(rise+.4));g.clip()}
+ surveyHouse(g,x+.5,h,z+.5,kind,r,cutting?.site?cutting:null)
+ if(forming)g.restore()
  if(i===selected||i===hover){g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle='#fff6d9';g.lineWidth=3;g.strokeStyle='#392913';g.strokeText(plans[kind][0],A,B-r*.77-10);g.fillText(plans[kind][0],A,B-r*.77-10)}
  continue
+ }
+ if(cutting?.site){
+ g.save();g.beginPath()
+ let line=B-r*(floors*.16+.38)*(1-cutting.f)
+ g.rect(A-1.5*r,line,3*r,Math.max(0,B+.3*r-line));g.clip()
+ g.globalAlpha=1-cutting.f**5
  }
  if(forming){g.save();g.beginPath();g.rect(A-r*1.5,B-r*1.7*forming.f,r*3,r*(1.7*forming.f+.4));g.clip()}
  disk(g,A,B,r*.39,'#28454077',r*.2)
@@ -177,10 +193,10 @@ function ground(g){
  g.fillStyle='#28585a';g.fillRect(A-b,y-r*.15,b*2,r*.15)
  disk(g,A,y,b,'#386760',b*.35);disk(g,A,y-r*.13,b*1.13,'#fff7d7',b*.47);disk(g,A,y-r*.15,b*.83,kind==='port'?'#30464d':'#80a659',b*.31)
  }
- roofDetail(g,A,B,r,kind,floors);if(forming)g.restore();if(map&&(i===selected||i===hover)){g.font='bold 11px system-ui';g.textAlign='center';g.fillStyle='#102b25';g.fillText(plans[kind][0],A,B-r*(floors*.16+.38)-6)}
+ roofDetail(g,A,B,r,kind,floors);if(forming)g.restore();if(cutting?.site)g.restore();if(map&&(i===selected||i===hover)){g.font='bold 11px system-ui';g.textAlign='center';g.fillStyle='#102b25';g.fillText(plans[kind][0],A,B-r*(floors*.16+.38)-6)}
  }
  }
- drawHouses(g,map);if(map&&!motion)speckle(g);sunWash(g,map);groundMs=performance.now()-start
+ drawHouses(g,map,cut);if(map&&!motion)speckle(g);sunWash(g,map);groundMs=performance.now()-start
 }
 function space(g){
  g.fillStyle='#081329';g.fillRect(0,0,W,H)
@@ -193,8 +209,9 @@ function space(g){
 let terrainRatio=1,previous='',groundMs=0,drawMs=0,overlayState='',motion=false,lastMotion=0,paintSeq=0,benchmark=0,benchmarkStart=0,baseline=0
 let last=performance.now(),frames=0,period=last,fps=0
 function draw(now){
- requestAnimationFrame(draw);if(!P||fieldGuide.open)return
- if(menu.open){pausePad();return}
+
+ requestAnimationFrame(draw);if(!P||fieldGuide.open){torch(false);return}
+ if(menu.open){torch(false);pausePad();return}
  if(benchmarkStart){
  benchmark++
  if(now-benchmarkStart>=3000){baseline=Math.round(1000*benchmark/(now-benchmarkStart));benchmarkStart=0;tell('Browser baseline without drawing: '+baseline+' FPS');render()}
@@ -205,6 +222,7 @@ function draw(now){
  if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
  if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing&&!frontierDialog)move(dt);weather(now)
+ torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
  let surface=P.mode==='surface'
  if(map&&wide>.3){
  ctx.clearRect(0,0,W,H);systemView(ctx,now);return
