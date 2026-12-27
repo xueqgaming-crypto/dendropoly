@@ -26,7 +26,7 @@ function advance(s,steps){
  w.event=w.twister&&w.twister.end==null?'Tornado':w.storm?'Thunderstorm':drought?'Drought':blight?'Invasive vines':summer?'Dry season':'Clear skies'
  w.weeds=clamp(w.weeds+(blight?5:0)-.3*n.trail-.2*n.ark,0,15)
  foodWeb(w,n,drought)
- disperseWildlife(w,k,s.day,(s.time||Date.now())-(steps-j-1)*5000)
+ disperseWildlife(w,k,s.day,(s.time||Date.now())+(j+1)*5000)
  // Browsing compacts a trail. Rabbits scratch out a shallow form in grass.
  if(s.day%4===0)for(let t of Object.values(w.tiles)){
   let trail=t.kind==='grove'&&w.life.deer>=1,form=t.kind==='bloom'&&w.life.rabbit>=1
