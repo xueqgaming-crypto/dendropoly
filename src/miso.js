@@ -11,7 +11,7 @@ function catLocation(){
  let x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u+turn
  let t=S.w.twister
  if(t){let g=chaseAt(t,Math.min(day,t.end??day)),blend=clamp((day-(t.end??day))/Math.max(.5,t.start+5-(t.end??day)),0,1);x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5;a={x:0,z:0};b=g}
- let y=Math.max(0,surfaceY(x,z,P.k))+.06
+ let y=Math.max(0,surfaceY(x,z,P.k))
  return {m,f,x,z,y,u,dx:b.x-a.x,dz:b.z-a.z}
 }
 let prints=[],lastBeat=-1,printWorld=''
@@ -110,8 +110,8 @@ function guardianView(g,time,map){
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
  g.save();if(facing>0)g.scale(-1,1)
- let sw=catImage.naturalWidth/4
- g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*.91-jump,r,r)
+ let sw=catImage.naturalWidth/4,foot=catFootLine(frame)
+ g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*foot-jump,r,r)
  g.restore()
  if(map){
  let top=-r*(walking?.81:.99)-jump
@@ -159,7 +159,7 @@ function giantPass(gl,program){
  let verts=[],x=m.x-pos[0],z=m.z-pos[2],dist=Math.hypot(x,z)||.01
  for(let [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
  let w=size*(u-.5)
- verts.push(x+w*z/dist,m.y-.055-cameraY+size*(.91-v),z-w*x/dist,(frame%4+.003+.994*(flip?1-u:u))/4,((frame>>2)+.003+.994*v)/4)
+ verts.push(x+w*z/dist,Math.max(0,surfaceY(m.x+w*z/dist,m.z-w*x/dist,P.k))-cameraY+size*(catFootLine(frame)-v)+((m.f>.97)?Math.sin((m.f-.97)/.03*Math.PI)*size*.18:0),z-w*x/dist,(frame%4+.003+.994*(flip?1-u:u))/4,((frame>>2)+.003+.994*v)/4)
  }
  gl.useProgram(pr);gl.uniform4f(view,sin(yaw),cos(yaw),sin(pitch),cos(pitch));gl.uniform1f(aspect,W/H);gl.uniform1f(aura,.7+.3*sin(time*.003))
  gl.uniform1i(skin,2)
@@ -212,4 +212,15 @@ function drawYuzuHarvest(g,time,map){
  if(e.owner===P.id){g.textAlign='center';g.font='bold 12px system-ui';g.fillStyle='#ffe2a0';g.fillText('+'+e.gain+' '+e.resource,p[0],p[1]-r*(.8+u))}
  g.restore()
  }
+}
+
+const catFootCache=new Map();
+function catFootLine(frame){
+ if(catFootCache.has(frame))return catFootCache.get(frame);
+ if(!catImage.naturalWidth)return .91;
+ let c=document.createElement('canvas');c.width=c.height=128;let g=c.getContext('2d'),sw=catImage.naturalWidth/4;
+ g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,0,0,128,128);
+ let data=g.getImageData(0,0,128,128).data,foot=.91;
+ for(let y=127;y>50;y--){let solid=0;for(let x=25;x<104;x++)if(data[(y*128+x)*4+3]>190)solid++;if(solid>=5){foot=(y+.5)/128;break}}
+ catFootCache.set(frame,foot);return foot
 }
