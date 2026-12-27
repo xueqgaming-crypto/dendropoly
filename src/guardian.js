@@ -10,7 +10,7 @@ function routeMiso(w,m,k,day,focus){
  let near=focus??(built.length?built[Math.floor(rand(day+k)*built.length)]:133)
  let home=lot(near,k)
  for(let i=0;i<324;i++){
- if(w.tiles[i]||spawn.includes(i)||i===m.to||w.erased?.[i])continue
+ if(w.tiles[i]||spawn.includes(i)||i===m.to||(!w.singularity?.done&&w.singularity&&w.erased?.[i]))continue
  let l=lot(i,k)
  if(l.h<.055||l.h>1.45)continue
  let weight=Math.hypot(origin.x-l.x,origin.z-l.z)*.36+Math.hypot(home.x-l.x,home.z-l.z)+rand(i*41+day+k)*3+(w.marks[i]?6:0)
