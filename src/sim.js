@@ -108,6 +108,21 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='singularityObserve'||op==='singularityRebirth'){
+ check(w?.singularity&&!w.singularity.done&&w.unity?.owner===p.id,'Only the Unity steward may choose during collapse');
+ check(!w.singularity.choice,'Outcome already chosen');
+ if(op==='singularityObserve'){w.singularity.choice='observe';return}
+ check(s.players.length===1,'Universal reset requires a solo world');
+ w.singularity.choice='rebirth';w.singularity.rebirthAt=now+16000;return
+ }
+ if(op==='completeRebirth'){
+ check(w?.singularity?.choice==='rebirth'&&now>=w.singularity.rebirthAt&&s.players.length===1,'Rebirth is not ready');
+ let fresh=player(p.id,p.key),seq=p.seq,cycles=(p.rebirths||0)+1,points=p.harvestPoints||0;
+ for(let key of Object.keys(p))delete p[key];
+ Object.assign(p,fresh,{seq,rebirths:cycles,harvestPoints:points,ecoOpening:true,coins:8,bag:{seed:8,wood:8,food:5,ore:0,water:4,power:0,sample:0,data:0,alloy:0,tech:0}});
+ s.seed=1+((s.seed||0)+Math.floor(now%999983))%999999;s.day=1;s.time=now;valleySeed=s.seed;
+ s.worlds={0:{...habitat(),soil:12,clean:35,litter:8,ecoOpening:true,bareStart:true}};return
+ }
  if(op==='unityStart'){
  check(w&&['map','surface'].includes(m)&&unityAvailable(w,p),'Unity requires era 4 and 12 parcels');
  let center=unityCenter(w,p);check(center!=null,'No suitable site for the blueprint');
@@ -561,6 +576,7 @@ function termiteDay(s,w,k,time){
 
 function stepSingularity(s,w,k){
  let a=w.singularity;
+ if(a?.choice==='rebirth')return;
  if(a&&!a.done){
  let age=s.day-a.start;if(age<2)return;
  a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
