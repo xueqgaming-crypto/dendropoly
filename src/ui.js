@@ -279,7 +279,9 @@ setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden){let moving=P.mode!
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('sync')})
 canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
 
+let controlsRevealTimer
 function previewValley(){
+ clearTimeout(controlsRevealTimer)
  valleySeed=1+Math.floor(Math.random()*999999)
  let w={...habitat(),bareStart:true};awaken(w,1,0)
  P=player(0,'');S={p:P,w,crew:[P],day:1,tick:Date.now(),colonies:[]}
@@ -287,7 +289,8 @@ function previewValley(){
  document.body.className='choosing'
  $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
  $('live').textContent='Preview'
- panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1>'+controllerPlate()+'<p>A dry valley, a river and a few surviving trees. Restore the soil and wildlife will return.</p><p>Map '+valleySeed+' · 34 seeds · 40 wood · 14 ore</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Click to select land · Drag to rotate · Scroll to zoom<br>WASD to move in first person · Esc for menu</p><div id="controllerOption" hidden></div></div><p>A dry valley, a river and a few surviving trees. Restore the soil and wildlife will return.</p><p>Map '+valleySeed+' · 34 seeds · 40 wood · 14 ore</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ controlsRevealTimer=setTimeout(()=>{let option=$('controllerOption');if(!choosing||!option)return;option.innerHTML='<details><summary style="cursor:pointer;font-weight:600">Controller controls (optional)</summary>'+controllerPlate()+'</details>';option.hidden=false},3000)
  $('reroll').onclick=previewValley
  $('begin').onclick=()=>{
  if(!slots().includes(null)){enterAfterJoin=false;tell('All three slots are full. Open the menu to free one.');escapeMenu();return}
