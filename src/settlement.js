@@ -88,7 +88,7 @@ function researcher(g,j,t,speed,facing){
 function residentCount(w,p){
  if(!w||!p)return 0
  let homes=Object.values(w.tiles).filter(t=>t.id===p.id&&t.kind==='home'&&!t.stripped).length
- return Math.min(32,Math.max(0,Math.floor(p.pop||0)),homes*12)
+ return p.genesis?Math.min(32,Math.max(2,Math.floor(p.pop||0)),Math.max(2,homes*12)):Math.min(32,Math.max(0,Math.floor(p.pop||0)),homes*12)
 }
 function crewCards(){
  if(!residentCount(S.w,P))return ''
@@ -99,7 +99,9 @@ function village(g,map,now){
  let lots=Object.entries(S.w.tiles).filter(([,t])=>t.id===P.id)
  let recent=lots.filter(([,t])=>S.day-t.built<3)
  let routes=lots.flatMap(([i,t])=>streets(+i,t))
+ if(!routes.length&&P.genesis)for(let [i] of lots){let x=tx(+i),z=tz(+i);routes.push([x+.15,z+.18,x+.85,z+.18])}
  if(!routes.length)return
+ civilianHits=[];
  let time=now*.001,people=[],residents=residentCount(S.w,P)
  // Paths alone do not attract people; only occupied, intact housing does.
  let homes=lots.filter(([,t])=>t.kind==='home'&&!t.stripped)
@@ -111,7 +113,7 @@ function village(g,map,now){
  let x=a+f*(c-a)+(a===c?.017*cos(j*2):0),z=b+f*(d-b)+(b===d?.018*sin(j*2):0)
  let h=Math.max(0,surfaceY(x,z,P.k))+.01,p=project(x,h,z)
  if(!p||!map&&(p[2]<.061||p[2]>12||!canSee(x,h+.07,z)))continue
- let size=(map?scale()*.228:W*.063/p[2])*fieldCrew[j%8][9]
+ let size=(map?Math.max(23,scale()*.32):W*.085/p[2])*fieldCrew[j%8][9]
  let look=Math.sign(cos(cycle)*((c-a)*cos(map?angle:yaw)-(d-b)*sin(map?angle:yaw)))||1
  people.push({j,p,size,look,walk,beat:time+j*.39,speed})
  }
@@ -119,6 +121,7 @@ function village(g,map,now){
  for(let {j,p,size,look,beat,speed} of people){
  g.save();g.translate(p[0],p[1]);disk(g,0,0,size*.193,'#21181247',size*.042);g.scale(size,size)
  researcher(g,j,beat,speed,look)
+ civilianHits.push({j,x:p[0],y:p[1]-size*.45,r:Math.max(12,size*.48)})
  g.restore()
  }
  if(map)for(let [i,t] of recent){
@@ -126,3 +129,12 @@ function village(g,map,now){
  g.fillStyle='#634025';g.fillRect(x-r*.36,y-r*.4,2,r*.44);g.fillStyle='#ffd472';g.fillRect(x-r*.36,y-r*.4,r*.16,r*.1)
  }
 }
+
+let civilianHits=[];
+const creationLessons=[
+ ['Welcome. I am glad you are here.','Hydroelectricity uses moving water to turn a turbine. A generator converts that rotation into electricity.'],
+ ['It is wonderful to see this valley growing.','Atomic fusion joins light nuclei into heavier nuclei, releasing energy from the difference in mass. Stars shine through fusion.'],
+ ['Thank you for caring for our home.','Solar cells use semiconductors to convert light into electricity.'],
+ ['Every new tree makes this place feel alive.','Fungi recycle nutrients from organic material, making them available to plants.']
+];
+function talkCivilian(j){let line=creationLessons[j%creationLessons.length];tell(line[0]+' '+line[1]);}
