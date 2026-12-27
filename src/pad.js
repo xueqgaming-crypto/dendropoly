@@ -39,11 +39,11 @@ let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[],r
 const beamRhythm={grow:[[100,.24,.42,245],[65,.16,.3,200]],harvest:[[60,.42,.65,140],[45,.28,.48,145],[80,.48,.7,210]],flora:[[55,.12,.35,180],[55,.18,.44,180],[105,.22,.55,350]],fauna:[[125,.38,.55,270],[70,.23,.35,370]]}
 let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
 const CUT_MS=1200
-let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0
+let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0,cutSerial=0
 function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/CUT_MS,0,1):0}
 function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
-function clearCut(){if(cutTarget!==-1)dirty=true;cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
-function beginCut(point,now){cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
+function clearCut(){if(cutTarget!==-1){dirty=true;cutSerial++}cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
+function beginCut(point,now){cutSerial++;cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
 function beamRumble(now,impact=false){
  let kind=stewardshipBeam?.kind||rhythmKind||'grow'
  if(kind!==rhythmKind){rhythmKind=kind;rhythmStep=0;rumbleAt=0}
@@ -57,7 +57,8 @@ function stopBeam(){stewardshipBeam=null;rhythmKind='';rhythmStep=0;rumbleAt=0;c
 function mapBeamPoint(){
  if(wide||!mapPointerMode||!mapPointer||mapPointer.hidden||document.elementFromPoint(mapPointerX,mapPointerY)!==canvas)return null
  let p=surveyPoint(mapPointerX,mapPointerY)
- return p?{...p,y:Math.max(0,surfaceY(p.x,p.z,P.k))+.02}:null
+ // Preserve the ray intersection height: projecting this point must return the cursor, not the ground underneath a roof.
+ return p?{...p}:null
 }
 function beamRay(longRange=false){
  const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
@@ -206,6 +207,8 @@ function operateBeam(kind,now){
  if(kind==='harvest'){
  if(!point){clearCut();return}
  if(cutTarget!==point.i||!cutAnchor)beginCut(point,now)
+ // While a cut is being committed, keep its displayed tip on the submitted impact.
+ if(cutPending){stewardshipBeam.point=cutAnchor;return}
  let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
  if(!cutPending){cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k)}
  if((P.mode==='map'||failedGL)&&now-lastCutPaint>85){lastCutPaint=now;dirty=true}
@@ -219,7 +222,7 @@ function operateBeam(kind,now){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
  if(plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
- cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind})).finally(()=>{if(cutTarget===i){cutPending=false;cutAt=performance.now();dirty=true}});return
+ let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact})).finally(()=>{if(cutTarget===i&&cutSerial===serial){cutPending=false;cutAt=performance.now();dirty=true}});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
@@ -296,12 +299,12 @@ function drawFormation(g,now){
  }
  g.restore()
 }
-function beamSuccess(kind,i,species,op){
+function beamSuccess(kind,i,species,op,impact){
  if(!validPlot(i))return
  if(kind==='grow')beginFormation(i,op)
  beamRumble(performance.now(),true)
  if(species&&names[species]&&(kind==='flora'||kind==='fauna'))tell('✧ '+names[species]+' summoned · '+sector(i))
- const point=stewardshipBeam?.point
+ const point=impact&&indexAt(impact.x,impact.z)===i?{...impact,i}:stewardshipBeam?.point
  beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
  if(beamBursts.length>20)beamBursts.shift()
 }
@@ -384,10 +387,11 @@ function drawStewardshipBeam(g,now){
  drawFormation(g,now)
  if(padActive)drawBalanceSense(g,now)
 
- if(active){
+ if(active&&b.point){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
- let sx=P.mode==='map'?X-55:W*(grow?.72:.28),sy=P.mode==='map'?Y-130:H*.98,phase=now*.008
+ // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
+ let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Y-Math.max(85,Math.min(180,scale()*1.4)):H*.98,phase=now*.008
  g.globalCompositeOperation='screen'
  let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
  function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce||!grow?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
