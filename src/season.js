@@ -66,7 +66,7 @@ function fieldEffects(g,map,time){
  else tree(g,0,0,r,a.id)
  g.restore()
  }
- if(receipt?.salvage&&!reduce){
+ if(receipt?.salvage&&!receipt.animal&&!reduce){
  let {i,at}=receipt,l=lot(i,P.k),p=project(l.x,Math.max(0,surfaceY(l.x,l.z,P.k)),l.z)
  let u=clamp((time-at)/1080,0,1)
  if(p&&u<1){
