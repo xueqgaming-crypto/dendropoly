@@ -51,6 +51,7 @@ function disperseWildlife(w,k,day,at){
  let m=w.moves?.[type+j],old=groups[j],seed=j*997+species.indexOf(type)*1919+k*173
  if(m&&(!old||m.at>(old.releaseAt||0))){old={x:m.x,z:m.z,releaseAt:m.at,born:m.born}}
  if(!old){let i=sites.includes(release)?release:sites[j%sites.length];if(i==null)continue;old={x:tx(i)+.5,z:tz(i)+.5}}
+ if(old.born&&at<old.born+2000){groups[j]={...old,fromX:old.x,fromZ:old.z,at,releaseAt:old.releaseAt||0};continue}
  let x=old.x,z=old.z,angle=old.angle??rand(seed)*Math.PI*2
  let speed=({worm:.12,flea:.14,fish:.32,rabbit:.65,deer:.82,bear:.64,cat:.72,cougar:.85,bee:1.25,heron:1.1})[type]
  let next=null
