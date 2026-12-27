@@ -114,7 +114,7 @@ function harvestHere(){enqueueHarvest(P.mode==='surface'?parcelInSight():selecte
 function enqueueHarvest(i){
  if(!S.w||cinema||choosing||menu.open)return
  if(queuedDemolition){
- if(queuedDemolition.i===i){queuedDemolition=null;dirty=true;tell('Demolition canceled')}
+ if(queuedDemolition.i===i)return
  return
  }
  harvestQueue.push({i,k:P.k,code,site:harvestTarget(i)})
@@ -139,12 +139,12 @@ function drainHarvest(){
  queuedDemolition=null;return
  }
  if(now-target.at<target.duration||busy){requestAnimationFrame(tick);return}
- send('harvest',{i:job.i,salvage:site==='tree'?'':site,treeSlot:target.slot}).finally(()=>{queuedDemolition=null;dirty=true;drainHarvest()})
+ send('harvest',{i:job.i,salvage:site==='tree'?'':site,treeSlot:target.slot,beam:'harvest'}).finally(()=>{queuedDemolition=null;dirty=true;drainHarvest()})
  }
  requestAnimationFrame(tick)
  break
  }
- send('harvest',{i:job.i,salvage:site})
+ send('harvest',{i:job.i,salvage:site,beam:'harvest'})
  break
  }
 }
