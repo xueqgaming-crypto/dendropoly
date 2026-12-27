@@ -89,9 +89,9 @@ function requireThat(ok,msg){if(!ok)throw Error(msg)}
 // Reclamation and development share a small, persistent material reserve.
 function act(s,p,a,now){
  const w=s.worlds[p.k],charge=p.beamReserve??3,oldHarvest=p.harvest?.n||0
- const cost=a.beam==='grow'&&['buy','build','part','renew'].includes(a.op)?1:0
+ const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','part','renew'].includes(a.op)?1:0
  if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')
- if(a.beam==='grow'&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
+ if(a.beam==='grow'&&!a.quickGuide&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
  const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
  actCore(s,p,a,now)
  if(cost)p.beamReserve=charge-cost
@@ -236,7 +236,7 @@ function actCore(s,p,a,now){
  check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
  if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
- check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i)&&(m==='map'||Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6),'Aim at suitable habitat')
+ check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i)&&(m==='map'||a.quickGuide&&a.guided&&['stock','nursery'].includes(op)||Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6),'Aim at suitable habitat')
  access()
  check(Object.hasOwn(web,v)&&(!web[v][1]||web[v][1]===t.kind),'Aim at suitable habitat')
  check((['fungus','oak','clover','algae','worm','bee','flea'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
@@ -254,7 +254,7 @@ function actCore(s,p,a,now){
  }
  case 'policy':check([...jobs,'balanced'].includes(v),'Choose a workforce');p.policy=v;break
  case 'restore':check(c.land&&p.coins>=4,'Need land and 4 credits');p.coins-=4;w.soil=Math.min(100,w.soil+22);w.clean=Math.min(100,w.clean+22);w.weeds=Math.max(0,w.weeds-6);w.litter+=8;break
- case 'nursery':check(Object.hasOwn(web,v)&&w.life[v]>=1&&w.life[v]<3&&!missing(w,v),'Restore habitat and food first');pay({food:2});w.life[v]=6;break
+ case 'nursery':check(Object.hasOwn(web,v)&&w.life[v]>=1&&w.life[v]<3&&!missing(w,v),'Restore habitat and food first');pay({food:2});w.life[v]=6;if(a.beam==='flora'||a.beam==='fauna')releaseLife(w,p,a,v,i,0,6,now);break
  case 'feed':{
  let spirit=w.miso
  check((spirit.fed||0)<3,'Yuzu is full until the next blessing')
@@ -295,20 +295,12 @@ function actCore(s,p,a,now){
  case 'stock':{
  check(c.land&&Object.hasOwn(web,v),'Charter a parcel first')
  check(!missing(w,v),missing(w,v))
- let [,hab,,cost,res]=web[v],animal=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear'].includes(v),summon=animal&&['flora','fauna'].includes(a.beam),old=Math.floor(w.life[v]||0)
+ let [,hab,,cost,res]=web[v],animal=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear'].includes(v),summon=['flora','fauna'].includes(a.beam),old=Math.floor(w.life[v]||0)
  check(old<1||summon&&old<5000,'Already established or population full')
- pay({[res]:cost});w.life[v]=old<1?6:Math.min(5000,old+1)
- if(summon){
- let x=Number.isFinite(a.x)?clamp(a.x,tx(i)+.1,tx(i)+.9):tx(i)+.5,z=Number.isFinite(a.z)?clamp(a.z,tz(i)+.1,tz(i)+.9):tz(i)+.5
- if(!acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles})){x=tx(i)+.5;z=tz(i)+.5}
- w.moves??={};w.releases??={};w.releases[v]=i
- for(let j=old;j<Math.min(72,Math.floor(w.life[v]));j++){
- let qx=clamp(x+Math.cos(j*2.399)*.09,tx(i)+.08,tx(i)+.92),qz=clamp(z+Math.sin(j*2.399)*.09,tz(i)+.08,tz(i)+.92)
- if(!acceptsAnimal(v,qx,qz,p.k,{...w.marks,...w.tiles})){qx=x;qz=z}
- w.moves[v+j]={x:qx,z:qz,at:now,born:now}
- }
- if(old>=72){let j=old%72;w.moves[v+j]={x,z,at:now,born:now}}
- }
+ pay({[res]:cost});let batch=summon?(animal?(v==='bee'||v==='worm'||v==='flea'?10:6):8):6
+ w.life[v]=Math.min(5000,old+(old<1?Math.max(6,batch):batch))
+ if(summon)releaseLife(w,p,a,v,i,old,Math.floor(w.life[v]),now)
+
  if(hab){
  let choices=Object.keys(w.tiles).map(Number).filter(j=>w.tiles[j].kind===hab)
  if(m==='surface')choices.sort((a,b)=>Math.hypot(tx(a)+.5-p.pos[0],tz(a)+.5-p.pos[2])-Math.hypot(tx(b)+.5-p.pos[0],tz(b)+.5-p.pos[2]))
@@ -421,4 +413,25 @@ function gather(s,w,p,i,r=null,cost=0){
  w.picked??={}
  w.picked[i]={until,loss:loss+(w.picked[i]?.loss||0),cut:loss,animal,day:s.day,stress:stage,recover,rev:(w.picked[i]?.rev||0)+1}
  p.harvest={i,r,cost,yieldBag,n:(p.harvest?.n||0)+1}
+}
+
+function releaseLife(w,p,a,v,i,old,end,now){
+ let tile=w.tiles[i],landscape={...w.wildGrowth,...w.marks,...w.tiles},x=Number.isFinite(a.x)?clamp(a.x,tx(i)+.12,tx(i)+.88):tx(i)+.5,z=Number.isFinite(a.z)?clamp(a.z,tz(i)+.12,tz(i)+.88):tz(i)+.5
+ w.releases??={};w.releases[v]=i
+ if(['fungus','oak','clover','algae'].includes(v)){
+ if(tile){tile.growth=Math.min(4,(tile.growth||0)+1)}
+ w.litter=Math.min(60,w.litter+(v==='fungus'?4:1));w.soil=Math.min(100,w.soil+1)
+ return
+ }
+ if(!acceptsAnimal(v,x,z,p.k,landscape)){x=tx(i)+.5;z=tz(i)+.5}
+ w.moves??={}
+ for(let n=0;n<Math.min(12,end-old);n++){
+ let j=(old+n)%72,point=null
+ for(let k=0;k<15;k++){
+ let angle=(n+k*.67)*2.399,r=.10+.23*Math.sqrt((n+1)/Math.max(1,end-old)),qx=clamp(x+Math.cos(angle)*r,tx(i)+.07,tx(i)+.93),qz=clamp(z+Math.sin(angle)*r,tz(i)+.07,tz(i)+.93)
+ if(acceptsAnimal(v,qx,qz,p.k,landscape)){point={x:qx,z:qz};break}
+ }
+ if(!point&&acceptsAnimal(v,x,z,p.k,landscape))point={x,z}
+ if(point)w.moves[v+j]={...point,at:now,born:now+n*85}
+ }
 }
