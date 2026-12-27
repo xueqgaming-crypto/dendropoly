@@ -38,6 +38,12 @@ function focusPad(){
 let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[],rumbleAt=0,organismCycle={flora:0,fauna:0}
 const beamRhythm={grow:[[100,.24,.42,245],[65,.16,.3,200]],harvest:[[60,.42,.65,140],[45,.28,.48,145],[80,.48,.7,210]],flora:[[55,.12,.35,180],[55,.18,.44,180],[105,.22,.55,350]],fauna:[[125,.38,.55,270],[70,.23,.35,370]]}
 let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
+const CUT_MS=1200
+let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0
+function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/CUT_MS,0,1):0}
+function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
+function clearCut(){if(cutTarget!==-1)dirty=true;cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
+function beginCut(point,now){cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
 function beamRumble(now,impact=false){
  let kind=stewardshipBeam?.kind||rhythmKind||'grow'
  if(kind!==rhythmKind){rhythmKind=kind;rhythmStep=0;rumbleAt=0}
@@ -47,7 +53,7 @@ function beamRumble(now,impact=false){
  rumbleAt=now+interval
  try{let raw=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.index===attached?.index)||attached,a=raw?.vibrationActuator||raw?.hapticActuators?.[0];if(!a)return;let result=a.playEffect?a.playEffect('dual-rumble',{startDelay:0,duration,strongMagnitude:strong,weakMagnitude:weak}):a.pulse?.(strong,duration);result?.catch?.(()=>{})}catch{}
 }
-function stopBeam(){stewardshipBeam=null;rhythmKind='';rhythmStep=0;rumbleAt=0;cutTarget=-1;cutAt=0}
+function stopBeam(){stewardshipBeam=null;rhythmKind='';rhythmStep=0;rumbleAt=0;clearCut()}
 function mapBeamPoint(){
  if(wide||!mapPointerMode||!mapPointer||mapPointer.hidden||document.elementFromPoint(mapPointerX,mapPointerY)!==canvas)return null
  let p=surveyPoint(mapPointerX,mapPointerY)
@@ -63,6 +69,7 @@ function beamRay(longRange=false){
  let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
  let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
  let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
+ if(!longRange){let tile=terrainTiles[i],R=j=>rand(i*100+P.k*99+j),trees=localTrees(S.w,i,P.k);for(let j=0;j<trees;j++){let X=tx(i)+.08+R(10+j)*.84,Z=tz(i)+.08+R(j+45)*.84,Ht=.59+R(j+34)*.78,base=surfaceY(X,Z,P.k);if(y>=base&&y<base+Ht&&Math.hypot(x-X,z-Z)<.09+.13*clamp((y-base)/Ht,0,1))height=Math.max(height,y-ground+.001)}}
  if(y<=ground+height&&(longRange||Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55))return {i,x,y:Math.max(y,ground+.015),z}
  }
  return null
@@ -142,16 +149,22 @@ function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(kind==='grow')
  stewardshipBeam={kind,point,at:now}
- if(kind==='harvest'){if(!point){cutTarget=-1;cutAt=now}else if(cutTarget!==point.i){cutTarget=point.i;cutAt=now}if(now-cutAt<680)return}else{cutTarget=-1;cutAt=0}
+ if(kind==='harvest'){
+ if(!point){clearCut();return}
+ if(cutTarget!==point.i||!cutAnchor)beginCut(point,now)
+ let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
+ if(P.mode==='map')dirty=true
+ if(cutPending||now-cutAt<CUT_MS)return
+ }else clearCut()
  if(now<beamNext||busy)return
- beamNext=now+(kind==='grow'?520:850)
+ beamNext=now+(kind==='grow'?520:CUT_MS)
  if(!point){beamHint(P.mode==='map'?'Move the cursor over a land parcel':kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
  const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
  if(plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
- send('harvest',{i,salvage,beam:kind});cutAt=now;return
+ cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind})).finally(()=>{if(cutTarget===i){cutPending=false;cutAt=performance.now();dirty=true}});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
@@ -249,10 +262,32 @@ function drawBalanceSense(g,now){
  if(main<0){g.font='10px system-ui';g.fillStyle='#a9c3b1';g.fillText(o?.kind==='travel'?'START · Explore':'World growing',xx,yy-30)}
  g.restore()
 }
+function drawCutDebris(g,now,X,Y,bright,color){
+ let f=cutProgress(now),p=cutAnchor;if(!p)return
+ if(!reduce&&now-lastCutParticle>38){lastCutParticle=now
+ for(let j=0;j<5;j++){let a=Math.random()*tau,r=.025+Math.random()*.12
+ cutParticles.push({x:p.x+cos(a)*r,y:p.y+Math.random()*.11,z:p.z+sin(a)*r,vx:cos(a)*(.09+Math.random()*.22),vz:sin(a)*(.09+Math.random()*.22),vy:.10+Math.random()*.22,at:now,life:450+Math.random()*550,hot:j<2,k:P.k,size:.005+Math.random()*.014})}
+ if(cutParticles.length>180)cutParticles.splice(0,cutParticles.length-180)
+ }
+ let flare=g.createRadialGradient(X,Y,0,X,Y,22+f*8);flare.addColorStop(0,'#fffef0');flare.addColorStop(.18,'#fff0b6');flare.addColorStop(.52,'#ff8c3766');flare.addColorStop(1,'transparent');g.fillStyle=flare;g.globalAlpha=.87;g.fillRect(X-32,Y-32,64,64)
+ g.globalCompositeOperation='source-over';g.globalAlpha=.7;g.strokeStyle='#ffe5a4';g.lineWidth=1.5;g.beginPath();g.arc(X,Y,9,-Math.PI/2,-Math.PI/2+tau*f);g.stroke()
+}
+function drawCutParticles(g,now){
+ cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life)
+ if(reduce)return
+ g.save();g.globalCompositeOperation='source-over'
+ for(let p of cutParticles){let t=(now-p.at)/1000,u=(now-p.at)/p.life,q=project(p.x+p.vx*t,p.y+p.vy*t-.21*t*t,p.z+p.vz*t);if(!q)continue
+ let r=clamp((P.mode==='map'?scale():W*.66/q[2])*p.size,1,11)
+ g.globalAlpha=(1-u)*(p.hot?1:.8);g.fillStyle=p.hot?(u<.35?'#fff6cb':'#f7a64c'):'#8f7852';g.save();g.translate(q[0],q[1]);g.rotate(t*7+p.x);g.fillRect(-r,-r*.5,r*2,r);g.restore()
+ if(!p.hot){g.globalAlpha=.10*(1-u);disk(g,q[0],q[1]-r*2,r*(2+u*3),'#b7a994')}
+ }
+ g.restore()
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
+ drawCutParticles(g,now)
  if(padActive)drawBalanceSense(g,now)
 
  if(active){
@@ -262,10 +297,11 @@ function drawStewardshipBeam(g,now){
  g.globalCompositeOperation='screen'
  let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
  function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce||!grow?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
- for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=[34,19,9,3.2,1.2][j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
+ for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=(grow?[34,19,9,3.2,1.2]:[20,9,4,1.9,.95])[j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
  if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
  g.globalAlpha=.7;let glow=g.createRadialGradient(sx,sy,1,sx,sy,32);glow.addColorStop(0,bright);glow.addColorStop(.25,color);glow.addColorStop(1,'transparent');g.fillStyle=glow;g.fillRect(sx-32,sy-32,64,64)
- if(b.point&&!grow){let f=clamp((now-cutAt)/680,0,1);g.globalAlpha=.85;g.strokeStyle='#ffecab';g.lineWidth=2;g.beginPath();g.arc(X,Y,12,-Math.PI/2,-Math.PI/2+tau*f);g.stroke();if(!reduce)for(let j=0;j<20;j++){let u=(now*.003+j/20)%1,a=j*2.399;g.globalAlpha=1-u;g.strokeStyle=j%3?'#ffc267':'#fff7c0';g.beginPath();g.moveTo(X+cos(a)*u*36,Y+sin(a)*u*24-u*12);g.lineTo(X+cos(a)*(u*36+4),Y+sin(a)*(u*24+3)-u*12);g.stroke()}}
+ if(b.point&&!grow)drawCutDebris(g,now,X,Y,bright,color)
+
  if(b.point&&grow){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),phase,phase+4.7);g.stroke();g.beginPath();g.arc(X,Y,19+3*cos(phase),-phase,-phase+3.8);g.stroke();let flare=g.createRadialGradient(X,Y,0,X,Y,24);flare.addColorStop(0,bright);flare.addColorStop(.2,color);flare.addColorStop(1,'transparent');g.fillStyle=flare;g.fillRect(X-24,Y-24,48,48)
  if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
