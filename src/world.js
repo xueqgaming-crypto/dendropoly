@@ -93,7 +93,7 @@ function elevation(x,z,k,tiles){
  // Excavated parcels share their boundary heights, allowing connected channels.
  if(t?.excavation!=null||[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]].some(([dx,dz])=>tiles[indexAt(u+dx,v+dz)]?.excavation!=null)){
  let ax=Math.floor(x-.5),az=Math.floor(z-.5),fx=x-ax-.5,fz=z-az-.5;
- function delta(X,Z){if(!inBounds(X,Z))return 0;let q=tiles[indexAt(X,Z)];if(q?.excavation==null)return 0;let base=height(X+.5,Z+.5,k),floor=Math.max(-.65,base-q.excavation);return (q.flooded?floor:Math.max(.035,floor))-base}
+ function delta(X,Z){if(!inBounds(X,Z))return 0;let q=tiles[indexAt(X,Z)];if(q?.excavation==null)return 0;let base=height(X+.5,Z+.5,k),floor=base-q.excavation;return floor-base}
  let d=delta(ax,az)*(1-fx)*(1-fz)+delta(ax+1,az)*fx*(1-fz)+delta(ax,az+1)*(1-fx)*fz+delta(ax+1,az+1)*fx*fz;
  if(!t||t.excavation!=null)return y+d;
  }
