@@ -2,7 +2,8 @@ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),cache=
 canvas.before(cache);cache.style.pointerEvents='none'
 let angle=.68,mapTilt=Math.asin(.55),mapRoll=0,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
 const sin=Math.sin,cos=Math.cos,tau=2*Math.PI
-function resize(){let d=Math.min(devicePixelRatio,2)*quality;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
+let canvasResolution=1,canvasSamples=0,canvasElapsed=0,canvasLast=0,canvasAdjustAt=0
+function resize(){let d=Math.min(devicePixelRatio,1.5,1920/Math.max(1,innerWidth))*quality*canvasResolution;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
 onresize=resize;resize()
 function terrainScale(ratio){
  if(terrainRatio===ratio&&cache.width===Math.floor(canvas.width*ratio))return
@@ -215,7 +216,7 @@ let terrainRatio=1,previous='',groundMs=0,drawMs=0,overlayState='',motion=false,
 let last=performance.now(),frames=0,period=last,fps=0
 function draw(now){
 
- requestAnimationFrame(draw);if(!P||fieldGuide.open){torch(false);return}
+ requestAnimationFrame(draw);if(document.hidden){last=now;canvasLast=0;torch(false);return}if(!P||fieldGuide.open){torch(false);return}
  if(menu.open){torch(false);pausePad();return}
  if(benchmarkStart){
  benchmark++
@@ -223,6 +224,9 @@ function draw(now){
  return
  }
  let sampled=performance.now()
+ let frameGap=now-canvasLast;canvasLast=now;
+ if(frameGap>0&&frameGap<150){canvasElapsed+=frameGap;canvasSamples++}
+ if(canvasSamples>=90&&now-canvasAdjustAt>3000){let mean=canvasElapsed/canvasSamples,next=clamp(canvasResolution+(mean>26?-.12:mean<18?.06:0),.58,1);canvasSamples=canvasElapsed=0;canvasAdjustAt=now;if(Math.abs(next-canvasResolution)>.01){canvasResolution=next;resize()}}
  let dt=Math.min(.1,(now-last)/1000);last=now;if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
  if(interiorRoom&&(P.mode!=='map'||P.k!==interiorRoom.k||!enterableBuilding(interiorRoom.i)))closeInterior();
@@ -283,7 +287,7 @@ function draw(now){
  if(surface){
  highlightParcel();gridOverlay(ctx)
  if(breeze>.05){
- for(let j=0;j<15;j++){
+ for(let j=0;j<(canvasResolution<.8?6:15);j++){
  let u=(now*.00055+rand(j))%1,X=W*(cos(breezeAngle)>0?u:1-u),Y=H*(.12+.82*rand(95+j))+.045*H*sin(u*5+j)
  ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
  }}
@@ -332,7 +336,7 @@ function invaders(g){
  }
 }
 function metrics(){
- return (P.mode==='surface'?(failedGL?'Canvas · ':'WebGL · '):'')+fps+' FPS · terrain '+groundMs.toFixed(1)+' ms · last draw '+drawMs.toFixed(2)+' ms'+(baseline?' · browser only '+baseline+' FPS':'')
+ return (P.mode==='surface'?(failedGL?'Canvas · ':'WebGL · '):'')+fps+' FPS · terrain '+groundMs.toFixed(1)+' ms · last draw '+drawMs.toFixed(2)+' ms · resolution '+Math.round(canvasResolution*100)+'%'+(baseline?' · browser only '+baseline+' FPS':'')
 }
 
 function termiteHit(X,Y){
