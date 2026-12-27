@@ -79,7 +79,7 @@ function guardianView(g,time,map){
  let eating=m.meal&&time-m.meal.at<1900
  if(eating)frame=11
  let jump=f>.97?sin((f-.97)/.03*Math.PI)*r*.18:0
- if(!map&&drawGiant&&!failedGL){drawGiant(state,frame,facing>0,size,jump/r);return}
+ if(!map&&drawGiant&&!failedGL){drawGiant(state,frame,facing>0,size,jump/r,time);return}
  if(!p)return
  g.save();g.translate(X,Y)
  disk(g,0,0,r*.39,'#26361f55',r*.112)
@@ -115,56 +115,107 @@ function guardianMenu(){
 
 // The guardian shares the valley depth attachment. Separate mip chains keep
 // adjacent poses out of the silhouette when she is only a few pixels tall.
+// Sculpt a relief from the ink silhouette once per pose. The distance field
+// rounds narrow paws and whisker tufts separately from the broader torso.
+function guardianRelief(tile,frame){
+ const n=80,w=n+1,count=w*w
+ const c=document.createElement('canvas');c.width=c.height=w
+ const g=c.getContext('2d')
+ g.drawImage(tile,0,0,w,w)
+ const pixels=g.getImageData(0,0,w,w).data
+ let d=new Float32Array(count),tmp=new Float32Array(count)
+ for(let i=0;i<count;i++)if(i%w&&i%w<n&&i>=w&&i<count-w&&pixels[i*4+3]>85)d[i]=n
+ for(let dir of [1,-1]){
+  for(let j=w;j<count-w;j++){
+   const i=dir===1?j:count-1-j,k=i-dir*w
+   if(d[i])d[i]=Math.min(d[i],d[i-dir]+1,d[k]+1,d[k-dir]+1.414,d[k+dir]+1.414)
+  }
+ }
+ for(let i=0;i<count;i++){
+  const x=i%w/n,y=Math.floor(i/w)/n
+  const cheek=frame<8?Math.exp(-65*((x-.24)**2+(y-.36)**2)):0
+  d[i]=.125*Math.sqrt(1-Math.exp(-d[i]*.14))*(1+.23*cheek)
+ }
+ for(let pass=0;pass<5;pass++){
+  for(let i=w+1;i<count-w-1;i++)tmp[i]=(d[i]*4+d[i-1]+d[i+1]+d[i-w]+d[i+w])*.125
+  ;[d,tmp]=[tmp,d]
+ }
+ const vertices=new Float32Array(count*5),indices=[]
+ for(let i=0;i<count;i++){
+  const x=i%w,y=Math.floor(i/w)
+  vertices[i*5]=x/n-.5;vertices[i*5+1]=1-y/n;vertices[i*5+2]=d[i]
+  vertices[i*5+3]=((d[i-1]||0)-(d[i+1]||0))*n*.5
+  vertices[i*5+4]=((d[i+w]||0)-(d[i-w]||0))*n*.5
+  if(x<n&&y<n&&(d[i]+d[i+1]+d[i+w]+d[i+w+1])>0)
+   indices.push(i,i+w,i+1,i+1,i+w,i+w+1)
+ }
+ return {vertices,indices:new Uint16Array(indices)}
+}
 let drawGiant
 function giantPass(gl,program){
- const shader=program(`attribute vec2 position;
+ const shader=program(`attribute vec3 position;
+ attribute vec2 slope;
+ uniform vec2 motion;
+ varying vec3 normal;
  uniform vec4 view,anchor,pose;
  varying vec2 uv;
  varying float depth,height;
  void main(){
   vec3 v=anchor.xyz;
   v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
-  v.x+=position.x*anchor.w;
+  float bulge=position.z*motion.x;
+  v.x+=(position.x*pose.y+bulge*motion.y)*anchor.w;
+  v.z-=bulge*anchor.w;
+  normal=vec3(slope.x*pose.y+motion.y,slope.y,1.);
   v.y+=(position.y+pose.x)*anchor.w;
   height=v.y+pose.w;
   v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
   depth=v.z;
-  uv=vec2(.5+position.x*pose.y,1.-position.y);
+  uv=vec2(.5+position.x,1.-position.y);
   gl_Position=vec4(v.x*1.32,v.y*pose.z*1.32,v.z*1.001-.012,v.z);
  }`,`uniform sampler2D coat;
+ varying vec3 normal;
  uniform float storm;
  varying vec2 uv;
  varying float depth,height;
  void main(){
   vec4 p=texture2D(coat,uv);
   if(p.a<.18)discard;
+  vec3 N=normalize(normal);
+  float light=dot(N,vec3(-.43,.74,.51));
+  float rim=pow(1.-N.z,2.)*smoothstep(-.3,.65,N.y);
+  p.rgb*=mix(vec3(.76,.72,.78),vec3(1.09,1.06,1.02),smoothstep(-.65,.86,light));
+  p.rgb+=vec3(1.,.81,.47)*(.32*rim*p.a);
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
   vec3 horizon=mix(vec3(.51,.61,.57),vec3(.91,.82,.68),clamp(height*.22,0.,1.));
   gl_FragColor=vec4(mix(p.rgb,horizon*p.a,haze),p.a);
  }`)
  const loc=name=>gl.getUniformLocation(shader,name)
  const view=loc('view'),anchor=loc('anchor'),pose=loc('pose'),storm=loc('storm'),coat=loc('coat')
- const quad=gl.createBuffer(),frames=[],tile=document.createElement('canvas')
- tile.width=tile.height=256
- gl.bindBuffer(gl.ARRAY_BUFFER,quad)
- gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-.5,0,.5,0,-.5,1,.5,1]),gl.STATIC_DRAW)
- return ({x,y,z},frame,flip,size,jump)=>{
+ const motion=loc("motion"),slope=gl.getAttribLocation(shader,"slope"),frames=[],tile=document.createElement('canvas')
+ tile.width=tile.height=512
+ return ({x,y,z,dx:travelX,dz:travelZ},frame,flip,size,jump,time)=>{
   if(!catImage.naturalWidth)return
   let dx=x-pos[0],dz=z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
   if(forward>11.6||forward<.025)return
   gl.activeTexture(gl.TEXTURE5)
   if(!frames[frame]){
    const g=tile.getContext('2d'),s=catImage.naturalWidth/4
-   g.clearRect(0,0,256,256)
-   g.drawImage(catImage,frame%4*s+1,(frame>>2)*s+1,s-2,s-2,1,1,254,254)
-   frames[frame]=gl.createTexture()
-   gl.bindTexture(gl.TEXTURE_2D,frames[frame])
+   g.clearRect(0,0,512,512)
+   g.drawImage(catImage,frame%4*s+1,(frame>>2)*s+1,s-2,s-2,1,1,510,510)
+   const mesh=guardianRelief(tile,frame)
+   const part=frames[frame]={coat:gl.createTexture(),v:gl.createBuffer(),i:gl.createBuffer(),count:mesh.indices.length}
+   gl.bindBuffer(gl.ARRAY_BUFFER,part.v)
+   gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
+   gl.bindTexture(gl.TEXTURE_2D,frames[frame].coat)
    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tile)
    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
    gl.generateMipmap(gl.TEXTURE_2D)
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-  }else gl.bindTexture(gl.TEXTURE_2D,frames[frame])
+  }else gl.bindTexture(gl.TEXTURE_2D,frames[frame].coat)
   gl.activeTexture(gl.TEXTURE0)
   gl.useProgram(shader)
   gl.uniform1i(coat,5)
@@ -172,11 +223,16 @@ function giantPass(gl,program){
   gl.uniform4f(view,sin(yaw),cos(yaw),sin(pitch),cos(pitch))
   gl.uniform4f(anchor,dx,y-cameraY,dz,size)
   gl.uniform4f(pose,catFootLine(frame)-1+jump,flip?-1:1,W/H,cameraY)
-  gl.bindBuffer(gl.ARRAY_BUFFER,quad)
+  const part=frames[frame],turn=(travelX*sin(yaw)+travelZ*cos(yaw))/Math.max(.1,Math.hypot(travelX,travelZ))
+  gl.uniform2f(motion,clamp(forward/2,.12,1)*(1+.035*sin(time*.003)),turn*.16*(flip?1:-1))
+  gl.bindBuffer(gl.ARRAY_BUFFER,part.v)
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
   for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0)
+  gl.enableVertexAttribArray(slope);gl.vertexAttribPointer(slope,2,gl.FLOAT,false,20,12)
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-  gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0)
+  gl.disableVertexAttribArray(slope)
   gl.disable(gl.BLEND)
  }
 }
