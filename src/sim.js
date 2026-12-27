@@ -10,8 +10,8 @@ function advance(s,steps){
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
  let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
  let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
- let cycle=(s.day+k*7)%36
- w.storm=cycle>=14&&cycle<19
+ let cycle=(s.day+k*7)%72
+ w.storm=cycle>=14&&cycle<17
  for(let i in w.picked){
  let patch=w.picked[i]
  if(patch.until<=s.day){delete w.picked[i];continue}
