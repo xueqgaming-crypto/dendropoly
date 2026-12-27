@@ -867,7 +867,7 @@ function operateTerrainBeam(now){
  clearCut();stewardshipBeam={kind:'excavate',point,at:now};
  if(!point||busy||now<beamNext)return;
  let t=S.w.tiles[point.i];if(t&&(t.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared||t.yard||S.w.houses?.[point.i]||!['plot','grove','bloom','trail','pool','den'].includes(t.kind)||(t.excavation||0)>=8)){beamHint('Aim at open terrain',now);return}
- beamNext=now+650;send('excavate',{i:point.i,precise:true});
+ beamNext=now+650;send('excavate',{i:point.i,x:point.x,z:point.z,precise:true});
 }
 function equipTerrainTool(tool){
  terrainTool=tool==='excavate'?'excavate':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
@@ -875,8 +875,8 @@ function equipTerrainTool(tool){
 }
 
 function drawTerrainImpact(g,now,X,Y,p){
- let t=now*.008,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.15,project(p.x,p.y,p.z)?.[2]||1))*.22,9,48);
+ let t=now*.008,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.15,project(p.x,p.y,p.z)?.[2]||1))*.09,5,21);
  g.save();g.globalCompositeOperation='screen';let glow=g.createRadialGradient(X,Y,0,X,Y,r);glow.addColorStop(0,'#f1ffff');glow.addColorStop(.25,'#7fe5ffb0');glow.addColorStop(1,'#2bc4ff00');g.fillStyle=glow;g.fillRect(X-r,Y-r,r*2,r*2);
  if(!reduce){if(now-lastCutParticle>65){lastCutParticle=now;emitBurnBits(p,now,5)}for(let j=0;j<9;j++){let a=j*2.4+t,rad=r*(.2+.65*rand(j+Math.floor(t)));g.fillStyle=j%2?'#a6f5ff':'#e4fbff';let xx=X+cos(a)*rad,yy=Y+sin(a)*rad*.5-r*rand(j+12)*.4;g.fillRect(xx,yy,2,2)}}
- g.strokeStyle='#a5edff';g.lineWidth=1.4;g.beginPath();g.ellipse(X,Y,r*.75,r*.35,0,t,t+Math.PI*1.65);g.stroke();g.globalCompositeOperation='source-over';g.textAlign='center';g.font='600 11px system-ui';g.fillStyle='#c6f7ff';g.fillText('DEMATERIALIZE · '+((S.w.tiles[p.i]?.excavation||0)*20).toFixed(0)+' m',X,Y-r-8);g.restore();
+ g.strokeStyle='#a5edff';g.lineWidth=1.4;g.beginPath();g.ellipse(X,Y,r*.75,r*.35,0,t,t+Math.PI*1.65);g.stroke();g.globalCompositeOperation='source-over';g.textAlign='center';g.font='600 11px system-ui';g.fillStyle='#c6f7ff';g.fillText('DEMATERIALIZE · '+((S.w.tiles[p.i]?.cuts?.[Math.floor(clamp(p.x-tx(p.i),0,.999)*5)+5*Math.floor(clamp(p.z-tz(p.i),0,.999)*5)]||0)*20).toFixed(0)+' m',X,Y-r-8);g.restore();
 }
