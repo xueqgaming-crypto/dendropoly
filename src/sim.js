@@ -217,8 +217,8 @@ function act(s,p,a,now){
  if(op==='return'&&(c?.land||!p.k)){p.focus=indexAt(p.pos[0],p.pos[2]);p.weapon=null;p.mode='map';return}
  }
  if(op==='fly'&&m!=='flight'){check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
- check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id]&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.55)||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery'].includes(op)),'Unavailable here')
- if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i)&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Aim at a nearby parcel')
+ check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery'].includes(op)),'Unavailable here')
+ if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
  check(m==='surface'&&['stock','nursery'].includes(op)&&validPlot(i)&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Aim at nearby habitat')
  access()
@@ -280,7 +280,7 @@ function act(s,p,a,now){
  if(v==='fungus')w.litter+=12
  break}
  case 'buy':{
- let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
+ let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k)||(m==='surface'&&a.beam==='grow'&&c.land>0))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
  check(['wood','seed','food'].includes(r),'Invalid offer')
  let price=Math.ceil(l.cost*(r==='food'?.65:r==='seed'?1.25:1))
  pay({[r]:price})
