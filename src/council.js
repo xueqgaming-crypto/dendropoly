@@ -85,12 +85,14 @@ function recommend({p,w,colonies,day,selected}){
  if(!c.land)return construct('grove')
  if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
  let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
- if(!todo.length&&e===5&&p.spaceChoice!=='accepted')return step('A new frontier','next',{},'Decide the future of your civilization')
+ if(frontierDue(p,w,colonies.length))return step('A new frontier','next',{},'Decide the future of your civilization')
+ if(!todo.length&&terrestrialPath(p)&&regionalTarget(p))return step('Advance terrestrial development','next',{},'Complete regional research and unlock the next expansion')
+ if(!todo.length&&terrestrialPath(p))return step('Living world established','wait',{},'Continue freely developing and restoring your world')
  if(!todo.length)return e===10?step('Living nexus established','done'):step('Advance to era '+(e+1),'next',{},'Spend '+e*3+' data · Earn '+costText(grants[e]))
  if((w.soil<22||w.clean<25)&&p.coins>=4)return relief()
  let v=todo.includes('worlds')?'worlds':todo[0]
  if(v==='districts'){
- let district=developedDistrict(w,p),target=expansionTargets[e],pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
+ let district=developedDistrict(w,p),target=regionalTarget(p,e),pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
  let mix={grove:4,pool:3,bloom:4,trail:2,den:1,home:4,lab:2,sun:2,mill:1,tower:1}
  let project=pool.sort((a,b)=>(c[a]||0)/mix[a]-(c[b]||0)/mix[b]||plans[b][1]-plans[a][1])[0]
  let action=construct(project,true);return {...action,why:action.why+' · Regional network '+district.count+'/'+target[0]+' · '+district.span+'/'+target[1]+' wide'}
