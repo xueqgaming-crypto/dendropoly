@@ -272,6 +272,7 @@ onkeydown=e=>{
  }
  if(e.code==='KeyG'&&P?.mode==='map'&&!choosing&&!cinema&&!e.repeat)harvestHere()
  if(e.code==='KeyF')attack();if(!e.repeat&&e.code==='KeyE'&&P?.mode==='surface')send('scan');if(e.target.tagName!=='SELECT')keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{keys={};edgeTurn=0}
+let controlsRevealTimer
 let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('world')
 if(params.has('watch')){let u=new URL(location.href);u.searchParams.delete('watch');history.replaceState(null,'',u)}
 if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
@@ -279,7 +280,6 @@ setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden){let moving=P.mode!
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('sync')})
 canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
 
-let controlsRevealTimer
 function previewValley(){
  clearTimeout(controlsRevealTimer)
  valleySeed=1+Math.floor(Math.random()*999999)
