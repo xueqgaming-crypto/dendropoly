@@ -222,8 +222,10 @@ function makeValley(){
  }
  // Dissolve real material fragments outward from the laser contact; the ground is scorched, never made transparent.
  if(cutting.w>0.&&all(greaterThanEqual(original.xz,cutBounds.xy))&&all(lessThan(original.xz,cutBounds.xy+vec2(1.)))){
+ if(m==0.)c=mix(c,vec3(.48,.34,.21),cutting.w);
  if(dismantle.x>1.5){
- if(m==2.&&distance(original.xz,cutting.xz)<.0001){
+ if(m==3.&&texture2D(grain,original.xz*17.).r<cutting.w)discard;
+ if(m==2.){
  float edge=1.-cutting.w-uv.y+.075*(texture2D(grain,floor(uv*36.)/36.).r-.5);
  if(edge<0.||cutting.w>=1.)discard;
  c=mix(c,vec3(.06,.028,.012),1.-smoothstep(.025,.22,edge));
@@ -335,7 +337,7 @@ function makeValley(){
  return
  }
  let a=S.w?.erased?.[i]&&!t?.excavation&&!t?.pond&&Math.abs(h)>.25?2:t?8:4
- cover*=1-.25*stress
+ cover*=S.w?.erased?.[i]?0:1-.25*stress
  function point(u,v){
  let X=x+u/a,Z=z+v/a,Y=surfaceY(x+clamp(u/a,.0001,.9999),z+clamp(v/a,.0001,.9999),k)
  return [X,Y,Z]}
