@@ -233,7 +233,8 @@ function animalBeamPoint(ground){
  let hit=null,best=Infinity
  for(let b of beamAnimals){
  let a=b.a;if(!a||!validPlot(indexAt(b.x,b.z))||!a.wild&&(!Number.isInteger(a.ordinal)||a.ordinal>=Math.floor(S.w.life[a.type]||0)))continue
- let d=Math.hypot(X-b.X,Y-b.Y),radius=clamp(b.r*1.1,9,45)
+ let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal,original=b.r/Math.max(.035,animalCutScale(a,performance.now())),centerY=b.Y-(original-b.r)*.45
+ let d=Math.min(Math.hypot(X-b.X,Y-b.Y),key===cutAnchor?.animalKey?Math.hypot(X-b.X,Y-centerY):Infinity),radius=clamp(original*1.2,10,60)
  if(d>radius||d>=best)continue
  hit=b;best=d
  }
