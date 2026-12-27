@@ -7,7 +7,8 @@ function advance(s,steps){
  for(let [key,w] of Object.entries(s.worlds)){
  let k=+key,c={}
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
- let n=new Proxy(c,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
+ let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
+ let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
  let cycle=(s.day+k*7)%36
  w.storm=cycle>=14&&cycle<19
  for(let i in w.picked){
@@ -25,6 +26,7 @@ function advance(s,steps){
  w.event=w.twister&&w.twister.end==null?'Tornado':w.storm?'Thunderstorm':drought?'Drought':blight?'Invasive vines':summer?'Dry season':'Clear skies'
  w.weeds=clamp(w.weeds+(blight?5:0)-.3*n.trail-.2*n.ark,0,15)
  foodWeb(w,n,drought)
+ disperseWildlife(w,k,s.day,(s.time||Date.now())-(steps-j-1)*5000)
  // Browsing compacts a trail. Rabbits scratch out a shallow form in grass.
  if(s.day%4===0)for(let t of Object.values(w.tiles)){
   let trail=t.kind==='grove'&&w.life.deer>=1,form=t.kind==='bloom'&&w.life.rabbit>=1
@@ -157,7 +159,7 @@ function actCore(s,p,a,now){
  check(m==='map'&&w&&validPlot(i)&&Number.isFinite(x)&&Number.isFinite(z)&&indexAt(x,z)===i,'Drop inside the valley')
  check(acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles}),'Choose compatible habitat')
  if(wildId!=null)check(p.k===0&&visitorType(wildId)===v&&visiting(w,wildId)&&!w.miso.away?.[wildId],'Visitor has moved')
- else check(typeof v==='string'&&Object.hasOwn(web,v)&&Number.isInteger(ordinal)&&ordinal>=0&&ordinal<Math.min(15,Math.floor(w.life[v])),'Animal unavailable')
+ else check(typeof v==='string'&&Object.hasOwn(web,v)&&Number.isInteger(ordinal)&&ordinal>=0&&ordinal<Math.min(72,Math.floor(w.life[v])),'Animal unavailable')
  let key=wildId!=null?'wild'+wildId:v+ordinal
  w.moves??={};w.moves[key]={x,z,at:now}
  return
@@ -293,17 +295,18 @@ function actCore(s,p,a,now){
  check(c.land&&Object.hasOwn(web,v),'Charter a parcel first')
  check(!missing(w,v),missing(w,v))
  let [,hab,,cost,res]=web[v],animal=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear'].includes(v),summon=animal&&['flora','fauna'].includes(a.beam),old=Math.floor(w.life[v]||0)
- check(old<1||summon&&old<15,'Already established or population full')
- pay({[res]:cost});w.life[v]=old<1?6:Math.min(15,old+1)
+ check(old<1||summon&&old<5000,'Already established or population full')
+ pay({[res]:cost});w.life[v]=old<1?6:Math.min(5000,old+1)
  if(summon){
  let x=Number.isFinite(a.x)?clamp(a.x,tx(i)+.1,tx(i)+.9):tx(i)+.5,z=Number.isFinite(a.z)?clamp(a.z,tz(i)+.1,tz(i)+.9):tz(i)+.5
  if(!acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles})){x=tx(i)+.5;z=tz(i)+.5}
  w.moves??={};w.releases??={};w.releases[v]=i
- for(let j=old;j<Math.floor(w.life[v]);j++){
+ for(let j=old;j<Math.min(72,Math.floor(w.life[v]));j++){
  let qx=clamp(x+Math.cos(j*2.399)*.09,tx(i)+.08,tx(i)+.92),qz=clamp(z+Math.sin(j*2.399)*.09,tz(i)+.08,tz(i)+.92)
  if(!acceptsAnimal(v,qx,qz,p.k,{...w.marks,...w.tiles})){qx=x;qz=z}
  w.moves[v+j]={x:qx,z:qz,at:now,born:now}
  }
+ if(old>=72){let j=old%72;w.moves[v+j]={x,z,at:now,born:now}}
  }
  if(hab){
  let choices=Object.keys(w.tiles).map(Number).filter(j=>w.tiles[j].kind===hab)
