@@ -1,38 +1,69 @@
 const wildlifeFrames={"rabbit":[[[28,18,43,50],[129,18,41,50],[230,18,40,50],[330,18,40,50],[430,18,40,50]],[[529,22,42,46],[629,22,42,46],[729,23,42,45],[829,23,42,45],[930,23,40,45]],[[23,102,54,38],[123,104,54,36],[222,104,55,36],[322,103,56,37],[421,101,57,39]],[[528,97,43,43],[627,105,45,35],[727,105,45,35],[827,105,45,35],[927,104,46,36]],[[24,181,51,31],[124,182,52,30],[224,182,51,30],[324,182,51,30],[424,182,51,30]]],"bear":[[[517,164,65,48],[617,165,66,47],[716,165,67,47],[817,165,66,47]],[[915,167,69,45],[15,240,69,44],[114,240,71,44],[215,239,70,45]],[[312,242,76,42],[412,242,76,42],[512,241,75,43],[613,239,74,45]],[[716,241,68,43],[817,242,65,42],[917,241,65,43],[18,313,64,43]],[[114,321,71,35],[215,321,70,35],[315,321,70,35],[413,321,73,35]]],"heron":[[[525,297,50,59],[625,297,49,59],[724,297,51,59],[824,297,52,59],[924,297,51,59]],[[25,374,49,54],[126,373,48,55],[227,373,46,55],[325,374,49,54],[426,373,48,55]],[[527,374,45,54],[628,375,44,53],[725,374,50,54],[828,374,44,54],[926,374,47,54]],[[20,456,60,44],[120,457,60,43],[215,465,69,35],[315,464,69,36]],[[414,435,71,65],[517,437,66,63],[615,437,69,63],[705,456,90,44]]],"deer":[[[824,442,51,58],[927,440,46,60],[27,512,46,60],[127,512,45,60],[227,514,45,58]],[[323,525,53,47],[423,525,54,47],[523,527,54,45],[624,526,52,46],[724,526,51,46]],[[823,529,53,43],[924,529,51,43],[24,602,51,42],[124,603,52,41],[224,602,52,42]],[[322,606,56,38],[423,605,53,39],[523,604,53,40],[623,604,54,40],[724,605,52,39]],[[822,602,56,42],[922,603,56,41],[21,674,57,42],[122,674,56,42],[222,674,56,42]]],"cougar":[[[317,668,66,48],[419,669,62,47],[519,668,62,48],[619,668,62,48]],[[713,680,73,36],[813,681,74,35],[913,680,73,36],[8,752,83,36]],[[111,752,77,36],[211,751,77,37],[311,754,77,34],[413,743,74,45]],[[511,761,78,27],[611,761,77,27],[715,760,69,28],[817,759,66,29]],[[915,754,70,34],[14,826,72,34],[115,826,69,34],[215,829,69,31]]],"fish":[[[319,830,62,30],[415,830,69,30],[512,832,76,28],[609,830,82,30]],[[717,825,66,35],[816,826,67,34],[913,827,73,33],[11,898,77,34]],[[116,899,68,33],[217,891,65,41],[317,896,65,36],[422,890,55,42]],[[519,902,62,30],[617,902,66,30],[717,900,66,32],[815,899,69,33]],[[911,895,78,37],[9,943,82,61],[107,939,86,65],[205,962,90,42]]]}
-// Frame coordinates use the original sheet's pixels. The refined atlas
-// is packed at double density with transparent gutters for mip filtering.
-// Bake the nature-inspired skin palette into the existing animation atlas once.
- // All frame coordinates and alpha silhouettes stay unchanged.
+// Original hand-authored vector skins, baked once into a transparent atlas.
+// Coordinates, frame count and sampling remain compatible with existing gameplay.
 const wildlifeSheet=document.createElement('canvas')
+wildlifeSheet.width=wildlifeSheet.height=2048
 wildlifeSheet.naturalWidth=0
-const wildlifeOriginal=new Image()
-wildlifeOriginal.onload=()=>{
- const w=wildlifeOriginal.naturalWidth,h=wildlifeOriginal.naturalHeight
- wildlifeSheet.width=w;wildlifeSheet.height=h
- const g=wildlifeSheet.getContext('2d',{willReadFrequently:true})
- g.drawImage(wildlifeOriginal,0,0)
- const palettes={rabbit:[1.09,1.025,.91],deer:[1.15,1.04,.88],bear:[1.12,1.04,.88],cougar:[1.13,1.055,.91],heron:[.98,1.025,1.09],fish:[1.03,1.075,1.08]}
- for(const [species,rows] of Object.entries(wildlifeFrames)){
-  const tint=palettes[species]
-  for(const row of rows)for(const frame of row){
-   const [x,y,fw,fh]=frame.map(n=>n*2)
-   const image=g.getImageData(x,y,fw,fh),d=image.data
-   for(let py=0;py<fh;py++)for(let px=0;px<fw;px++){
-    const i=(py*fw+px)*4;if(d[i+3]<8)continue
-    const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255
-    const u=px/fw,v=py/fh
-    const grain=Math.sin(u*73+v*41)*Math.sin(v*113-u*37)
-    const soft=Math.sin(u*13+v*8)*Math.sin(v*17-u*7)
-    const ridge=Math.pow(Math.max(0,Math.sin(u*32+v*12+Math.sin(v*19))),6)
-    const detail=1+.045*grain+.055*soft+.065*ridge*(1-l)
-    for(let c=0;c<3;c++)d[i+c]=Math.min(255,d[i+c]*tint[c]*detail)
-   }
-   g.putImageData(image,x,y)
-  }
+function paintOrganism(g,type,row,phase){
+ const t=phase*Math.PI*2,move=row===1||row===2||type==='cougar'&&row===3,run=row===2,feed=row===3,rest=row===4
+ const colors={rabbit:['#795034','#bb8e60','#ead7b4'],deer:['#714021','#b8783f','#f2d5a0'],bear:['#35231c','#825536','#bd8953'],cougar:['#85512d','#c8935e','#f3d9af'],heron:['#324557','#829eb1','#e8edf0'],fish:['#355b54','#789b83','#e7cf91']}
+ const [dark,mid,light]=colors[type]
+ const sin=Math.sin,cos=Math.cos
+ function oval(x,y,rx,ry,c=mid,angle=0){g.save();g.translate(x,y);g.rotate(angle);let p=g.createLinearGradient(0,-ry,0,ry);p.addColorStop(0,c===mid?light:c);p.addColorStop(.44,c);p.addColorStop(1,c===mid?dark:c);g.fillStyle=p;g.beginPath();g.ellipse(0,0,rx,ry,0,0,Math.PI*2);g.fill();g.strokeStyle=dark;g.lineWidth=.65;g.stroke();g.restore()}
+ function line(points,c,w){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()}
+ function shape(points,c){g.fillStyle=c;g.beginPath();g.moveTo(...points[0]);for(let p of points.slice(1))g.lineTo(...p);g.closePath();g.fill()}
+ function eye(x,y,r=2){oval(x,y,r,r,'#241b18');oval(x+.5,y-.5,r*.34,r*.34,'#fff4da')}
+ function fur(x,y,rx,ry,n){for(let j=0;j<n;j++){let a=j*2.399,r=Math.sqrt((j+.5)/n),X=x+cos(a)*rx*r,Y=y+sin(a)*ry*r;line([[X-1.8,Y-1.1],[X+1.9,Y+.4]],j%3===0?light:dark,.45)}}
+ if(type==='fish'){
+  let wave=sin(t)*5,yy=row===4?-5*sin(t*.5):0;
+  g.translate(0,yy);shape([[29,48],[7,26+wave],[12,49+wave],[7,72+wave],[32,55]],'#b39160');oval(53,49,29,15);oval(64,55,17,6,light);
+  shape([[33,37],[43,24],[61,34]],'#9b9164');shape([[47,56],[35,69],[57,58]],'#d0b37a');line([[69,39],[65,49],[69,58]],dark,1);
+  for(let j=0;j<35;j++){let x=29+j%9*5,y=40+Math.floor(j/9)*5;if((x-53)**2/650+(y-49)**2/180<1){line([[x-2,y],[x,y+1.5],[x+2,y]],j%3===0?'#edc894':'#4c7566',.8)}}
+  eye(73,45,2.6);line([[81,51],[76,52]],dark,1);return
  }
- wildlifeSheet.naturalWidth=w
+ if(type==='heron'){
+  let flight=row===4,headY=feed?63:21,headX=feed?76:62;
+  if(flight){let flap=sin(t);for(let k of [-1,1]){shape([[43,47],[16,43+k*flap*20],[4,18+k*flap*14],[32,29+k*flap*15],[62,44]],k<0?dark:mid);for(let j=0;j<5;j++)line([[42-j*5,42],[13-j*2,23+k*flap*13+j*3]],light,1.1)}}
+  else for(let k=0;k<2;k++){let a=move?sin(t+k*Math.PI)*8:0;line([[44+k*8,61],[42+k*8-a*.45,76],[48+k*8+a,91-Math.max(0,a)]],'#80684d',2);line([[48+k*8+a,91-Math.max(0,a)],[57+k*8+a,91-Math.max(0,a)]],dark,1)}
+  oval(44,52,23,13);oval(43,52,19,9,dark,-.16);for(let j=0;j<8;j++)line([[54-j*3,46],[44-j*4,57]],light,.8);
+  line([[55,48],[49,35],[headX,headY]],dark,10);line([[55,48],[49,35],[headX,headY]],light,7);oval(headX,headY,8,5,light);shape([[headX+5,headY-2],[headX+24,headY+2],[headX+5,headY+3]],'#dca64a');line([[headX-1,headY-4],[headX-12,headY-9]],dark,2);eye(headX+4,headY-1,1.6);return
+ }
+ let rabbit=type==='rabbit',deer=type==='deer',bear=type==='bear',cougar=type==='cougar'
+ let h=rest?67:rabbit?61:deer?48:bear?55:57,ry=rabbit?18:deer?13:bear?21:12,rx=rabbit?20:deer?25:bear?30:29
+ let x=45,bob=move?sin(t*2)*(run?2.5:1):0;h+=bob
+ let headX=rabbit?65:deer?73:bear?76:77,headY=feed?76:rest?65:rabbit?45:deer?25:bear?48:46
+ if(cougar){let bend=sin(t)*5;line([[19,h],[8,h+7],[5,h+19+bend],[14,h+24+bend]],dark,7);line([[19,h],[8,h+7],[5,h+19+bend],[14,h+24+bend]],mid,4)}
+ else if(!bear)oval(19,h-3,rabbit?8:5,rabbit?8:4,light)
+ // Each limb has a hip, knee/hock and foot. Opposite limbs alternate
+ // contact, with a separate swing arc instead of rotating the whole animal.
+ for(let side=0;side<2;side++){
+  for(let end=0;end<2;end++){
+   let root= x+(end?1:-1)*rx*.62,base=h+ry*.4,theta=t+(side+end)*Math.PI
+   let reach=move?(run?12:7):0,step=sin(theta)*reach,lift=move?Math.max(0,cos(theta))*(run?8:4):0
+   if(rabbit){step=move?sin(t+end*1.7)*reach:0;lift=move?Math.max(0,cos(t+end*1.7))*6:0}
+   let footY=rest?79:91-lift,footX=root+step,kneeX=root+step*.35+(end?3:-6),kneeY=(base+footY)*.5
+   let w=deer?4:rabbit?7:bear?11:6,c=side?mid:dark
+   line([[root,base],[kneeX,kneeY],[footX,footY-2]],c,w);oval(footX+1,footY-1,w*.65,w*.36,deer?'#423226':c)
+  }
+  if(!side){oval(x,h,rx,ry);oval(x+6,h+ry*.48,rx*.61,ry*.43,light);fur(x,h,rx*.82,ry*.72,bear?65:32)}
+ }
+ if(deer){line([[61,h],[66,headY+12],[headX,headY]],dark,12);line([[61,h],[66,headY+12],[headX,headY]],mid,9)}
+ else line([[x+rx*.65,h-2],[headX,headY]],mid,bear?22:14)
+ let hr=rabbit?12:deer?10:bear?14:12;oval(headX,headY,hr,hr*.9);oval(headX+hr*.7,headY+hr*.3,hr*.64,hr*.46,light)
+ if(rabbit){for(let k=0;k<2;k++) {let a=-.22+k*.32+(move?sin(t)*.12:0);oval(headX-5+k*6,headY-16,4,16,mid,a);oval(headX-5+k*6,headY-16,2.2,12,'#d8a09a',a)}}
+ else if(bear||cougar){for(let k=0;k<2;k++){oval(headX-8+k*12,headY-11,5,6,mid);oval(headX-8+k*12,headY-11,3,3,dark)}}
+ else {for(let k=0;k<2;k++){oval(headX-8+k*12,headY-7,3.5,8,mid,k?.55:-.6);let ax=headX-5+k*7;line([[ax,headY-9],[ax-3,headY-19],[ax-6,headY-26]],'#8e6943',2.2);line([[ax-3,headY-19],[ax+4,headY-25]],'#b39461',1.5)}}
+ eye(headX+hr*.48,headY-hr*.18,rabbit?2.7:2);oval(headX+hr*1.2,headY+hr*.22,2.5,1.8,dark);line([[headX+hr*.85,headY+hr*.54],[headX+hr*1.23,headY+hr*.39]],dark,.8)
+ if(deer)for(let j=0;j<17;j++){let X=25+j%6*6,Y=h-8+Math.floor(j/6)*5;oval(X,Y,1.6,1.2,'#f5e5bc')}
+ if(bear||rabbit){for(let j=0;j<7;j++){let X=(bear?24:53)+j*2.5,Y=(bear?h-ry:headY+10)+sin(j*1.5)*3;oval(X,Y,3,1.7,j%2?'#738b43':'#a5aa60',j*.7);if(j%3===0){for(let k=0;k<5;k++)oval(X+cos(k*1.257)*2,Y+sin(k*1.257)*2,1.6,1.6,'#fff0d4');oval(X,Y,1,1,'#d8a04c')}}}
 }
-wildlifeOriginal.src='/fauna2'
+{
+ const g=wildlifeSheet.getContext('2d')
+ for(const [type,rows] of Object.entries(wildlifeFrames))for(let row=0;row<rows.length;row++)for(let i=0;i<rows[row].length;i++){
+  const [x,y,w,h]=rows[row][i].map(n=>n*2);g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();g.scale(w/100,h/100);paintOrganism(g,type,row,i/rows[row].length);g.restore()
+ }
+ wildlifeSheet.naturalWidth=2048
+}
 const wildlifeStates={
  rabbit:['idle','walk','run','eat','rest','hop'],
  deer:['idle','walk','run','graze','rest'],
