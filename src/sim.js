@@ -7,6 +7,7 @@ function advance(s,steps){
  for(let [key,w] of Object.entries(s.worlds)){
  let k=+key,c={}
  stepSingularity(s,w,k)
+ if(w.compression&&!w.singularity&&s.time+(j+1)*5000-w.compression.last>10000){w.compression.mass=Math.max(0,w.compression.mass-12);if(!w.compression.mass)delete w.compression}
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
  let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
  let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
@@ -117,15 +118,15 @@ function actCore(s,p,a,now){
  p.genesis={day:s.day};p.pop=Math.max(2,p.pop||0);return
  }
  if(op==='singularityTundra'){
- check(w?.singularity&&!w.singularity.done&&w.unity?.owner===p.id&&w.singularity.choice!=='rebirth','No active gravitational anomaly');
+ check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id&&w.singularity.choice!=='rebirth','No active gravitational anomaly');
  w.singularity.choice='tundra';w.singularity.tundraAt=now+8000;return
  }
  if(op==='completeTundra'){
- let a=w?.singularity;check(a&&!a.done&&a.choice==='tundra'&&now>=a.tundraAt&&w.unity?.owner===p.id,'Collapse still in progress');
+ let a=w?.singularity;check(a&&!a.done&&a.choice==='tundra'&&now>=a.tundraAt&&(a.owner??w.unity?.owner)===p.id,'Collapse still in progress');
  a.start=s.day-36;stepSingularity(s,w,p.k);return
  }
  if(op==='singularityObserve'||op==='singularityRebirth'){
- check(w?.singularity&&!w.singularity.done&&w.unity?.owner===p.id,'Only the Unity steward may choose during collapse');
+ check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id,'Only the Unity steward may choose during collapse');
  check(!w.singularity.choice,'Outcome already chosen');
  if(op==='singularityObserve'){w.singularity.choice='observe';return}
  check(s.players.length===1,'Universal reset requires a solo world');
@@ -169,7 +170,7 @@ function actCore(s,p,a,now){
  let q=w.tiles[i]??(w.tiles[i]={kind:'plot'});
  let x=Number.isFinite(a.x)?clamp(a.x-tx(i),0,.999):.5,z=Number.isFinite(a.z)?clamp(a.z-tz(i),0,.999):.5,j=Math.floor(x*5)+5*Math.floor(z*5);q.cuts??={};q.cuts[j]=Math.min(8,(q.cuts[j]||0)+.08);q.kind='plot';
  for(let key of ['grade','flat','track','burrow','growth','pond'])delete q[key];
- p.excavateAt=now;connectExcavations(w,p.k);return
+ p.excavateAt=now;compressDematerializedMass(s,w,p,i,x+tx(i),z+tz(i),now);connectExcavations(w,p.k);return
  }
  if(op==='fortify'){
   check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
@@ -625,4 +626,22 @@ function clearHarvestParcel(w,i){
  w.erased??={};w.erased[i]=1;w.felled??={};w.felled[i]=1023;
  for(let table of [w.wildGrowth,w.marks,w.windfall])if(table)delete table[i];
  let t=w.tiles[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}
+}
+
+function compressDematerializedMass(s,w,p,i,x,z,now){
+ if(w.singularity)return;
+ let a=w.compression;
+ if(!a||a.owner!==p.id||Math.hypot(x-a.x,z-a.z)>.65||now-a.last>10000)a=w.compression={owner:p.id,center:i,x,z,mass:0,last:now};
+ a.last=now;a.mass=Math.min(100,a.mass+2);
+ if(a.mass>=60){
+ let radius=.45+(a.mass-60)*.045;
+ for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
+ let X=tx(a.center)+dx,Z=tz(a.center)+dz;if(!inBounds(X,Z)||Math.hypot(X+.5-a.x,Z+.5-a.z)>radius)continue;
+ let j=indexAt(X,Z),t=w.tiles[j];if(t?.id!=null&&t.id!==p.id&&!s.players[t.id]?.shared)continue;
+ if(t?.kind==='home'){let owner=s.players[t.id];if(owner)owner.pop=Math.max(0,owner.pop-3)}
+ if(t)w.tiles[j]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{})};
+ if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
+ }
+ }
+ if(a.mass>=100){w.singularity={owner:p.id,source:'dematerializer',center:a.center,start:s.day,radius:1.5,mass:100,consumed:0};delete w.compression}
 }
