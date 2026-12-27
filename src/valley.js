@@ -225,14 +225,18 @@ function makeValley(){
  if(m==2.&&distance(original.xz,cutting.xz)<.0001){
  float edge=1.-cutting.w-uv.y+.075*(texture2D(grain,floor(uv*36.)/36.).r-.5);
  if(edge<0.||cutting.w>=1.)discard;
- c+=vec3(1.4,.64,.09)*exp(-edge*72.);
+ c=mix(c,vec3(.06,.028,.012),1.-smoothstep(.025,.22,edge));
+ c+=vec3(1.,.22,.018)*exp(-edge*21.);
+ c+=vec3(1.9,1.05,.46)*exp(-edge*90.);
  }
  }else if(dismantle.x>.5){
  if(m>4.5){
  float dust=texture2D(grain,floor(original.xz*65.)/10.+floor(original.y*65.)/5.).r;
  float line=dismantle.y-original.y+(dust-.5)*.029;
  if(line<0.||cutting.w>=1.)discard;
- c+=mix(vec3(1.5,.62,.11),vec3(.32,1.1,.95),step(.78,dust))*exp(-line*85.);
+ c=mix(c,vec3(.055,.025,.012),(1.-smoothstep(.025,.15,line))*.95);
+ c+=vec3(1.35,.26,.025)*exp(-line*27.)*(.65+.35*dust);
+ c+=vec3(1.9,1.1,.55)*exp(-line*105.);
  }
  }else{
  float d=length((world-cutting.xyz)*vec3(1.,.55,1.));
