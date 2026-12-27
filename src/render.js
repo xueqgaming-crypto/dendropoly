@@ -247,6 +247,7 @@ function draw(now){
  ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
  }}
  }
+ if(surface)drawStewardshipBeam(ctx,now)
  if(!map){ctx.fillStyle='#fff';ctx.fillRect(W/2-8,H/2,16,1);ctx.fillRect(W/2,H/2-8,1,16)}
  if(cinema)voyage(ctx,now)
  directions(ctx)
