@@ -213,7 +213,7 @@ function options(arr,sel){return arr.map(r=>'<option '+(r===sel?'selected':'')+'
 function render(){
  if(cinema)return watchUI()
  let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
- $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data'
+ $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data · '+(P.harvestPoints||0)+' harvest pts'
  let tabs=map?['Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
  let field=m==='surface'&&w&&c.land
  if(field)tabs=['Explore','Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']
@@ -411,7 +411,8 @@ let controlsRevealTimer
 let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('world')
 if(params.has('watch')){let u=new URL(location.href);u.searchParams.delete('watch');history.replaceState(null,'',u)}
 if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
-setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden){let moving=P.mode!=='map'&&P.ride==null&&(P.mode==='surface'||pos.some((x,i)=>x!==P.pos[i]));send(moving?'move':'sync',moving?{v:pos.slice()}:{}) }},650)
+let lastIdleSync=0;
+setInterval(()=>{if(!menu.open&&!cinema&&P&&!document.hidden&&!busy){let moving=P.mode!=='map'&&P.ride==null&&pos.some((x,i)=>Math.abs(x-P.pos[i])>.015);let now=performance.now();if(moving||now-lastIdleSync>=1950){lastIdleSync=now;send(moving?'move':'sync',moving?{v:pos.slice()}:{})}}},650)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('sync')})
 canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
 
