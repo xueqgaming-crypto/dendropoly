@@ -114,6 +114,8 @@ function makeValley(){
  varying vec3 original;
  uniform vec4 cutting;
  uniform vec3 cutBounds;
+ uniform vec4 forming;
+ uniform vec3 formBounds;
  uniform float clock;
  uniform vec3 eye;
  uniform sampler2D foliage;
@@ -226,6 +228,17 @@ function makeValley(){
  c=mix(c,vec3(.16,.115,.075),ash*.92);
  c+=vec3(1.,.36,.035)*exp(-abs(edge)*58.)*(.45+.55*grainCut);
  }
+ }
+ // Actual server-confirmed geometry reveals in a rising, grain-textured reconstruction front.
+ if(forming.w>=0.&&all(greaterThanEqual(original.xz,formBounds.xy))&&all(lessThan(original.xz,formBounds.xy+vec2(1.)))){
+ float f=forming.w;
+ float d=length(world.xz-forming.xz);
+ float h=max(0.,original.y-formBounds.z);
+ float ncut=texture2D(grain,world.xz*9.+vec2(world.y*11.,world.y*17.)).r;
+ float threshold=f*2.4-d*.65-h*.77+(ncut-.5)*.14;
+ if(m>1.5&&threshold<0.)discard;
+ if(m==0.)c=mix(vec3(.29,.19,.12),c,smoothstep(-.15,.24,threshold));
+ c+=vec3(.25,.8,.13)*exp(-abs(threshold)*25.)*(1.-f)*.9;
  }
  c=clamp((c-.32)*1.085+.32,0.,1.);
   float fog=1.-exp(-(.013+storm*.013)*depth*depth);
@@ -385,6 +398,7 @@ function makeValley(){
  gl.enable(gl.DEPTH_TEST);use(land,time)
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
  let cut=cutField(time);gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
+ let form=formationField(time);gl.uniform4f(gl.getUniformLocation(land,'forming'),form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(gl.getUniformLocation(land,'formBounds'),form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
  gl.uniform3fv(uniforms.get(land).origin,center);gl.uniform1f(uniforms.get(land).storm,front?1:0)
  gl.uniform1f(uniforms.get(land).gust,breeze);gl.uniform3f(uniforms.get(land).eye,pos[0],cameraY,pos[2])
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
