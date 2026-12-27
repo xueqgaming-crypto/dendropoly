@@ -236,7 +236,7 @@ function actCore(s,p,a,now){
  check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
  if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
- check(m==='surface'&&['stock','nursery'].includes(op)&&validPlot(i)&&Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Aim at nearby habitat')
+ check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i)&&(m==='map'||Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6),'Aim at suitable habitat')
  access()
  check(Object.hasOwn(web,v)&&(!web[v][1]||web[v][1]===t.kind),'Aim at suitable habitat')
  check((['fungus','oak','clover','algae','worm','bee','flea'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
