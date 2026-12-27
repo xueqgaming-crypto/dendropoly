@@ -162,13 +162,15 @@ function actCore(s,p,a,now){
  credit(p,{wood:12,food:8,seed:10,water:4});return
  }
  if(op==='excavate'){
- check(w&&['map','surface'].includes(m)&&p.era>=1&&validPlot(i)&&c.land,'Restore and claim land first');
+ check(w&&['map','surface'].includes(m)&&validPlot(i),'Aim within the world');
  check(now-(p.excavateAt||0)>=450,'Excavator recharging');
- const allowed=['plot','grove','bloom','trail'];
- const targets=(a.precise?[[0,0]]:[[0,0],[1,0],[-1,0],[0,1],[0,-1]]).map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z)).filter(j=>{let q=w.tiles[j];return q?.id===p.id&&allowed.includes(q.kind)&&(!a.precise||w.erased?.[j]||q.excavation!=null)&&!q.yard&&!w.houses?.[j]&&(q.excavation||0)<1.6});
- check(targets.length,'Aim at your open land or habitat');
- for(let j of targets){let q=w.tiles[j];q.excavation=Math.min(1.6,(q.excavation||0)+.25);q.kind='plot';clearHarvestParcel(w,j);delete q.grade;delete q.flat;delete q.track;delete q.burrow;delete q.growth;}
- p.excavateAt=now;p.harvestPoints=(p.harvestPoints||0)+targets.length;connectExcavations(w,p.k);return
+ check(!t||t.id==null||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this parcel');
+ check(!t?.yard&&!w.houses?.[i]&&(!t||['plot','grove','bloom','trail','pool','den'].includes(t.kind)),'Harvest structures before excavating');
+ let q=w.tiles[i]??(w.tiles[i]={kind:'plot'});
+ let cap=8;check((q.excavation||0)<cap,'Maximum excavation depth');
+ q.excavation=Math.min(cap,(q.excavation||0)+.25);q.kind='plot';clearHarvestParcel(w,i);
+ for(let key of ['grade','flat','track','burrow','growth','pond'])delete q[key];
+ p.excavateAt=now;connectExcavations(w,p.k);return
  }
  if(op==='fortify'){
   check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
