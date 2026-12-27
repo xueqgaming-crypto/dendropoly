@@ -110,7 +110,7 @@ async function send(op='sync',opts={}){
  const rewardClaim=['claim','buy'].includes(op),rewardHarvest=['harvest','gather','forage','mine'].includes(op);
  const rewardGains=rewardHarvest&&P?Object.keys(data.p.bag||{}).map(k=>[k,(data.p.bag[k]||0)-(P.bag[k]||0)]).filter(a=>a[1]>0).map(a=>'+'+a[1]+' '+a[0]).join(' · '):'';
  S=data;P=data.p
- if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op)
+ if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest))rewardEffect(rewardClaim,opts.i,rewardGains)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
