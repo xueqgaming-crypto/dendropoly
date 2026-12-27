@@ -131,10 +131,10 @@ function guardianMenu(){
 // used by the overhead painter and the depth-tested perspective renderer.
 const yuzuFur={orange:[.88,.53,.29],cream:[.98,.89,.72],stripe:[.69,.32,.16],pink:[.78,.39,.35],eye:[.58,.68,.32],dark:[.19,.16,.12]};
 const yuzuSphere=[];
-for(let j=0;j<7;j++)for(let i=0;i<12;i++){
+for(let j=0;j<5;j++)for(let i=0;i<8;i++){
  const point=(u,v)=>[Math.cos(v)*Math.cos(u),Math.sin(v),Math.cos(v)*Math.sin(u)];
- let a=point(i*tau/12,-Math.PI/2+j*Math.PI/7),b=point((i+1)*tau/12,-Math.PI/2+j*Math.PI/7),c=point((i+1)*tau/12,-Math.PI/2+(j+1)*Math.PI/7),d=point(i*tau/12,-Math.PI/2+(j+1)*Math.PI/7);
- if(j>0)yuzuSphere.push([a,b,d]);if(j<6)yuzuSphere.push([b,c,d]);
+ let a=point(i*tau/8,-Math.PI/2+j*Math.PI/5),b=point((i+1)*tau/8,-Math.PI/2+j*Math.PI/5),c=point((i+1)*tau/8,-Math.PI/2+(j+1)*Math.PI/5),d=point(i*tau/8,-Math.PI/2+(j+1)*Math.PI/5);
+ if(j>0)yuzuSphere.push([a,b,d]);if(j<4)yuzuSphere.push([b,c,d]);
 }
 function yuzuMesh(state,time,size,emit){
  const {x,y,z,dx,dz,u,f,m}=state,heading=Math.atan2(dz,dx),co=cos(heading),si=sin(heading);
@@ -185,7 +185,15 @@ function yuzuMesh(state,time,size,emit){
   oval((prev[0]+next[0])/2,(prev[1]+next[1])/2,(prev[2]+next[2])/2,length*.68+r*.4,r,r,j===9?C:j%3===0?T:O,null,a);prev=next;
  }
 }
+let yuzuLayer,yuzuLayerKey='';
 function yuzuMapMesh(g,state,time,size){
+ const key=[W,H,angle,mapTilt,mapRoll,zoom,cx,cz,interiorRoom?1:0,Math.round(state.x*80),Math.round(state.z*80),Math.round(state.y*80),Math.round(size*100),Math.floor(time/(canvasResolution<.8?100:65))].join(':');
+ const p=project(state.x,state.y,state.z);if(!p)return;
+ const radius=Math.ceil(scale()*size*1.3+12),width=radius*2;
+ yuzuLayer??=document.createElement('canvas');
+ if(yuzuLayer.width!==width||yuzuLayer.height!==width){yuzuLayer.width=yuzuLayer.height=width;yuzuLayerKey=''}
+ if(key===yuzuLayerKey){g.drawImage(yuzuLayer,p[0]-radius,p[1]-radius);return}
+ const target=yuzuLayer.getContext('2d');target.setTransform(1,0,0,1,0,0);target.clearRect(0,0,width,width);target.translate(radius-p[0],radius-p[1]);
  let faces=[];
  yuzuMesh(state,time,size,(a,b,c,color)=>{
   let p=project(...a),q=project(...b),r=project(...c);if(!p||!q||!r)return;
@@ -195,7 +203,8 @@ function yuzuMapMesh(g,state,time,size){
   faces.push({p,q,r,depth,color});
  });
  faces.sort((a,b)=>a.depth-b.depth);
- for(const {p,q,r,color} of faces){let fill='rgb('+color.map(v=>Math.round(v*255)).join(',')+')';poly(g,[p,q,r],fill,fill,.35)}
+ for(const {p,q,r,color} of faces){let fill='rgb('+color.map(v=>Math.round(v*255)).join(',')+')';poly(target,[p,q,r],fill,fill,.35)}
+ yuzuLayerKey=key;g.drawImage(yuzuLayer,p[0]-radius,p[1]-radius);
 }
 function giantPass(gl,program){
  const pr=program(`attribute vec3 position;attribute vec3 color;uniform vec4 view;uniform float aspect;varying vec3 fur;
