@@ -129,12 +129,13 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  return
  }
  if(type==='bird'||type==='heron'){
- let tall=type==='heron',body=tall?1.22:0,slate=tall?0x718891:0x20394c
+ let tall=type==='heron',flying=tall&&act==='Flying',body=tall?(flying?.28:1.22):0,slate=tall?0x718891:0x20394c
  if(skin)skin([[-.82,.075,.009],[-.61,.037,.14],[-.21,.02,.285],[.18,0,.345],[.47,.003,.31],[.69,.064,.143],[.76,.09,.014]].map(([x,y,r])=>[x,body+y,0,0,r,.92*r]),slate,cream)
  else{ball(0,body,0,.78,.33,.31,slate);ball(.19,body-.11,0,.51,.25,.278,cream)}
  let jab=tall&&act==='Fishing'?Math.max(0,sin(t*3))**8:0
- let x=tall?.77+jab*.47:.59,y=tall?2.19-jab*1.7+.066*sin(t*2):.14
- if(tall&&skin){
+ let x=tall?.77+jab*.47:.59,y=tall?(flying?.45:2.19-jab*1.7+.066*sin(t*2)):.14
+ if(flying){bone([.36,body+.04,0],[.42,body+.19,0],.16,0xd1d3c4);bone([.42,body+.19,0],[x,y,0],.12,0xe1e2d8)}
+ else if(tall&&skin){
  let X=.21+.58*jab,Y=1.67-.69*jab
  skin([[.4,1.17,0,-.08,.04,.08],[.43,1.33,0,-.196,-.022,.18],[X,Y,0,-.143,0,.136],[X+.175,Y+(y-Y)*.56,0,-.086,.091,.118],[x,y,0,-.03,.109,.096]],0xdadcd0)
  }else if(tall){let joint=[.21+.58*jab,1.67-.69*jab,0];bone([.47,1.19,0],joint,.16,0xd1d3c4);bone(joint,[x,y,0],.123,0xe1e2d8)}
@@ -142,7 +143,11 @@ function anatomy(type,t,moving,act,detail,put,travelPhase,skin){
  bone([x+.16,y,0],[x+(tall?1:.43),y-.06-jab*.35,0],.066,tall?gold:ink)
  for(let s of pair){
  eye(x+.08,y+.036,.17*s,.043)
- if(tall){
+ if(flying){
+ let flap=sin(travelPhase??t*8),joint=[-.08,body+.23+.62*flap,s*.78];bone([.15,body+.08,s*.12],joint,.21,slate,.65);
+ for(let i=0;i<10;i++){let f=i/9;bone(joint,[-.38-f*.6,body+(.95-.35*f)*flap,s*(1.88-.62*f)],.078,i%2?0x728e9f:0x506675,.42)}
+ bone([-.29,body-.17,s*.1],[-1.38,body-.23,s*.12],.032,0x584735);
+ }else if(tall){
  ball(-.08,body+.07,s*.23,.69,.26,.145,slate)
  if(detail)for(let f=0;f<9;f++)bone([.34-f*.068,body+.19,.29*s],[-.28-f*.073,body+.02-f*.022,.316*s],.047,f%2?0x8ba1a6:0x536d7f)
  let beat=(travelPhase??t*3)+(s<0?Math.PI:0)
@@ -420,7 +425,7 @@ function wildlifeRenderer(gl){
  indices[ic++]=l-1;indices[ic++]=r;indices[ic++]=r-1
  })
  }
- anatomy(type,time*.001+seed*1.73,moving,activity,hi||a.r>10,a.slope||a.bank?tiltPart:put,a.gait,(hi||a.r>16)&&skinN<850000?skin:null)
+ anatomy(type,time*.001+seed*1.73,moving,type==='heron'&&a.sprite?.row===4?'Flying':activity,hi||a.r>10,a.slope||a.bank?tiltPart:put,a.gait,(hi||a.r>16)&&skinN<850000?skin:null)
  }
  if(!n&&!ic){gl.enable(gl.DEPTH_TEST);paintSheet(sprites,mode);return}
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND)
@@ -495,8 +500,8 @@ function bakeWildlifeAppearance(){
  function work(){try{
   for(let j=0;j<3&&cursor<jobs.length;j++,cursor++){
    let {type,row,i,count,frame}=jobs[cursor],phase=i/count*Math.PI*2,fish=type==='fish',heron=type==='heron';
-   let activity=row===3?(heron?'Fishing':type==='cougar'?'Stalking':fish?'Feeding':'Grazing'):row===4&&!fish&&!heron?'Resting':row===2?'Evading':'Roaming';
-   let moving=row===1?.65:row===2?1:0,anchor=spriteMetrics(type,frame,1,row)[2];
+   let activity=row===3?(heron?'Fishing':type==='cougar'?'Stalking':fish?'Feeding':'Grazing'):row===4&&heron?'Flying':row===4&&!fish?'Resting':row===2?'Evading':'Roaming';
+   let moving=row===1?.65:row===2||row===4&&heron?1:0,anchor=spriteMetrics(type,frame,1,row)[2];
    let [, ,fw,fh]=frame;let aspect=fw/fh;
    // Render at the final cell aspect; preserve the ground/torso anchor.
    c.width=fw*2;c.height=fh*2;
@@ -509,7 +514,7 @@ function bakeWildlifeAppearance(){
   }
   if(cursor<jobs.length){setTimeout(work,12);return}
   const dst=wildlifeSheet.getContext('2d');dst.clearRect(0,0,2048,2048);dst.drawImage(atlas,0,0);wildlifeAtlasVersion++;
- }catch(e){console.warn('Wildlife appearance bake retained fallback:',e.message)}finally{if(cursor>=jobs.length)gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+ }catch(e){cursor=jobs.length;console.warn('Wildlife appearance bake retained fallback:',e.message)}finally{if(cursor>=jobs.length)gl.getExtension('WEBGL_lose_context')?.loseContext()}}
  setTimeout(work,0);
 }
 // Wait for the main bundle to initialize shared math and game globals.
