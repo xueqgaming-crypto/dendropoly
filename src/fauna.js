@@ -98,7 +98,7 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  let turnUntil=old?.turnUntil||0
  if(fish&&old&&facing!==old.facing)turnUntil=time+410
  let resting=rand(lap+seed*177)<.35
- let moving=speed>(old?.active ? .009 : .018)
+ let moving=activity==='Evading'||speed>(old?.active ? .009 : .018)
  let row=0,lift=0,step=((gait/tau)%1+1)%1,cycle=phase*.66
  if(fish){
  let jump=(phase%14)/.86
@@ -119,8 +119,8 @@ function fieldPose(a,time,speed,activity,gait,old,dir,r){
  if(rabbit&&row===1&&speed>(old?.state==='hop'?.085:.115))row=5
  cycle=step
  if(rabbit&&row!==1){let aerial=clamp((step-.28)/.55,0,1);lift=.045*4*aerial*(1-aerial)*clamp(speed*8,0,1)}
- }else if(resting)row=4
- else if(type!=='cougar'&&u>.22||type==='cougar'&&activity==='Stalking')row=3
+ }else if(activity==='Resting'||activity!=='Grazing'&&activity!=='Roaming'&&resting)row=4
+ else if(['Grazing','Foraging','Drinking','Stalking'].includes(activity))row=3
  // Require a brief stable stop before settling into a low pose.
  let stopped=moving?time:old?.stopped??time
  if(!fish&&!moving&&time-stopped<280)row=0
