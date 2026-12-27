@@ -66,7 +66,7 @@ function demolitionField(job,f){
 let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0,cutSerial=0
 function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/(demolition?.duration||CUT_MS),0,1):0}
 function cutField(now){
- if(queuedDemolition)return demolitionField(queuedDemolition,clamp((now-queuedDemolition.at)/queuedDemolition.duration,0,1))
+ if(queuedDemolition&&kind!=='harvest')return demolitionField(queuedDemolition,clamp((now-queuedDemolition.at)/queuedDemolition.duration,0,1))
  let f=cutProgress(now)
  if(demolition)return demolitionField(demolition,cutPending?1:f)
  return f>0&&cutAnchor&&!cutAnchor.animal?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
@@ -262,7 +262,7 @@ function animalBeamPoint(ground){
  for(let b of beamAnimals){
  let a=b.a;if(!a||!validPlot(indexAt(b.x,b.z))||!a.wild&&(!Number.isInteger(a.ordinal)||a.ordinal>=Math.floor(S.w.life[a.type]||0)))continue
  let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal,original=b.r/Math.max(.035,animalCutScale(a,performance.now())),centerY=b.Y-(original-b.r)*.45
- let d=Math.min(Math.hypot(X-b.X,Y-b.Y),key===cutAnchor?.animalKey?Math.hypot(X-b.X,Y-centerY):Infinity),radius=clamp(original*1.2,10,60)
+ let d=Math.min(Math.hypot(X-b.X,Y-b.Y),key===cutAnchor?.animalKey?Math.hypot(X-b.X,Y-centerY):Infinity),radius=clamp(original*.68,4,32)
  if(d>radius||d>=best)continue
  hit=b;best=d
  }
@@ -272,7 +272,7 @@ function animalBeamPoint(ground){
 }
 function animalCutScale(a,now){
  let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal
- return cutAnchor?.animalKey===key?Math.max(.035,1-cutProgress(now)*.965):1
+ return 1
 }
 function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
@@ -289,7 +289,7 @@ function operateBeam(kind,now){
  if(kind==='harvest'&&!(demolition&&point?.i===demolition.i))point=animalBeamPoint(point)||point
  stewardshipBeam={kind,point,at:now}
  if(kind==='harvest'){
- if(cutPending){stewardshipBeam.point=cutAnchor;return}
+ if(cutPending)return
  if(!point){clearCut();return}
  if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&(cutTarget!==point.i||(point.slot!=null&&demolition?.site==='tree'&&demolition.slot!==point.slot)))beginCut(point,now)
  if(point.animal&&!cutPending)cutTarget=point.i
@@ -302,7 +302,7 @@ function operateBeam(kind,now){
  if(demolition){
  if(harvestTarget(point.i)!==demolition.site){clearCut();return}
  let front=demolitionField(demolition,cutProgress(now))
- stewardshipBeam.point={...point,x:front.x,z:front.z,y:front.y}
+ // Keep beam endpoint on the actual aim; the destruction front is independent.
  }
  if(cutPending||now-cutAt<(demolition?.duration||CUT_MS))return
  }else clearCut()
@@ -543,6 +543,7 @@ function drawStewardshipBeam(g,now){
  if(active&&b.point){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
+ if(!grow){X=P.mode==='map'?mapPointerX:W/2;Y=P.mode==='map'?mapPointerY:H/2}
  // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
  let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Math.max(28,Y-Math.max(85,Math.min(180,scale()*1.4))):H*.88,phase=now*.008
  g.globalCompositeOperation='screen'
@@ -851,3 +852,5 @@ function controllerPlate(){
  <footer>Left stick · Move　 Right stick · Look</footer>
  </div>`
 }
+
+function animalSliceProgress(a,now){let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal;return cutAnchor?.animalKey===key?(cutPending?1:cutProgress(now)):0}
