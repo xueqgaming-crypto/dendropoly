@@ -106,6 +106,22 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
+ if(op==='soilStart'){
+ check(w&&p.ecoOpening&&!p.ecoRestored&&['map','surface'].includes(m),'Soil already restored');
+ check(c.land===0||p.era===1,'Opening already complete');
+ if(!c.land){let site=spawn[p.id];check(!w.tiles[site],'Starting parcel occupied');w.tiles[site]={id:p.id,kind:'plot'};}
+ w.soil=Math.max(55,w.soil+20);w.clean=Math.max(45,w.clean);w.litter+=12;p.ecoRestored=true;
+ credit(p,{wood:12,food:8,seed:10,water:4});return
+ }
+ if(op==='excavate'){
+ check(w&&['map','surface'].includes(m)&&p.era>=1&&validPlot(i)&&c.land,'Restore and claim land first');
+ check(now-(p.excavateAt||0)>=450,'Excavator recharging');
+ const allowed=['plot','grove','bloom','trail'];
+ const targets=[[0,0],[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z)).filter(j=>{let q=w.tiles[j];return q?.id===p.id&&allowed.includes(q.kind)&&!q.yard&&!w.houses?.[j]&&(q.excavation||0)<1.6});
+ check(targets.length,'Aim at your open land or habitat');
+ for(let j of targets){let q=w.tiles[j];q.excavation=Math.min(1.6,(q.excavation||0)+.25);q.kind='plot';delete q.grade;delete q.flat;delete q.track;delete q.burrow;delete q.growth;}
+ p.excavateAt=now;connectExcavations(w,p.k);return
+ }
  if(op==='fortify'){
   check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
  }
@@ -326,8 +342,8 @@ function actCore(s,p,a,now){
  let l=tile();access()
  check(['raise','lower','level','pond','restore'].includes(v),'Select a terrain tool')
  check(t.kind==='plot'||t.kind==='pool'||t.kind==='grove'||t.kind==='bloom'||t.kind==='trail','Earthworks require open land or habitat')
- if(v==='restore'){delete t.flat;delete t.grade;delete t.pond;break}
- check(!t.pond,'Restore the bank before reshaping it')
+ if(v==='restore'){delete t.flat;delete t.grade;delete t.pond;delete t.excavation;delete t.flooded;connectExcavations(w,p.k);break}
+ check(!t.pond&&t.excavation==null,'Restore the bank before reshaping it')
  if(v==='pond'){
  check(t.kind==='plot'||t.kind==='pool','Dig on a vacant plot or wetland')
  pay({wood:4});t.pond=true;t.kind='pool';delete t.flat;delete t.grade;break
@@ -362,7 +378,7 @@ function actCore(s,p,a,now){
  pay({[r]:price})
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];t.kind=v;t.built=s.day;break}
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
