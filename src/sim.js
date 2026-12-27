@@ -167,8 +167,7 @@ function actCore(s,p,a,now){
  check(!t||t.id==null||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this parcel');
  check(!t?.yard&&!w.houses?.[i]&&(!t||['plot','grove','bloom','trail','pool','den'].includes(t.kind)),'Harvest structures before excavating');
  let q=w.tiles[i]??(w.tiles[i]={kind:'plot'});
- let cap=8;check((q.excavation||0)<cap,'Maximum excavation depth');
- q.excavation=Math.min(cap,(q.excavation||0)+.25);q.kind='plot';clearHarvestParcel(w,i);
+ let x=Number.isFinite(a.x)?clamp(a.x-tx(i),0,.999):.5,z=Number.isFinite(a.z)?clamp(a.z-tz(i),0,.999):.5,j=Math.floor(x*5)+5*Math.floor(z*5);q.cuts??={};q.cuts[j]=Math.min(8,(q.cuts[j]||0)+.08);q.kind='plot';
  for(let key of ['grade','flat','track','burrow','growth','pond'])delete q[key];
  p.excavateAt=now;connectExcavations(w,p.k);return
  }
