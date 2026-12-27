@@ -248,6 +248,19 @@ function yuzuFurColor(p,n,kind){
 }
 // Mesh builder: smooth connected surface strips, shaped ears, two-joint
 // legs and a continuous plume tail. All coordinates are in guardian space.
+// Original illustration detail: flank, forehead, ruff, plume, paw, muzzle, scarf, seam.
+const yuzuSkinAtlas64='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'
+const yuzuSkinStride=12
+let yuzuSkinImage
+function yuzuAtlasImage(){
+ if(!yuzuSkinImage){yuzuSkinImage=new Image();yuzuSkinImage.src='data:image/webp;base64,'+yuzuSkinAtlas64}
+ return yuzuSkinImage
+}
+function yuzuMaterialUV(mat,u,v){
+ const id=typeof mat==='string'?({body:0,head:1,chest:2,tail:3,paw:4,muzzle:5}[mat]??0):mat===yuzuMaterial.scarf?6:mat===yuzuMaterial.trim?7:-1
+ const clip=x=>Math.max(0,Math.min(1,x)),i=Math.max(0,id)
+ return [(i%4*64+4+56*clip(u))/256,(Math.floor(i/4)*64+4+56*clip(v))/128,id<0?0:id>=6?.82:.76]
+}
 const yuzuPoseCache=new Map()
 function yuzuPoseMesh(mode,step){
  const key=mode+':'+step
@@ -257,9 +270,10 @@ function yuzuPoseMesh(mode,step){
  const phase=step/16*Math.PI*2,bob=walking?.013*Math.cos(phase*2):0
  const crouch=rest?.09:eat?.04:jump?.045:0
  const bodyY=.43+bob-crouch,headY=.69+bob-crouch-(eat?.085:0)
- function vert(p,n,mat,kind,ref=p){
+ function vert(p,n,mat,kind,ref=p,uv){
   const c=typeof mat==='string'?yuzuFurColor(ref,n,mat):mat
-  const j=verts.length/10;verts.push(...p,...n,...c,typeof mat==='string'?1:0);return j
+  const [u,v,weight]=yuzuMaterialUV(mat,...(uv||[.5+.5*n[2],.5-.5*n[1]]))
+  const j=verts.length/yuzuSkinStride;verts.push(...p,...n,...c,weight,u,v);return j
  }
  function tri(a,b,c,mat,kind){
   let n=yuzuNorm(yuzuCross(b.map((v,i)=>v-a[i]),c.map((v,i)=>v-a[i])))
@@ -267,23 +281,25 @@ function yuzuPoseMesh(mode,step){
  }
  // Smooth oval with slightly irregular fur silhouette, oriented in XY.
  function oval(cx,cy,cz,rx,ry,rz,mat,tilt=0,detail=14,rows=9){
-  const start=verts.length/10,ct=Math.cos(tilt),st=Math.sin(tilt)
+  const start=verts.length/yuzuSkinStride,ct=Math.cos(tilt),st=Math.sin(tilt)
   for(let j=0;j<=rows;j++)for(let i=0;i<=detail;i++){
    let a=i/detail*2*Math.PI,b=j/rows*Math.PI-Math.PI/2
    let nx=Math.cos(b)*Math.cos(a),ny=Math.sin(b),nz=Math.cos(b)*Math.sin(a)
    let f=typeof mat==='string'?1+.035*Math.sin(a*9+b*17)*Math.sin(b*11-a*5):1
    let x=nx*rx*f,y=ny*ry*f,z=nz*rz*f
    let n=yuzuNorm([nx/rx*ct-ny/ry*st,nx/rx*st+ny/ry*ct,nz/rz])
-   vert([cx+x*ct-y*st,cy+x*st+y*ct,cz+z],n,mat)
+   const p=[cx+x*ct-y*st,cy+x*st+y*ct,cz+z]
+   vert(p,n,mat,null,p,[.5+.5*(mat==='head'||mat==='muzzle'?nz:nx),.5-.5*ny])
   }
   for(let j=0;j<rows;j++)for(let i=0;i<detail;i++){let a=start+j*(detail+1)+i,b=a+detail+1;idx.push(a,b,a+1,a+1,b,b+1)}
  }
  // tapered capsule between joints; stable basis for any orientation.
  function bone(a,b,r0,r1,mat){
-  const d=b.map((v,i)=>v-a[i]),axis=yuzuNorm(d),u=yuzuNorm(yuzuCross(axis,Math.abs(axis[1])>.95?[1,0,0]:[0,1,0])),v=yuzuCross(axis,u),start=verts.length/10
+  const d=b.map((v,i)=>v-a[i]),axis=yuzuNorm(d),u=yuzuNorm(yuzuCross(axis,Math.abs(axis[1])>.95?[1,0,0]:[0,1,0])),v=yuzuCross(axis,u),start=verts.length/yuzuSkinStride
   for(let j=0;j<=5;j++)for(let i=0;i<=10;i++){
    let t=j/5,q=i/10*Math.PI*2,n=u.map((s,k)=>s*Math.cos(q)+v[k]*Math.sin(q)),r=(r0+(r1-r0)*t)*( .88+.12*Math.sin(t*Math.PI))
-   vert(a.map((s,k)=>s+d[k]*t+n[k]*r),n,mat)
+   const p=a.map((s,k)=>s+d[k]*t+n[k]*r)
+   vert(p,n,mat,null,p,[.5+.5*Math.cos(q),t])
   }
   for(let j=0;j<5;j++)for(let i=0;i<10;i++){let k=start+j*11+i;idx.push(k,k+11,k+1,k+1,k+11,k+12)}
  }
@@ -338,14 +354,15 @@ function yuzuPoseMesh(mode,step){
  }
  // The tail is one continuous tapered tube with smooth normals and rings.
  const path=[[-.30,bodyY+.025,0],[-.43,bodyY+.13,.005],[-.55,bodyY+.28,.02],[-.62,bodyY+.43,.037],[-.59,bodyY+.53,.055],[-.51,bodyY+.57,.075],[-.44,bodyY+.55,.09]]
- let start=verts.length/10
+ let start=verts.length/yuzuSkinStride
  for(let j=0;j<path.length;j++){
   let p=path[j].slice(),t=j/(path.length-1);p[2]+=.045*Math.sin(phase*.5+t*3)*t
   let a=path[Math.max(0,j-1)],b=path[Math.min(path.length-1,j+1)],axis=yuzuNorm(b.map((v,i)=>v-a[i])),u=yuzuNorm(yuzuCross(axis,[0,0,1])),v=yuzuCross(axis,u)
   let radius=[.064,.092,.128,.143,.133,.098,.006][j]
   for(let i=0;i<=18;i++){
    let q=i/18*2*Math.PI,n=u.map((s,k)=>s*Math.cos(q)+v[k]*Math.sin(q)),r=radius*(1+.07*Math.sin(q*7+j*2))
-   vert(p.map((s,k)=>s+n[k]*r),n,'tail')
+   const point=p.map((s,k)=>s+n[k]*r)
+   vert(point,n,'tail',null,point,[.5+.5*Math.cos(q),t])
   }
  }
  for(let j=0;j<path.length-1;j++)for(let i=0;i<18;i++){let k=start+j*19+i;idx.push(k,k+19,k+1,k+1,k+19,k+20)}
@@ -359,10 +376,10 @@ function yuzuPoseState(state,frame,time){
 let drawGiant
 function yuzuModelPass(gl,program){
  const pr=program(`attribute vec3 position;
- attribute vec3 normalIn,albedo;attribute float fur;
+ attribute vec3 normalIn,albedo;attribute float fur;attribute vec2 skinUV;
  uniform vec4 view,anchor;uniform vec4 settings;
  uniform vec2 heading;uniform float roll;
- varying vec3 N,C,P;varying float F,D;
+ varying mediump vec3 N,C,P;varying mediump float F,D;varying mediump vec2 UV;
  void main(){
  vec3 p=position,n=normalIn;
  p.xz=mat2(heading.x,heading.y,-heading.y,heading.x)*p.xz;
@@ -372,38 +389,64 @@ function yuzuModelPass(gl,program){
  n.xz=mat2(view.y,view.x,-view.x,view.y)*n.xz;
  v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
  n.yz=mat2(view.w,view.z,-view.z,view.w)*n.yz;
- N=n;C=albedo;P=position;F=fur;D=v.z;
+ N=n;C=albedo;P=position;F=fur;D=v.z;UV=skinUV;
  if(settings.w>0.5){
   vec2 xy=mat2(cos(roll),-sin(roll),sin(roll),cos(roll))*v.xy;
   gl_Position=vec4(xy.x*settings.x,xy.y*settings.y,v.z*.32,1.);
  }else gl_Position=vec4(v.x*1.32,v.y*settings.x*1.32,v.z*1.001-.012,v.z);
- }`,`varying vec3 N,C,P;varying float F,D;
- uniform vec4 settings;
+ }`,`varying mediump vec3 N,C,P;varying mediump float F,D;varying mediump vec2 UV;
+ uniform vec4 settings;uniform sampler2D skinAtlas;uniform float skinReady;
  void main(){
  vec3 n=normalize(N);float l=dot(n,normalize(vec3(-.45,.78,-.48)));
  float band=.65+.20*smoothstep(-.25,-.07,l)+.19*smoothstep(.32,.57,l);
  float rim=pow(1.-abs(n.z),3.)*max(0.,n.y);
  float grain=sin(P.x*211.+sin(P.y*57.)*3.+P.z*92.)*sin(P.y*137.+P.z*83.);
- vec3 col=C*band+F*grain*.036+vec3(.11,.085,.052)*rim;
- if(F<.5)col+=vec3(.12,.09,.045)*pow(max(0.,dot(n,normalize(vec3(-.5,.6,-.65)))),14.);
+ float detailFade=settings.w>0.5?1.:1.-smoothstep(6.,11.6,D);
+ vec3 tex=texture2D(skinAtlas,UV).rgb;
+ vec3 base=mix(C,tex,F*skinReady*detailFade);
+ vec3 col=base*band+F*grain*.014+vec3(.10,.075,.050)*rim;
+ if(F<.1)col+=vec3(.12,.09,.045)*pow(max(0.,dot(n,normalize(vec3(-.5,.6,-.65)))),14.);
  float fog=settings.w>0.5?0.:.91*(1.-exp(-(.013+settings.z*.013)*D*D));
  gl_FragColor=vec4(mix(col,vec3(.62,.70,.65),fog),1.);
  }`)
  const loc=n=>gl.getUniformLocation(pr,n),a=n=>gl.getAttribLocation(pr,n)
- const attrs=[['position',3,0],['normalIn',3,12],['albedo',3,24],['fur',1,36]].map(([n,size,offset])=>[a(n),size,offset])
- const u={view:loc('view'),anchor:loc('anchor'),settings:loc('settings'),heading:loc('heading'),roll:loc('roll')}
- const cache=new Map()
+ const attrs=[['position',3,0],['normalIn',3,12],['albedo',3,24],['fur',1,36],['skinUV',2,40]].map(([n,size,offset])=>[a(n),size,offset])
+ const u={view:loc('view'),anchor:loc('anchor'),settings:loc('settings'),heading:loc('heading'),roll:loc('roll'),skinAtlas:loc('skinAtlas'),skinReady:loc('skinReady')}
+ const cache=new Map(),texture=gl.createTexture(),atlas=yuzuAtlasImage();let skinReady=false,initialized=false
  return (mode,step,options)=>{
   let key=mode+':'+step,part=cache.get(key)
   if(!part){let m=yuzuPoseMesh(mode,step);part={v:gl.createBuffer(),i:gl.createBuffer(),count:m.indices.length};gl.bindBuffer(gl.ARRAY_BUFFER,part.v);gl.bufferData(gl.ARRAY_BUFFER,m.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.indices,gl.STATIC_DRAW);cache.set(key,part)}
   gl.useProgram(pr)
+  const oldUnit=gl.getParameter(gl.ACTIVE_TEXTURE)
+  gl.activeTexture(gl.TEXTURE5)
+  const oldTexture=gl.getParameter(gl.TEXTURE_BINDING_2D)
+  gl.bindTexture(gl.TEXTURE_2D,texture)
+  if(!initialized){
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]))
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+   initialized=true
+  }
+  if(!skinReady&&atlas.complete&&atlas.naturalWidth===256&&atlas.naturalHeight===128){
+   const flip=gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL)
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip)
+   gl.generateMipmap(gl.TEXTURE_2D)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+   skinReady=true
+  }
+  gl.uniform1i(u.skinAtlas,5);gl.uniform1f(u.skinReady,skinReady?1:0)
   gl.uniform4fv(u.view,options.view);gl.uniform4fv(u.anchor,options.anchor);gl.uniform4fv(u.settings,options.settings);gl.uniform2fv(u.heading,options.heading);gl.uniform1f(u.roll,options.roll||0)
   gl.bindBuffer(gl.ARRAY_BUFFER,part.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
   for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
-  for(const [slot,size,offset] of attrs)if(slot>=0){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,size,gl.FLOAT,false,40,offset)}
+  for(const [slot,size,offset] of attrs)if(slot>=0){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,size,gl.FLOAT,false,yuzuSkinStride*4,offset)}
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true)
   gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0)
   for(const [slot] of attrs)if(slot>0)gl.disableVertexAttribArray(slot)
+  gl.bindTexture(gl.TEXTURE_2D,oldTexture);gl.activeTexture(oldUnit)
  }
 }
 function giantPass(gl,program){
@@ -434,7 +477,7 @@ function yuzuModelTile(mode,step,h,tilt,roll=0){
   }
   const {canvas,gl,draw}=yuzuPreview
   h=Math.round(h*24)/24;tilt=Math.round(tilt*24)/24;roll=Math.round(roll*24)/24
-  const key=[mode,step,h,tilt,roll].join(':')
+  const key=[mode,step,h,tilt,roll,yuzuAtlasImage().naturalWidth].join(':')
   if(key!==yuzuPreview.key){
    gl.viewport(0,0,320,320);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    draw(mode,step,{view:[0,1,Math.sin(tilt),Math.cos(tilt)],anchor:[0,-.45,0,1],heading:[Math.cos(h),Math.sin(h)],settings:[1.37,1.37,0,1],roll})
