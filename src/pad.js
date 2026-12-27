@@ -36,10 +36,22 @@ function focusPad(){
 }
 // First-person stewardship beams use the existing authoritative world actions.
 let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[],rumbleAt=0,organismCycle={flora:0,fauna:0}
+const beamRhythm={grow:[[100,.24,.42,245],[65,.16,.3,200]],harvest:[[60,.42,.65,140],[45,.28,.48,145],[80,.48,.7,210]],flora:[[55,.12,.35,180],[55,.18,.44,180],[105,.22,.55,350]],fauna:[[125,.38,.55,270],[70,.23,.35,370]]}
+let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
 function beamRumble(now,impact=false){
- if(!impact&&now-rumbleAt<115)return
- rumbleAt=now
- try{let raw=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.index===attached?.index)||attached,a=raw?.vibrationActuator||raw?.hapticActuators?.[0];if(!a)return;let strength=impact?.65:.23,duration=impact?170:140;let result=a.playEffect?a.playEffect('dual-rumble',{startDelay:0,duration,strongMagnitude:strength,weakMagnitude:impact?.85:.38}):a.pulse?.(strength,duration);result?.catch?.(()=>{})}catch{}
+ let kind=stewardshipBeam?.kind||rhythmKind||'grow'
+ if(kind!==rhythmKind){rhythmKind=kind;rhythmStep=0;rumbleAt=0}
+ if(!impact&&now<rumbleAt)return
+ let pattern=beamRhythm[kind]||beamRhythm.grow,[duration,strong,weak,interval]=pattern[rhythmStep++%pattern.length]
+ if(impact){duration=85;strong=.55;weak=.72;interval=210}
+ rumbleAt=now+interval
+ try{let raw=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.index===attached?.index)||attached,a=raw?.vibrationActuator||raw?.hapticActuators?.[0];if(!a)return;let result=a.playEffect?a.playEffect('dual-rumble',{startDelay:0,duration,strongMagnitude:strong,weakMagnitude:weak}):a.pulse?.(strong,duration);result?.catch?.(()=>{})}catch{}
+}
+function stopBeam(){stewardshipBeam=null;rhythmKind='';rhythmStep=0;rumbleAt=0;cutTarget=-1;cutAt=0}
+function mapBeamPoint(){
+ if(wide||!mapPointerMode||!mapPointer||mapPointer.hidden||document.elementFromPoint(mapPointerX,mapPointerY)!==canvas)return null
+ let p=surveyPoint(mapPointerX,mapPointerY)
+ return p?{...p,y:Math.max(0,surfaceY(p.x,p.z,P.k))+.02}:null
 }
 function beamRay(longRange=false){
  const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
@@ -127,23 +139,25 @@ function introduceAtBeam(kind,now){
  send('stock',{i,v,x:point.x,z:point.z,beam:kind})
 }
 function operateBeam(kind,now){
- if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05){stewardshipBeam=null;return}
- let point=beamRay(kind==='grow')
+ if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
+ let point=P.mode==='map'?mapBeamPoint():beamRay(kind==='grow')
  stewardshipBeam={kind,point,at:now}
+ if(kind==='harvest'){if(!point){cutTarget=-1;cutAt=now}else if(cutTarget!==point.i){cutTarget=point.i;cutAt=now}if(now-cutAt<680)return}else{cutTarget=-1;cutAt=0}
  if(now<beamNext||busy)return
- beamNext=now+(kind==='grow'?520:380)
+ beamNext=now+(kind==='grow'?520:850)
  if(!point){beamHint(kind==='grow'?'Aim at visible land':'Aim at nearby terrain',now);return}
  const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
  if(plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
- send('harvest',{i,salvage,beam:kind});return
+ send('harvest',{i,salvage,beam:kind});cutAt=now;return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
  // Get the campaign's next milestone independently of the currently aimed parcel.
  let goal=beamObjective(now),a=recommend({...state,selected:undefined})
+ if(a?.op==='next'&&P.era===5&&P.spaceChoice!=='accepted'){openSpaceDecision();return}
  if(goal&&['harvest','flora','fauna'].includes(goal.kind)){beamHint(goal.button+' · '+goal.label,now);return}
  if(!a){beamHint('Aim at an available parcel',now);return}
  if(owned&&strain(S.w,i)>=2&&['plot','grove','bloom','pool','trail'].includes(t.kind)&&P.bag.seed>=1&&reserve>0){
@@ -186,10 +200,10 @@ function beamSuccess(kind,i,species){
  if(beamBursts.length>20)beamBursts.shift()
 }
 function drawStewardshipBeam(g,now){
- if(P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
+ if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
- if(padActive){
+ if(padActive&&P.mode==='surface'){
  let o=beamObjective(now),reserve=P.beamReserve??3,xx=W/2,yy=H*.79
  if(o){
  let color=({grow:'#baff9a',harvest:'#ffc27b',flora:'#b8ed73',fauna:'#92dfff',travel:'#e7e3c5',wait:'#d0dfc9'})[o.kind],width=Math.min(W-24,460)
@@ -208,14 +222,15 @@ function drawStewardshipBeam(g,now){
  if(active){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
- let sx=W*(grow?.72:.28),sy=H*.98,phase=now*.008
+ let sx=P.mode==='map'?X-55:W*(grow?.72:.28),sy=P.mode==='map'?Y-130:H*.98,phase=now*.008
  g.globalCompositeOperation='screen'
  let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
- function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
+ function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce||!grow?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
  for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=[34,19,9,3.2,1.2][j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
- if(!reduce)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
+ if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
  g.globalAlpha=.7;let glow=g.createRadialGradient(sx,sy,1,sx,sy,32);glow.addColorStop(0,bright);glow.addColorStop(.25,color);glow.addColorStop(1,'transparent');g.fillStyle=glow;g.fillRect(sx-32,sy-32,64,64)
- if(b.point){
+ if(b.point&&!grow){let f=clamp((now-cutAt)/680,0,1);g.globalAlpha=.85;g.strokeStyle='#ffecab';g.lineWidth=2;g.beginPath();g.arc(X,Y,12,-Math.PI/2,-Math.PI/2+tau*f);g.stroke();if(!reduce)for(let j=0;j<20;j++){let u=(now*.003+j/20)%1,a=j*2.399;g.globalAlpha=1-u;g.strokeStyle=j%3?'#ffc267':'#fff7c0';g.beginPath();g.moveTo(X+cos(a)*u*36,Y+sin(a)*u*24-u*12);g.lineTo(X+cos(a)*(u*36+4),Y+sin(a)*(u*24+3)-u*12);g.stroke()}}
+ if(b.point&&grow){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),phase,phase+4.7);g.stroke();g.beginPath();g.arc(X,Y,19+3*cos(phase),-phase,-phase+3.8);g.stroke();let flare=g.createRadialGradient(X,Y,0,X,Y,24);flare.addColorStop(0,bright);flare.addColorStop(.2,color);flare.addColorStop(1,'transparent');g.fillStyle=flare;g.fillRect(X-24,Y-24,48,48)
  if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
  }
@@ -250,6 +265,7 @@ function gamepad(dt,now,device){
  }
  let buttons=pad.buttons.map(x=>x.pressed||x.value>.55),press=i=>buttons[i]&&!padDown[i]
  let [x=0,z=0,u=0,v=0]=pad.axes.map(dead),map=P.mode==='map'
+ if(frontierDialog){if(press(0))frontierDialog.querySelector('#frontierYes')?.click();else if(press(1))frontierDialog.querySelector('#frontierNo')?.click();padDown=buttons;padKeys={};stopBeam();return}
  let moved=buttons.some(Boolean)||x||z||u||v
  if(!padActive&&moved){if(document.pointerLockElement)releasePointer();padActive=true;$('pad').hidden=false;focusPad()}
  if(!padActive)return
@@ -303,7 +319,7 @@ function gamepad(dt,now,device){
  if(v){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
- if(press(7)){overlay=!overlay;dirty=true}
+ if((buttons[6]||buttons[7])&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
  padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
@@ -312,13 +328,13 @@ function gamepad(dt,now,device){
  if(press(6))editBlock(true)
  if(press(11))selectMaterial(chosen+1)
  }else{
- if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7])operateBeam(buttons[6]?'harvest':'grow',now);else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stewardshipBeam=null;if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
+ if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7])operateBeam(buttons[6]?'harvest':'grow',now);else if(buttons[4]||buttons[5])introduceAtBeam(buttons[4]?'flora':'fauna',now);else stopBeam();if(stewardshipBeam)beamRumble(now)}else if(press(7))attack()
  if(press(11)&&P.mode==='surface')takeOffer()
  }
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT develop · LT cut · RS rotate / zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
