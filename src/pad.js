@@ -379,6 +379,47 @@ function drawCutParticles(g,now){
  }
  g.restore()
 }
+// A compact, turbulent plasma cloud is the emitter, not a second impact site.
+let plasmaMotes=[],plasmaNext=0,plasmaOrigin=null
+function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
+ let a=now*.001,dx=X-sx,dy=Y-sy,len=Math.max(1,Math.hypot(dx,dy)),ux=dx/len,uy=dy/len
+ let radius=P.mode==='map'?clamp(scale()*.29,14,23):22
+ if(!plasmaOrigin||plasmaOrigin.kind!==kind||Math.hypot(plasmaOrigin.x-sx,plasmaOrigin.y-sy)>100){plasmaMotes=[];plasmaNext=now;plasmaOrigin={x:sx,y:sy,kind}}
+ let shiftX=sx-plasmaOrigin.x,shiftY=sy-plasmaOrigin.y
+ for(let m of plasmaMotes){m.x+=shiftX;m.y+=shiftY}
+ plasmaOrigin={x:sx,y:sy,kind}
+ g.save();g.globalCompositeOperation='source-over'
+ // Overlapping irregular billows give the emitter a softly shaded cloud silhouette.
+ for(let j=0;j<12;j++){
+ let phase=j*2.399+(reduce?0:a*(.55+j%3*.13)),r=radius*(.35+.2*rand(j+29)),size=radius*(.45+.27*rand(j+81))
+ let x=sx+cos(phase)*r,y=sy+sin(phase)*r*.64
+ let puff=g.createRadialGradient(x-size*.18,y-size*.24,size*.08,x,y,size)
+ puff.addColorStop(0,'#d9e9dfbc');puff.addColorStop(.38,'#6b8e838c');puff.addColorStop(.77,'#263e3b78');puff.addColorStop(1,'transparent')
+ g.fillStyle=puff;g.globalAlpha=.88;g.fillRect(x-size,y-size,size*2,size*2)
+ }
+ g.globalCompositeOperation='screen'
+ let core=g.createRadialGradient(sx,sy,0,sx,sy,radius*1.65);core.addColorStop(0,bright);core.addColorStop(.16,color);core.addColorStop(.43,color+'44');core.addColorStop(1,'transparent');g.globalAlpha=.64;g.fillStyle=core;g.fillRect(sx-radius*1.65,sy-radius*1.65,radius*3.3,radius*3.3)
+ if(!reduce){
+ if(now>=plasmaNext){
+ plasmaNext=now+35+Math.random()*125
+ for(let j=0,n=1+Math.floor(Math.random()*4);j<n;j++){
+ let theta=Math.random()*tau,velocity=26+Math.random()*83,life=260+Math.random()*570
+ plasmaMotes.push({x:sx+cos(theta)*radius*.46,y:sy+sin(theta)*radius*.46,vx:cos(theta)*velocity+ux*13,vy:sin(theta)*velocity+uy*13,at:now,life,size:1.1+Math.random()*2.8,seed:Math.random()*tau})
+ }
+ }
+ plasmaMotes=plasmaMotes.filter(m=>now-m.at<m.life).slice(-48)
+ for(let m of plasmaMotes){
+ let t=(now-m.at)/1000,f=(now-m.at)/m.life,x=m.x+m.vx*t,y=m.y+m.vy*t+14*t*t
+ let tail=Math.min(.075,t),tx=x-m.vx*tail,ty=y-m.vy*tail
+ g.globalAlpha=(1-f)*.72;g.strokeStyle=color;g.lineWidth=m.size*2;g.beginPath();g.moveTo(tx,ty);g.lineTo(x,y);g.stroke()
+ g.globalAlpha=(1-f)*.95;g.strokeStyle=bright;g.lineWidth=Math.max(.65,m.size*.55);g.beginPath();g.moveTo(tx,ty);g.lineTo(x,y);g.stroke()
+ disk(g,x,y,m.size*(1-f*.65),bright)
+ }
+ // Small, irregular electrical filaments remain near the cloud's surface.
+ for(let j=0;j<5;j++){let seed=Math.floor(now/(75+j*17))+j*97,theta=rand(seed)*tau;if(rand(seed+17)<.35)continue;g.globalAlpha=.35+rand(seed+71)*.4;g.strokeStyle=j%2?color:bright;g.lineWidth=.8+rand(seed+3)*.75;g.beginPath();for(let k=0;k<5;k++){let q=theta+k*.27,r=radius*(.46+.47*rand(seed+k*13)),x=sx+cos(q)*r,y=sy+sin(q)*r*.8;if(k)g.lineTo(x,y);else g.moveTo(x,y)}g.stroke()}
+ }else plasmaMotes=[]
+ g.restore()
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
@@ -387,17 +428,18 @@ function drawStewardshipBeam(g,now){
  drawFormation(g,now)
  if(padActive)drawBalanceSense(g,now)
 
+ if(!active||!b.point){plasmaMotes=[];plasmaOrigin=null}
  if(active&&b.point){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
  // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
- let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Y-Math.max(85,Math.min(180,scale()*1.4)):H*.98,phase=now*.008
+ let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Math.max(28,Y-Math.max(85,Math.min(180,scale()*1.4))):H*.88,phase=now*.008
  g.globalCompositeOperation='screen'
  let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
  function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce||!grow?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
  for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=(grow?[34,19,9,3.2,1.2]:[20,9,4,1.9,.95])[j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
  if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
- g.globalAlpha=.7;let glow=g.createRadialGradient(sx,sy,1,sx,sy,32);glow.addColorStop(0,bright);glow.addColorStop(.25,color);glow.addColorStop(1,'transparent');g.fillStyle=glow;g.fillRect(sx-32,sy-32,64,64)
+ drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
  if(b.point&&!grow)drawCutDebris(g,now,X,Y,bright,color)
 
  if(b.point&&grow){
