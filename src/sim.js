@@ -112,6 +112,14 @@ function actCore(s,p,a,now){
  check(w&&c.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!p.genesis,'Establish healthy soil, trees and wildlife first');
  p.genesis={day:s.day};p.pop=Math.max(2,p.pop||0);return
  }
+ if(op==='singularityTundra'){
+ check(w?.singularity&&!w.singularity.done&&w.unity?.owner===p.id&&w.singularity.choice!=='rebirth','No active gravitational anomaly');
+ w.singularity.choice='tundra';w.singularity.tundraAt=now+8000;return
+ }
+ if(op==='completeTundra'){
+ let a=w?.singularity;check(a&&!a.done&&a.choice==='tundra'&&now>=a.tundraAt&&w.unity?.owner===p.id,'Collapse still in progress');
+ a.start=s.day-36;stepSingularity(s,w,p.k);return
+ }
  if(op==='singularityObserve'||op==='singularityRebirth'){
  check(w?.singularity&&!w.singularity.done&&w.unity?.owner===p.id,'Only the Unity steward may choose during collapse');
  check(!w.singularity.choice,'Outcome already chosen');
@@ -580,7 +588,7 @@ function termiteDay(s,w,k,time){
 
 function stepSingularity(s,w,k){
  let a=w.singularity;
- if(a?.choice==='rebirth')return;
+ if(a?.choice==='rebirth'||a?.choice==='tundra'&&s.day-a.start<36)return;
  if(a&&!a.done){
  let age=s.day-a.start;if(age<2)return;
  a.radius=Math.min(80,.6+(age-2)*.55+Math.sqrt(a.consumed)*.16);
