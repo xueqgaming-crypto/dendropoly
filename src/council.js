@@ -84,7 +84,7 @@ function recommend({p,w,colonies,day,selected}){
  return need({[r]:n})||step('Introduce '+name,'stock',{v},n+' '+r+' · '+web[v][5])
  }
  if(w.singularity&&!w.singularity.done)return wait('Gravitational collapse · evacuate or observe');
- if(w.unity?.owner===p.id&&!w.singularity){let i=unityNext(w),n=w.unity.nodes.length;if(i!=null)return need(unityCost(n))||step('Build Geometric Unity · '+(n+1)+'/13','unityNode',{i},'Follow the luminous blueprint · mass '+w.unity.mass)}
+ // Geometric Unity is optional and never replaces the normal civilization agenda.
  if(w.aftermath&&c.land&&!c.grove)return construct('grove')
  if(!c.land)return construct('grove')
  if(e===1&&p.ecoOpening){if(u.fungus<1)return introduce('fungus');if(u.worm<1)return introduce('worm');if(!c.grove)return construct('grove');if(u.oak<1)return introduce('oak');if(!c.bloom)return construct('bloom');if(u.clover<1)return introduce('clover');if(u.rabbit<1)return introduce('rabbit');if(u.deer<1)return introduce('deer');if(!c.pool)return construct('pool');if(u.algae<1)return introduce('algae');}
