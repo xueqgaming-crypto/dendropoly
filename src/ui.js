@@ -181,10 +181,10 @@ async function send(op='sync',opts={}){
  if(op==='defend'&&!data.error){pos=P.pos.slice();yaw=pitch=0;tab='Rivalry'}
  if(data.error){if(op==='walk')releasePointer();tell(data.error)}
  if(changed||P.ride!=null||op==='auto'||data.error||Math.hypot(...pos.map((v,j)=>v-P.pos[j]))>12)pos=P.pos.slice()
- if(changed){wide=lift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
+ if(changed){wide=lift=desiredLift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
 
  if(changed&&opts.wheel){
- zoom=3.19;lift=P.mode==='surface'?.78:0
+ zoom=3.0;lift=P.mode==='surface'?.22:0;desiredLift=0;wheelLockUntil=performance.now()+650
  if(P.mode==="surface"){yaw=angle+Math.PI;pitch=-.085}
  for(let el of [canvas,cache,valley])if(!reduce)el.animate([{scale:P.mode==='surface'?'.93':'1.12',opacity:.65},{scale:'1',opacity:1}],{duration:320,easing:'ease-out'})
  }
@@ -210,7 +210,7 @@ async function send(op='sync',opts={}){
  if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
- finally{busy=false;if(opts.wheel)changingView=false;drainHarvest()}
+ finally{busy=false;if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
 }
 function btn(label,op,v='',cls=''){return '<button class="'+cls+'" data-op="'+op+'" data-v="'+v+'">'+label+'</button>'}
 function options(arr,sel){return arr.map(r=>'<option '+(r===sel?'selected':'')+'>'+r+'</option>').join('')}
@@ -291,6 +291,8 @@ function render(){
  if(w.singularity&&!w.singularity.done)body='<div class="agenda"><h2>Gravitational anomaly</h2><p>Event horizon expanding · '+w.singularity.consumed+' parcels consumed.</p></div>'+body;
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
+ if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
+ if(enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
@@ -302,6 +304,9 @@ document.onclick=e=>{
  if(turn){angle+=turn*Math.PI/4;dirty=true}
  if(z){zoom=clamp(zoom*z,.5,2.5);dirty=true}
  if(!op)return
+ if(op==='enterInterior')return openInterior(+v)
+ if(op==='exitInterior')return closeInterior()
+ if(op==='genesis')return send('genesis')
  if(op==='menu')return escapeMenu()
  if(op==='guidebook')return openFieldGuide()
  if(op==='walk'&&e.isTrusted&&canvas.requestPointerLock){
@@ -361,7 +366,7 @@ $('center').onclick=()=>{walkPoint=null;selected=spawn[P.id];cx=tx(selected)+.5;
 $('soil').onclick=()=>{overlay=!overlay;dirty=true;tell(overlay?'Soil fertility • green is richer':'Natural colors')}
 canvas.onwheel=changeView
 let rotateDrag=null;
-canvas.onpointerdown=e=>{if(!P)return;if(P.mode==='map'&&(wide>0||e.altKey&&e.button===0)){rotateDrag={x:e.clientX,y:e.clientY,id:e.pointerId,wide:wide>0,moved:false};canvas.setPointerCapture(e.pointerId);e.preventDefault();return}if(e.button===2)return plotCourse(e);if(P.mode!=='map'){enterLook(e);return}if(!cinema&&pickAnimal(e))return;drag=[e.clientX,e.clientY,cx,cz];canvas.setPointerCapture(e.pointerId)}
+canvas.onpointerdown=e=>{if(!P||interiorRoom)return;if(P.mode==='map'&&(wide>0||e.altKey&&e.button===0)){rotateDrag={x:e.clientX,y:e.clientY,id:e.pointerId,wide:wide>0,moved:false};canvas.setPointerCapture(e.pointerId);e.preventDefault();return}if(e.button===2)return plotCourse(e);if(P.mode!=='map'){enterLook(e);return}if(!cinema&&pickAnimal(e))return;drag=[e.clientX,e.clientY,cx,cz];canvas.setPointerCapture(e.pointerId)}
 function pick(x,y){for(let j=hit.length-1;j>=0;j--){let [i,b]=hit[j];poly(ctx,b);if(ctx.isPointInPath(x*canvas.width/W,y*canvas.height/H))return i}return -1}
 canvas.onpointermove=e=>{
  if(!P)return
@@ -390,7 +395,10 @@ canvas.onpointerup=e=>{lookDrag=null;
  let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
 function attack(){if(P?.mode==='surface'&&P.weapon&&aim>=0&&!busy){flash=performance.now()+180;send('hit',{i:aim,yaw,pitch})}}
 onkeydown=e=>{
+ if(interiorRoom){if(e.code==='Escape')closeInterior();return}
  if(menu.open||fieldGuide.open)return
+ if(e.code==='KeyI'&&enterableBuilding(selected)){openInterior(selected);return}
+ if(e.code==='KeyF'&&P?.mode==='surface'&&civilianHits.length){let hit=civilianHits.find(p=>Math.hypot(p.x-W/2,p.y-H/2)<p.r+25);if(hit){talkCivilian(hit.j);return}}
  if(padActive){padWalk=false;padActive=false;padKeys={};$('pad').hidden=true;focusPad()}
  if(P?.mode==='surface'&&!e.repeat){
  if(e.code==='KeyG'&&!P.weapon){let pest=termiteHit(W/2,H/2);if(pest){e.preventDefault();fireTermite(pest);return}}
@@ -452,3 +460,38 @@ function updateSingularityPrompt(){
  modal.innerHTML='<h2>Singularity outcome</h2><p>Observe the collapse and rebuild in the icy aftermath, or fast-forward through cosmic erasure into a new barren world.</p>'+btn('Observe collapse','singularityObserve','','main')+(S.crew.length===1?btn('Fast-forward to rebirth','singularityRebirth'):'<p>Universal reset is available in solo worlds only.</p>');
  document.body.append(modal);
 }
+
+let interiorRoom=null;
+function enterableBuilding(i){let t=S?.w?.tiles?.[i];return !!(t&&!t.stripped&&!['plot','grove','bloom','pool','trail','den'].includes(t.kind)&&plans[t.kind])}
+function offerInterior(i){
+ if(!enterableBuilding(i)||interiorRoom)return;
+ let el=document.getElementById('interiorOffer');if(!el){el=document.createElement('div');el.id='interiorOffer';el.style.cssText='position:fixed;z-index:900;left:50%;bottom:15%;transform:translateX(-50%);background:#34291eeb;color:#fff0ce;padding:10px;border-radius:8px';document.body.append(el)}
+ el.innerHTML=btn('Enter '+plans[S.w.tiles[i].kind][0]+' · I','enterInterior',i,'main');selected=i;clearTimeout(el.timer);el.timer=setTimeout(()=>el.remove(),3500)
+}
+function openInterior(i){
+ if(!enterableBuilding(i))return;interiorRoom={i,kind:S.w.tiles[i].kind};releasePointer();stopBeam();keys={};document.getElementById('interiorOffer')?.remove();
+ let el=document.createElement('div');el.id='interiorExit';el.style.cssText='position:fixed;z-index:9999;left:20px;top:90px';el.innerHTML=btn('Exit building · Esc','exitInterior','','main');document.body.append(el);
+}
+function closeInterior(){interiorRoom=null;document.getElementById('interiorExit')?.remove();dirty=true}
+function drawInterior(now){
+ let room=interiorRoom;if(!enterableBuilding(room.i)){closeInterior();return}
+ let g=ctx;g.save();g.fillStyle='#d0b99b';g.fillRect(0,0,W,H);
+ poly(g,[[0,0],[W,0],[W*.8,H*.22],[W*.2,H*.22]],'#765541');
+ poly(g,[[0,H],[W,H],[W*.8,H*.69],[W*.2,H*.69]],'#926b46');
+ for(let j=0;j<12;j++){let y=H*.69+H*.31*(j/11)**1.6;g.strokeStyle='#62462d';g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+ // Live exterior panorama framed by timber mullions.
+ let x=W*.28,y=H*.23,w=W*.44,h=H*.32;g.fillStyle='#543d29';g.fillRect(x-12,y-12,w+24,h+24);
+ g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.drawImage(cache,x,y,w,h);g.restore();
+ g.fillStyle='#67472e';g.fillRect(x+w/2-4,y,8,h);g.fillRect(x,y+h*.55,w,7);
+ g.fillStyle='#725038';g.fillRect(W*.13,H*.57,W*.74,H*.13);g.fillStyle='#c89c63';g.fillRect(W*.12,H*.55,W*.76,H*.035);
+ let kind=room.kind,science=['lab','ark','tower','nexus','relay','cloud'].includes(kind),energy=['sun','mill','foundry'].includes(kind);
+ for(let j=0;j<5;j++){let X=W*(.22+j*.12),Y=H*.54;
+ if(science||energy){g.fillStyle='#354c48';g.fillRect(X,Y-H*.095,W*.085,H*.08);g.fillStyle='#8ad6bc';g.fillRect(X+5,Y-H*.083,W*.085-10,H*.05);g.strokeStyle='#d9f6ae';g.beginPath();for(let k=0;k<18;k++){let xx=X+7+k*(W*.085-14)/17,yy=Y-H*.06+sin(k*.8+now*.002+j)*H*.012;k?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke()}
+ else {g.fillStyle=['#a46b45','#647c6d','#c5a267'][j%3];g.fillRect(X,Y-H*.07,W*.045,H*.07)}
+ }
+ g.fillStyle='#4b3726';g.fillRect(W*.08,H*.35,W*.12,H*.28);for(let j=0;j<4;j++){g.fillStyle='#bc976b';g.fillRect(W*.085,H*(.39+j*.065),W*.11,4);for(let k=0;k<6;k++){g.fillStyle=['#8f493b','#c5b071','#466d63'][k%3];g.fillRect(W*(.09+k*.016),H*(.36+j*.065),W*.012,H*.03)}}
+ for(let j of [.2,.8]){g.strokeStyle='#544230';g.beginPath();g.moveTo(W*j,0);g.lineTo(W*j,H*.14);g.stroke();disk(g,W*j,H*.15,W*.032,'#ffe2a0',H*.023)}
+ g.fillStyle='#e1c3a0';g.fillRect(W*.66,H*.73,W*.22,H*.11);g.fillStyle='#65796c';g.fillRect(W*.67,H*.74,W*.20,H*.075);
+ g.fillStyle='#32251b';g.textAlign='center';g.font='bold 20px system-ui';g.fillText(plans[kind]?.[0]||kind,W/2,H*.11);g.font='14px system-ui';g.fillText(science?'Research and observation':energy?'Energy control room':'Stewardship and community',W/2,H*.15);g.restore()
+}
+canvas.addEventListener('pointerdown',e=>{if(interiorRoom||!P||wide||e.button!==0||!e.shiftKey)return;let hit=civilianHits.find(p=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<p.r);if(hit){e.preventDefault();e.stopImmediatePropagation();talkCivilian(hit.j)}},true)
