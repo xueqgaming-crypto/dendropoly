@@ -1,6 +1,6 @@
 let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
 function agenda(){
- advice=recommend({...S,selected:P.mode==='map'||P.mode==='surface'?selected:undefined})
+ advice=recommend({...S,selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
  let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[]
  return '<div class="agenda"><small>Era '+e+' / 10 · '+eras[e-1]+'</small><progress max="'+(goals.length||1)+'" value="'+goals.filter(x=>x[1]).length+'"></progress>'+
@@ -8,7 +8,7 @@ function agenda(){
  (tab==='Era'||P.mode==='flight'||!S.w||!counts(S.w,P.id).land&&P.mode==='surface'?'':btn('View tech tree →','tab','Era'))+'</div>'
 }
 function techTree(){
- let s=agenda()+'<small>Civilization · '+P.pop+' people</small><h1>Valley journal</h1>'+fieldPlate()+'<p>Each era reveals new projects. Complete these goals to advance.</p>'
+ let s=btn('← Return to development','tab','Land','main')+agenda()+'<small>Civilization · '+P.pop+' people</small><h1>Valley journal</h1>'+fieldPlate()+'<p>Each era reveals new projects. Complete these goals to advance.</p>'
  let goals=milestones(P,S.w,S.colonies.length)
  s+=goals.map(([v,ok,label])=>'<div class="goal">'+(ok?'✓ ':'○ ')+label+'</div>').join('')
  s+='<p>Current health '+S.w.health+'% · '+P.bag.data+' data · '+S.colonies.length+' world'+(S.colonies.length===1?'':'s')+'</p>'
@@ -39,9 +39,10 @@ function drainGuide(){
  if(!guideQueued)return
  if(busy){if(!guideRetry)guideRetry=setTimeout(()=>{guideRetry=0;drainGuide()},90);return}
  if(!P||!S||cinema||choosing||menu.open){guideQueued=0;return}
- let a=recommend({...S,selected:P.mode==='map'||P.mode==='surface'?selected:undefined})
+ let a=recommend({...S,selected:undefined})
  if(!a||['wait','done'].includes(a.op)){guideQueued=0;return}
  guideQueued--
+ if(tab==='Era'&&a.op!=='tab')tab=P.mode==='map'?'Land':'Explore'
  if(a.op==='tab'){tab=a.opts.v;render();guideQueued=0;return}
  if(['build','buy','mine'].includes(a.op)){
  selected=a.opts.i;dirty=true;watching=null
