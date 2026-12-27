@@ -200,6 +200,16 @@ function staffing(p){
  return a
 }
 const expansionTargets={2:[8,4],3:[15,7],4:[24,10],5:[36,14],6:[48,18]}
+// Remaining on the homeworld opens a separate, repeatable terrestrial research path.
+const terrestrialStages=[[60,18],[88,22],[120,26],[160,30],[210,34],[270,38],[340,42],[420,46],[510,48],[620,48],[750,48],[900,48],[1050,48],[1200,48]]
+function terrestrialPath(p,e=p.era){return e===5&&p.k===0&&!p.launched&&p.spaceChoice==='later'}
+function terrestrialTier(p){return Math.max(0,Math.floor(p.groundTier||0))}
+function regionalTarget(p,e=p.era){return terrestrialPath(p,e)?terrestrialStages[terrestrialTier(p)]||null:expansionTargets[e]}
+function frontierDue(p,w,num){
+ if(!w||p.era!==5||p.k!==0||p.launched||p.spaceChoice==='accepted')return false
+ if(terrestrialPath(p))return terrestrialTier(p)>=(p.groundPromptAt??3)
+ return !milestones(p,w,num).some(g=>!g[1])
+}
 function developedDistrict(w,p){
  let sites=Object.entries(w.tiles).filter(([,t])=>t.id===p.id&&t.kind!=='plot'&&!t.stripped).map(([i])=>+i)
  let xs=sites.map(tx),zs=sites.map(tz),span=sites.length?Math.max(Math.max(...xs)-Math.min(...xs)+1,Math.max(...zs)-Math.min(...zs)+1):0
@@ -209,8 +219,8 @@ function milestones(p,w,num,e=p.era){
  let c=counts(w,p.id),b=p.bag,u=w.life
  let tests={residents:[p.pop>=3,'3 residents'],predator:[Math.max(u.cat,u.heron,u.cougar)>=1,'Bobcat, heron or cougar'],Drive:[p.parts.length===parts.length,'Spacecraft · '+shipCount(p)+'/48 stages'],worlds:[num>=e-5,(e-5)+' settled worlds']}
  let result=roadmap[e].map(v=>[v,...(tests[v]|| (plans[v]?[!!c[v],plans[v][0]]:[u[v]>=1,web[v][0]]))])
- if(p.k===0&&!p.launched&&expansionTargets[e]){
- let [n,d]=expansionTargets[e],district=developedDistrict(w,p),goal=['districts',district.count>=n&&district.span>=d,'Regional network · '+district.count+'/'+n+' developed parcels · '+district.span+'/'+d+' wide']
+ if(p.k===0&&!p.launched&&regionalTarget(p,e)){
+ let [n,d]=regionalTarget(p,e),district=developedDistrict(w,p),goal=['districts',district.count>=n&&district.span>=d,(terrestrialPath(p,e)?'Terrestrial expansion '+(terrestrialTier(p)+1)+' · ':'Regional network · ')+district.count+'/'+n+' developed parcels · '+district.span+'/'+d+' wide']
  if(e===6)result.unshift(goal);else result.push(goal)
  }
  if(e<10)result.push(['health',w.health>=45,'45% health'],['data',b.data>=e*3,e*3+' data'])
