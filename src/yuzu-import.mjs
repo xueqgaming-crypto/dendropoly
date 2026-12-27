@@ -206,7 +206,25 @@ function addGuardianFur(model,box,forward){
  for(const mesh of bodyMeshes){
   if(budget<=0)break
   const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material]
-  if(mats.some(m=>m.userData?.yuzuRole!=='fur'||m.alphaTest>.05))continue
+  if(mats.some(m=>m.userData?.yuzuRole!=='fur'))continue
+  // Avoid decorating transparent hair card tips, but accept an opaque
+  // body stored in an alpha-tested material. Sample original UVs once.
+  const uv=mesh.geometry.attributes.uv,map=mats[0]?.map
+  let sample=null
+  if(map?.image&&uv&&mats.length===1){
+   try{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(map.image,0,0,256,256)
+    const data=ctx.getImageData(0,0,256,256).data
+    if(map.matrixAutoUpdate)map.updateMatrix()
+    const coord=new THREE.Vector2()
+    sample=i=>{
+     coord.set(uv.getX(i),uv.getY(i));map.transformUv(coord)
+     const x=Math.max(0,Math.min(255,Math.floor(coord.x*256))),y=Math.max(0,Math.min(255,Math.floor(coord.y*256))),k=(y*256+x)*4
+     return [data[k],data[k+1],data[k+2],data[k+3]]
+    }
+   }catch{}
+  }
   const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal,joints=geo.attributes.skinIndex,weights=geo.attributes.skinWeight
   const world=mesh.matrixWorld,inv=world.clone().invert(),normalMatrix=new THREE.Matrix3().getNormalMatrix(world)
   const positions=[],normals=[],uvs=[],skinIndices=[],skinWeights=[],indices=[],used=new Set(),candidates=[]
@@ -220,6 +238,15 @@ function addGuardianFur(model,box,forward){
    const y=(v.y-box.min.y)/H,front=rel.dot(frontAxis)/H,side=Math.abs(rel.x*frontAxis.z-rel.z*frontAxis.x)/H
    const region=furRegion(name,y,front,normal.dot(frontAxis),side)
    if(!region)continue
+   const pixel=sample?.(i)
+   if(pixel){
+    if(pixel[3]<245)continue
+    const l=.299*pixel[0]+.587*pixel[1]+.114*pixel[2]
+    if(region.tile===1&&l<95)region.tile=3
+    // Maintain the painted dark forehead and tail stripes rather than
+    // placing bright ruff hair over their original pigment.
+    if(region.tile===2&&l<80)region.tile=3
+   }else if(mats[0].alphaTest>.05)continue
    // Spatial de-duplication avoids stacks at UV seams and dense topology.
    const cell=H*(region.tile===0||region.tile===2?.030:.039),key=[Math.round(v.x/cell),Math.round(v.y/cell),Math.round(v.z/cell)].join(',')
    if(used.has(key))continue;used.add(key)
