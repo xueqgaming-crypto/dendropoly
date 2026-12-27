@@ -313,7 +313,7 @@ function actCore(s,p,a,now){
  if(v==='fungus')w.litter+=12
  break}
  case 'buy':{
- let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k)||(m==='surface'&&a.beam==='grow'&&c.land>0))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
+ let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k)||(['surface','map'].includes(m)&&a.beam==='grow'&&c.land>0))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
  check(['wood','seed','food'].includes(r),'Invalid offer')
  let price=Math.ceil(l.cost*(r==='food'?.65:r==='seed'?1.25:1))
  pay({[r]:price})
