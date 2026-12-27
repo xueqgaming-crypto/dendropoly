@@ -88,6 +88,7 @@ function makeValley(){
  uniform vec3 eye;
  uniform float aspect,clock,gust;
  uniform vec4 paws[10];
+ uniform vec3 yuzuContact;
  uniform vec4 view;
  varying vec2 uv;
  varying vec3 tint,world;
@@ -105,7 +106,7 @@ function makeValley(){
  v.y-=.059*dent;
  }
  if(mat>2.5&&mat<3.5)v.x+=tex.y*(.003+.008*gust)*(sin(clock*2.+position.z*4.+position.x*2.)+.25*cos(clock*4.+position.z));
- if(mat>1.5&&mat<2.5){v.x+=view.y*tex.x*color.x;v.z-=view.x*tex.x*color.x;v.x+=(.015+.044*gust)*tex.y*sin(clock+position.z*5.);}
+ if(mat>1.5&&mat<2.5){v.x+=view.y*tex.x*color.x;v.z-=view.x*tex.x*color.x;v.x+=(.015+.044*gust)*tex.y*sin(clock+position.z*5.);vec2 away=position.xz-yuzuContact.xy;float dist=length(away);float push=(1.-smoothstep(.28,1.3,dist))*yuzuContact.z;v.xz+=away/max(.12,dist)*push*tex.y*tex.y*.55;v.y-=push*tex.y*.19;}
  world=v+eye;
  v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
  v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
@@ -447,6 +448,7 @@ function makeValley(){
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
  gl.enable(gl.DEPTH_TEST);use(land,time)
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
+ let cat=catLocation();gl.uniform3f(gl.getUniformLocation(land,'yuzuContact'),cat?.x||0,cat?.z||0,cat&&cat.u>0&&cat.u<1?1:0)
  gl.uniform2f(gl.getUniformLocation(land,'dismantle'),cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
  gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
  let form=formationField(time);gl.uniform4f(gl.getUniformLocation(land,'forming'),form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(gl.getUniformLocation(land,'formBounds'),form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
