@@ -1,8 +1,8 @@
 let lastMoves
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
-// Original ambient woodland score: felt piano, soft electric keys and slowly breathing harmony.
+// Original ambient woodland score: warm sustained piano chords, soft electric keys and optimistic harmony.
 function woodlandScore(){
- const rate=22050,beat=60/84,n=Math.round(rate*beat*96),mix=new Float32Array(n);
+ const rate=22050,beat=60/92,n=Math.round(rate*beat*96),mix=new Float32Array(n);
  const hz=m=>440*Math.pow(2,(m-69)/12);
  function voice(note,at,len,vol,kind){
   const f=hz(note),dur=len*beat,start=Math.round(at*beat*rate),w=2*Math.PI*f/rate;
@@ -19,18 +19,18 @@ function woodlandScore(){
    mix[(start+i)%n]+=vol*env*v;
   }
  }
- // Sixteen six-beat measures, with space between phrases.
- const chords=[[48,55,60,64,69],[48,55,62,64,67],[53,60,64,69,72],[53,60,65,67,72],[45,52,60,64,67],[45,52,59,64,69],[43,50,57,62,67],[43,55,59,62,69],[48,55,60,64,74],[48,55,59,64,67],[53,60,65,69,72],[53,60,64,67,72],[50,57,60,65,69],[50,57,62,65,72],[43,55,59,62,69],[48,55,60,64,67]];
- const phrases=[[[.5,67,2],[3,69,2.5]],[[1,64,3]],[[0,65,2.5],[3.5,72,2]],[],[[1,69,2],[3.5,67,2]],[[.5,64,3],[4,62,1.5]],[[1,62,2],[4,67,2]],[],[[0,72,3],[4,74,1.5]],[[1,71,2],[3.5,67,2]],[[.5,69,3],[4,65,1.5]],[],[[0,65,2],[2.5,69,3]],[[1,72,3]],[[.5,71,2],[3,67,2]],[[1,64,4]]];
+ // Sixteen spacious measures of warm, mostly major harmony.
+ // Chord changes carry the music; no separate lead melody or arpeggio.
+ const chords=[[48,55,60,64,69],[48,55,60,64,69],[53,60,65,69,72],[53,60,64,69,72],[55,55,62,67,71],[55,57,62,67,71],[48,55,60,64,67],[48,55,62,64,67],[53,57,60,65,69],[53,57,60,64,69],[48,55,60,64,67],[48,55,60,64,69],[50,57,60,65,69],[55,57,62,67,71],[48,55,60,64,69],[48,55,60,64,67]];
  chords.forEach((c,j)=>{
-  const b=j*6;
-  voice(c[0],b,6.5,.061,'bass');
-  c.slice(1).forEach((m,k)=>voice(m,b+k*.12,7.3,.019,'pad'));
-  // Gentle, irregularly spaced felt-piano accompaniment rather than a repeating arpeggio.
-  voice(c[1],b+.35,3.6,.038,'keys');
-  voice(c[2],b+.42,3.5,.031,'keys');
-  if(j%4!==3){voice(c[3],b+3.8,2.8,.028,'keys');voice(c[4],b+3.88,2.5,.021,'keys')}
-  phrases[j].forEach(([at,m,len])=>voice(m,b+at,len+1.1,.052,'keys'));
+  const b=j*6, accent=j%2===0;
+  voice(c[0],b,7.1,.047,'bass');
+  c.slice(1).forEach((m,k)=>{
+   voice(m,b+k*.035,7.8,.023,'pad');
+   voice(m,b+.18+k*.024,5.3,accent?.032:.024,'keys');
+   // An occasional soft chord swell adds gentle forward movement.
+   if(j%4===2)voice(m,b+3.7+k*.025,3.5,.014,'keys');
+  });
  });
  // Diffuse, circular room tails without a conspicuous rhythmic echo.
  const dry=mix.slice(),taps=[[.037,.16],[.071,.12],[.113,.10],[.173,.09],[.241,.075],[.337,.065],[.461,.05],[.619,.035],[.811,.025]];
