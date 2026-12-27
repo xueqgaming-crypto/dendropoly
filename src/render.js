@@ -381,6 +381,7 @@ function drawUnityEvent(g,now){
  let next=unityNext(w);
  for(let i of unitySites(w.unity.center)){let b=rim(i);if(b.some(p=>!p))continue;let active=i===next,done=w.unity.nodes.includes(i);poly(g,b,done?'#92f9ed44':active?'#fff9bb66':'#a9cfff18',active?'#fff9bb':'#a9e9ff',active?3:1)}
  }
+ let c=w.compression;if(c){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore();disk(g,X,Y,Math.max(2,r*.19),'#171322')}}
  let a=w.singularity;
  if(a&&!a.done){
  let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
