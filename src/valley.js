@@ -153,7 +153,8 @@ function makeValley(){
  vec2 w=q*vec2(1.4,18.);
  float fib=mottling(w+noise.r*.11);
  float plank=fract(q.y*46.);
- c*=.91+.59*fib+.12*sin(94.*fib+q.y*650.)+.17*noise.b;
+ c*=.92+.48*fib+.09*sin(94.*fib+q.y*650.)+.16*noise.b;
+ c+=vec3(.048,.024,.009)*mottling(q*vec2(.6,8.));
  c*=mix(.53,1.,smoothstep(.0,.085,plank));
  }else if(m==12.||m==6.||m==8.){
  vec2 r=q*(m==6.?vec2(24.,52.):vec2(48.,112.))+.056*noise.gb;
@@ -173,7 +174,7 @@ function makeValley(){
  c+=vec3(1.,.79,.49)*pow(max(dot(r,sunDir),0.),42.)*.88+.13*max(r.y,0.);
  c*=1.+noise.r*.43+fine*.25;
  }else if(m==15.||m==10.)return vec3(1.4,1.06,.52);
- else c*=1.+fine*.51+noise.r*.26;
+ else {c*=1.+fine*.42+noise.r*.29;float fleck=smoothstep(.22,.43,noise.g+fine*.45);c+=vec3(.045,.035,.022)*fleck;}
  return c*age;
  }
 
@@ -195,7 +196,8 @@ function makeValley(){
  }else if(kind>1.5&&kind<2.5){
  vec4 pixel=texture2D(foliage,(clamp(vec2(uv.x+.5,1.-uv.y),vec2(.006),vec2(.994))+vec2(mod(tint.y,4.),floor(tint.y/4.)))/vec2(4.,3.));
  if(pixel.a<.45||depth<.14)discard;
- c=pixel.rgb*(.79+.35*uv.y)*tint.z+vec3(.08,.055,.005)*uv.y;
+ c=pixel.rgb*(.72+.42*uv.y)*tint.z+vec3(.065,.047,.013)*uv.y;
+ c*=.94+.14*mottling(world.xz*11.+uv*2.);
  }else if(kind>3.5){
  vec3 axis=abs(n);
  vec2 q=axis.y>.75?world.xz:(axis.z>axis.x?world.xy:world.zy);
@@ -207,9 +209,18 @@ function makeValley(){
  vec2 p=world.xz;
  vec3 grit=texture2D(grain,p*2.4).rgb-.5;
  float soil=mottling(p*.51);
- c*=.92+.42*grit.r+.42*soil+.29*grit.g+.36*mottling(p*14.);
- c+=vec3(.052,.041,.026)*smoothstep(.11,.29,grit.b+soil);
- n=normalize(n+grit*.32);
+ // World-anchored soil, meadow and rock microstructure; no extra texture assets.
+ float green=smoothstep(.015,.16,c.g-c.r*.82)*(1.-smoothstep(.54,.78,c.b));
+ float patch=mottling(p*.87),fine=mottling(p*18.);
+ float nearDetail=1.-smoothstep(2.5,7.5,depth);
+ float blades=mottling(p*vec2(31.,13.));
+ float pebble=smoothstep(.25,.43,grit.b+fine*.48);
+ vec3 dirt=c*(.91+.34*soil+.32*grit.r+.18*fine)+vec3(.055,.027,.009)*patch;
+ vec3 grass=c*(.94+.40*patch+.29*grit.g)+vec3(-.025,.034,-.014)*soil;
+ grass*=1.+nearDetail*(.24*blades+.20*fine);
+ dirt=mix(dirt,dirt*1.24+vec3(.035,.025,.012),pebble*.55*nearDetail);
+ c=mix(dirt,grass,green);
+ n=normalize(n+vec3(grit.r,fine*.22,grit.g)*(.12+.20*nearDetail));
  }
  if(m!=10.&&m!=15.){
  float direct=m==2.?.7:max(0.,dot(n,sunDir));
@@ -268,7 +279,7 @@ function makeValley(){
  }
  c=clamp((c-.32)*1.085+.32,0.,1.);
   float fog=1.-exp(-(.013+storm*.013)*depth*depth);
- vec3 farColor=mix(vec3(.58,.65,.55),vec3(.99,.86,.62),clamp(world.y*.22,0.,1.));
+ vec3 farColor=mix(vec3(.51,.61,.57),vec3(.91,.82,.68),clamp(world.y*.22,0.,1.));
  gl_FragColor=vec4(mix(c,farColor,fog*.91),1.);
  }`)
  gl.bindAttribLocation(land,1,'color');gl.bindAttribLocation(land,2,'tex');gl.bindAttribLocation(land,3,'mat');gl.linkProgram(land)
