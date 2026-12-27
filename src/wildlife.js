@@ -291,7 +291,7 @@ function fauna(g,time,map){
  X=p[0]
  let [,height,anchor]=spriteMetrics(type,sprite.frame,r,sprite.row)
  Y=p[1]-height*(anchor-.5)
- if(activity!=='Evading'&&activity!=='Stalking')activity=sprite.state[0].toUpperCase()+sprite.state.slice(1)
+ // Preserve ecological behavior for the articulated material renderer; sprite state is presentation only.
  }
  animalTurns.set(key,{x,z,time,heading,gait,moving,slope,bank,sprite})
  list.push({X,Y,foot:p[1],sprite,r,type,dir,moving,a,y:Math.max(0,h)+y+(type==='fish'?.006:0),x,z,lift:y,seed:a.seed,depth:p[2],heading,size,activity,gait,slope,bank})
