@@ -46,7 +46,7 @@ function ground(g){
  let start=performance.now()
  terrainScale(motion&&groundMs>0?(P.mode==='map'?.8:.7):1)
  let map=P.mode==='map',s=scale(),list=[],k=P.k,growth=succession(S.w),cut=cutField(performance.now()),form=formationField(performance.now())
- let sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,map?'#93b5ae':'#649fbc');sky.addColorStop(.51,'#f3ecd0');sky.addColorStop(1,'#537e62');g.fillStyle=sky;g.fillRect(0,0,W,H)
+ let sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,map?'#96b6b0':'#629bb8');sky.addColorStop(.51,'#eee5ce');sky.addColorStop(1,'#59765d');g.fillStyle=sky;g.fillRect(0,0,W,H)
  if(!map)skyline(g)
  let centerX=Math.floor(map?cx:pos[0]),centerZ=Math.floor(map?cz:pos[2]),radius=map?Math.ceil(13/zoom):10
  for(let z=centerZ-radius;z<=centerZ+radius;z++)for(let x=centerX-radius;x<=centerX+radius;x++){
@@ -73,7 +73,7 @@ function ground(g){
  {
  let shore=Math.abs(h)<.78
  if(shore&&map)a=Math.max(a,motion?2:5)
- let hue=[79,48,114,161][biome(i,k)]+(k%4)*9,L=43+sin(x*.81+z*.48)*6+R(1)*6
+ let hue=[96,53,112,151][biome(i,k)]+(k%4)*6,L=40+sin(x*.81+z*.48)*5+R(1)*5
  for(let u=0;u<a;u++)for(let v=0;v<a;v++){
  let corners=[[0,0],[1,0],[1,1],[0,1]].map(([j,l])=>{let X=x+(u+j)/a,Z=z+(v+l)/a;return [X,groundY(X,Z,k),Z]})
  let points=corners.map(([X,Y,Z])=>project(X,Math.max(0,Y),Z))
@@ -82,7 +82,7 @@ function ground(g){
  if(cover<1&&!overlay&&y>=.043&&y<2.5&&(!water||wetland)){
  let X=x+u/a,Z=z+v/a
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
- let dryHue=32+5*band,dryLight=58+band*4+shade+clamp(y*8,0,6)
+ let dryHue=29+5*band,dryLight=46+band*5+shade+clamp(y*8,0,6)
  let local=cover
  if((!forest&&!t?.kind||wetland)&&!S.w?.picked?.[i]&&!S.w?.erased?.[i]&&!cutting){
  local=growth
@@ -111,7 +111,20 @@ function ground(g){
  if(wet){let ends=cut.filter(p=>corners.every(q=>q[0]!==p[0]||q[2]!==p[2]))
  if(ends.length===2)poly(g,ends.map(p=>project(...p)),null,'#d9f3d566',1)}
  }
- }else poly(g,points,col,col,.7)
+ }else {
+ poly(g,points,col,col,.7);
+ // Stable world-space flecks, only on the cached terrain and at useful zoom.
+ if(!motion&&!overlay&&!S.w?.aftermath&&y>.045&&y<2.5&&!water&&a>=2&&(!map||zoom>.85)&&canvasResolution>.68){
+ let seed=u*41+v*79+180,amount=canvasResolution<.85?1:2;
+ for(let j=0;j<amount;j++){
+ let X=x+(u+.16+.68*R(seed+j*7))/a,Z=z+(v+.16+.68*R(seed+j*7+1))/a;
+ let q=project(X,groundY(X,Z,k)+.003,Z);if(!q)continue;
+ let green=R(seed+j*7+2)<cover,r=Math.max(.45,Math.min(2.1,(map?s:W*.66/q[2])*.012));
+ g.fillStyle=green?(j%2?'#a7b66c80':'#354d2980'):(j%2?'#c3a08090':'#5e432b80');
+ g.fillRect(q[0],q[1],r*(green?.65:1.5),r*(green?1.8:.7));
+ }
+ }
+ }
  }
  }
  if(wetland)basinMap(g,i,k,t,s)
