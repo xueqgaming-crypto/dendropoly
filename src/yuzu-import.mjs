@@ -16,62 +16,27 @@ function requestModel(){
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
-// Approved reference sheet: sampled high-frequency fur and burgundy weave.
-// Keep all original UVs, alpha, anatomy and normal maps intact.
-const furRef=Uint8Array.from(atob('1JJNXOOkR3qzdCCz/+96WZVHpP+kUKS/ejib+55iTTuJ1/JcieCng1Z00YMpVkRTv6cUvOxid3RKhnQaTURlZVMAnuBEjJJHU4wjR1B0j30AgPJlj61WMnRBPlOhqmuVfd19gLBoMlliREqksIObqsWPd6SAUDtrREqkyH2nmKp3gJKbUFBTZUeDsKTOg32Pp3eMYkdrTU13kq3Cs3d6iXqAjzhigDhucZW/sHeYfX2Sp1xHp3FKa4aVrZuqgHeDlYM+pLNrR4+nhqShtmiYboxfa7+Da1PFa3qqs4yDmzWDWaePj2J3nkGPvJhloXEmboOwlYNZgGJQnq1xfYxTMg=='),c=>c.charCodeAt(0))
+// Keep the artist-authored GLB texture and alpha data intact.
+// Do not redraw or substitute the original fur image.
 const weaveRef=Uint8Array.from(atob('YomMboBxyGh9X4aVZU1ujGh0mIZ9dMJxa4ySj4xZWXp6ZYx9mGjCpHqVkomYgFZihmV0dIZ9rZVlp4mVjJtfYoxxYoB0boyzboawj3d9dFNxdF93dICPpF9rZY+wm5JNknRfaINfj7x3aKGJeneGa5iMcWJxcVzaX3qSpImGpGuYhoBrVn10y5hlgH2wnnGAm4yAfVlxXLOzd1lxen2PfXeSnn1fX2WVzph9WapxcZuGjIODcVZlerCMiWhxqnR3g4OGg4ZiX3e8eoZ0X2uhp3SYiYl6cWJonpJ3koyDiXF3j4x9dHRiXKqqaG5ljKF9Yn2Sg4yDcVaGsGVrfWhroQ=='),c=>c.charCodeAt(0))
-const coatCache=new WeakMap()
-const limit=x=>Math.min(1,Math.max(0,x))
 function yuzuRole(m,o){
  const n=(m.name+' '+o.name).toLowerCase()
  return /pupil|cornea|iris|eye|ocul/.test(n)?'eye':/nose|mouth|tongue|teeth|tooth|gum|claw|pawpad|whisker|innerear/.test(n)?'feature':'fur'
-}
-function yuzuPixel(r,g,b,detail,role){
- const l=.299*r+.587*g+.114*b,spread=Math.max(r,g,b)-Math.min(r,g,b)
- if(role==='eye'){
-  const iris=limit((spread-12)/40)*limit((l-28)/50)*limit((235-l)/40)
-  return [r+14*iris,g+8*iris,b-9*iris]
- }
- if(role!=='fur')return [r,g,b]
- const cream=limit((l-125)/95)*limit((70-spread)/50),d=(l-108)*.075+detail*.13
- return [r+d+5+cream*3,g+d+cream*2,b+d-3+cream*6]
-}
-function coatTexture(map,role){
- if(!map?.image||role==='feature')return map
- let cache=coatCache.get(map);if(cache?.[role])return cache[role]
- try{
-  const im=map.image,w=im.width||im.naturalWidth,h=im.height||im.naturalHeight
-  if(!w||!h||w*h>16777216)return map
-  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,w,h)
-  const pixels=ctx.getImageData(0,0,w,h),p=pixels.data,original=new Uint8ClampedArray(p)
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   const i=4*(y*w+x);if(original[i+3]<10)continue
-   const a=4*(y*w+Math.max(0,x-1)),b=4*(y*w+Math.min(w-1,x+1))
-   const c=4*(Math.max(0,y-1)*w+x),d=4*(Math.min(h-1,y+1)*w+x)
-   const edge=original[a+3]>200&&original[b+3]>200&&original[c+3]>200&&original[d+3]>200
-   const sharp=k=>original[i+k]+(edge?Math.max(-10,Math.min(10,(original[i+k]-(original[a+k]+original[b+k]+original[c+k]+original[d+k])*.25)*.46)):0)
-   const grain=furRef[(Math.floor(y*.24)&15)*16+(Math.floor(x*.28)&15)]-128
-   const rgb=yuzuPixel(sharp(0),sharp(1),sharp(2),grain,role)
-   p[i]=rgb[0];p[i+1]=rgb[1];p[i+2]=rgb[2]
-  }
-  ctx.putImageData(pixels,0,0)
-  // Separate Source: cloning a Three texture alone shares its image.
-  const tex=map.clone();tex.source=new THREE.Source(canvas);tex.anisotropy=8;tex.needsUpdate=true
-  if(!cache){cache={};coatCache.set(map,cache)}cache[role]=tex;return tex
- }catch(e){console.warn('Yuzu original texture retained:',e.message);return map}
 }
 function materialize(model){
  model.traverse(o=>{
   if(!o.isMesh)return
   o.frustumCulled=false
-  const change=m=>{
-   m=m.clone();const role=yuzuRole(m,o);m.userData={...m.userData,yuzuRole:role}
-   if(m.map)m.map=coatTexture(m.map,role)
-   if(m.transparent&&m.map){m.alphaTest=Math.max(.20,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
-   if(role==='fur'&&m.roughness!==undefined){m.roughness=.88;m.metalness=0}
-   if(role==='eye'&&m.roughness!==undefined){m.roughness=.27;m.metalness=0}
-   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(1.12)
+  const change=original=>{
+   const m=original.clone(),role=yuzuRole(m,o)
+   m.userData={...m.userData,yuzuRole:role}
+   m.map=original.map
+   m.normalMap=original.normalMap
+   if(m.map)m.map.anisotropy=8
+   // Preserve original alpha cutoff for authored fur cards.
+   if(m.transparent&&m.map){m.alphaTest=Math.max(.30,m.alphaTest||0);m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide}
+   if(role==='fur'&&m.roughness!==undefined){m.roughness=.92;m.metalness=0}
+   if(role==='eye'&&m.roughness!==undefined){m.roughness=.32;m.metalness=0}
    return m
   }
   o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)
@@ -146,141 +111,6 @@ function addScarf(model,box,forward){
  bell.position.set(0,-r*1.16,r*1.03);group.add(bell)
  model.add(group);model.updateMatrixWorld(true);neck.attach(group)
 }
-// Yuzu turnaround: real RGB samples from the cream ruff, tabby and tail
-// panels. Each 8x16 sample is resampled into a tapered, alpha-cut fur ribbon.
-const guardianSwatches=[
-'sY96yamTpH5ls493tI93uJR9qYVuoXhe0LWjx6iSuZV7z7CbxqONn3lhpYFqtI52zK6bz7Kd38Sy3b+qwqCJn3phtI93vpuE17yr3sa28eDU0rKbv5qCr4x0yqqVx6WP3ca27dvO4Me23sSyza2YrIdw2Luo0bWh3MW13cKw38W089/Su5uGv5+L48u62Lyqz7Kg59PF9eba1bijq4dv3MKy59HC2b6t5c/C69bJ0LWjr4x2wqKN6NTG5M2/17uq3cW2vZyHnntmyKuX07el793S4cq62L6usJB7nHdhwKOR4sq53cW16dXJ2b+u07inoH5puZmG3cW24cq65tPG2sO00LSizbGhtpeD1r+x486/5dLE28S11LilzLGhwKWVxKiX3ci759TH5NDDzK+d1LmnuZyLqop40rqr18Cy6djN1byqvJ2Lyq6doYBsrIp1ya+f17+x38i6uJmFoYBuv6GOon9qvp+MyK6f0LSkuJiFmnZipYRxsY97sI14yq2a',
-'i2VOuo9yqHxeXkEzUjwzSjUtQSwlVTkumXJasYZqako5TjcvSDQuTTYtYkIzkmhPiGVOd1dFRzErQy8rXUI2fFVBnnBUwZJxbE9ASzUuRTErVDkulGtRrXpavItqu49xXkQ6OiklTTUsjmVNuIlovo5stIdoiWVRRjIsQi4ogVtGvY5txph1r4RlfVtIRzMsQC0oa04/uYtsy5x6t4psfV1MRC8qPiwoSTMrlW9Zyp18vpFxjWhTSzUvQi8rOyola00+v5R4xpp7nnVcVz40QjArQC4pWj8zmXNezqOGsoluYkY6PColRTErZEQ3lGpSqYJrwpd8iGVTRDArOSgkaUk8n3BWvI1vto52rIRsVz41Py0pVDsynnJYvY5wu49ztY1zhWNRPSolQy4ojmdSvo9vuo5ynXdgnnljXEE1PiokZ0o8uo1wxZp7m3RcX0U6gWBOVDowXkE1mnNcy6CCtoxxZEg7OiomcFFCZEc5hWBNt4txxZp+kW1ZQi4pOyol',
-'UkA7U0E7WEY/b1pRim9g3r2k1q+Sq39jVEE7U0E7WUZAXUlBtZyN6smvyJt7qHteVEE7WUdAV0Q9fWdb58+87c61yp18t4tuVEI9XElCfmle1L+v+uPO6cap166Q1rGXWkhCV0M9inRp6dnM++bU7s6z5sWtzKaNV0U/cFtT1si+//Tk9djA6cmv0KmOnnRbYEtDsJ6V/OrZ9NCx58Ciz6WIonZdkWlTd2Nb08C09N3I58GkvY1vnHFYimNPlW9bpI6C6NG/7MuxzJx8p3lehmBMgF5NclJDvKeb1byq6sCdypt8mnBafVtKd1ZHYEM3nIZ88OHR7MSlp3ddeVREgF5PbU9DX0Q6w7Cj/OTMz6CCj2ROg2BSe1xQZEk/Vj415dPD8c+0tYdslm1Zh2ZYak5EVj83Uzs07dTA27OXrX1jlnBebE5CUTkySDMsWEE63cCs2ayOr4RrclFEWT81RjErSTQuVj443r2m3K6Qk2tWX0I4TDQuQi4pUTs0TTgy'
-].map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)))
-let guardianFurMap
-function furCardTexture(){
- if(guardianFurMap)return guardianFurMap
- const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128
- const g=canvas.getContext('2d'),im=g.createImageData(256,128)
- // Four 64-pixel tiles: cream, warm tabby, plume and dark tabby.
- for(let tile=0;tile<4;tile++)for(let y=0;y<128;y++)for(let x=0;x<64;x++){
-  const u=(x+.5)/64,v=(y+.5)/128
-  const src=guardianSwatches[tile===3?1:tile]
-  const col=Math.min(7,Math.floor(u*8)),row=Math.min(15,Math.floor(v*16)),j=(row*8+col)*3
-  const taper=.49*Math.pow(1-v,.65),edge=Math.max(0,1-Math.abs(u-.5)/Math.max(.003,taper))
-  const strand=.70+.30*Math.sin(u*91+v*6+Math.sin(v*13)*.8)
-  const alpha=limit(edge*4)*limit(v*18+.25)*limit((1-v)*20)*strand
-  const i=(y*256+tile*64+x)*4,k=tile===3?.66:1
-  for(let c=0;c<3;c++)im.data[i+c]=src[j+c]*k*(.91+.12*Math.sin(u*124+v*2))
-  im.data[i+3]=255*alpha
- }
- g.putImageData(im,0,0)
- guardianFurMap=new THREE.CanvasTexture(canvas);guardianFurMap.colorSpace=THREE.SRGBColorSpace;guardianFurMap.anisotropy=8
- return guardianFurMap
-}
-const furSeed=n=>{let x=Math.sin(n*127.1+311.7)*43758.5453123;return x-Math.floor(x)}
-function furRegion(name,y,front,facing,side){
- // Keep the eyes, nose and muzzle clear; cheek cards point away from face.
- if(/ear/.test(name)&&y>.72)return {tile:3,length:.083,width:.021,up:true}
- if(/tail/.test(name))return {tile:2,length:.105,width:.033}
- if(/head|skull|jaw/.test(name)||y>.73&&front>.23){
-  if(facing>.38||side<.045)return null
-  return {tile:y<.82?0:1,length:.073,width:.023}
- }
- if(/neck|chest|throat/.test(name)||front>.20&&y>.37&&y<.75){
-  if(y<.30)return null
-  return {tile:0,length:.115,width:.033}
- }
- if(y>.29&&y<.82&&!/leg|paw|toe|foot|ankle/.test(name))
-  return {tile:1,length:.048,width:.022}
- return null
-}
-// Generate a limited, deterministic set of ribbons in the actual rig's bind
-// pose. Every ribbon inherits the source vertex's four skin influences.
-// No head/body replacement, billboard, new animation or new skeleton.
-function addGuardianFur(model,box,forward){
- const H=box.max.y-box.min.y,center=box.getCenter(new THREE.Vector3()),frontAxis=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward))
- if(!(H>0))return
- const bodyMeshes=[];model.traverse(o=>{
-  if(o.isSkinnedMesh&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight&&o.geometry.attributes.normal)bodyMeshes.push(o)
- })
- const material=new THREE.MeshStandardMaterial({map:furCardTexture(),color:0xffffff,roughness:.94,alphaTest:.32,side:THREE.DoubleSide,depthWrite:true})
- material.userData={yuzuRole:'fur',yuzuFurCards:true}
- let budget=1400
- for(const mesh of bodyMeshes){
-  if(budget<=0)break
-  const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material]
-  if(mats.some(m=>m.userData?.yuzuRole!=='fur'))continue
-  // Avoid decorating transparent hair card tips, but accept an opaque
-  // body stored in an alpha-tested material. Sample original UVs once.
-  const uv=mesh.geometry.attributes.uv,map=mats[0]?.map
-  let sample=null
-  if(map?.image&&uv&&mats.length===1){
-   try{
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=256
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(map.image,0,0,256,256)
-    const data=ctx.getImageData(0,0,256,256).data
-    if(map.matrixAutoUpdate)map.updateMatrix()
-    const coord=new THREE.Vector2()
-    sample=i=>{
-     coord.set(uv.getX(i),uv.getY(i));map.transformUv(coord)
-     const x=Math.max(0,Math.min(255,Math.floor(coord.x*256))),y=Math.max(0,Math.min(255,Math.floor(coord.y*256))),k=(y*256+x)*4
-     return [data[k],data[k+1],data[k+2],data[k+3]]
-    }
-   }catch{}
-  }
-  const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal,joints=geo.attributes.skinIndex,weights=geo.attributes.skinWeight
-  const world=mesh.matrixWorld,inv=world.clone().invert(),normalMatrix=new THREE.Matrix3().getNormalMatrix(world)
-  const positions=[],normals=[],uvs=[],skinIndices=[],skinWeights=[],indices=[],used=new Set(),candidates=[]
-  const v=new THREE.Vector3(),normal=new THREE.Vector3(),rel=new THREE.Vector3()
-  const component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
-  for(let i=0;i<p.count;i++){
-   let dominant=0
-   for(let k=1;k<4;k++)if(component(weights,i,k)>component(weights,i,dominant))dominant=k
-   const bone=mesh.skeleton.bones[component(joints,i,dominant)],name=(bone?.name||'').toLowerCase()
-   v.fromBufferAttribute(p,i).applyMatrix4(world);normal.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize();rel.copy(v).sub(center)
-   const y=(v.y-box.min.y)/H,front=rel.dot(frontAxis)/H,side=Math.abs(rel.x*frontAxis.z-rel.z*frontAxis.x)/H
-   const region=furRegion(name,y,front,normal.dot(frontAxis),side)
-   if(!region)continue
-   const pixel=sample?.(i)
-   if(pixel){
-    if(pixel[3]<245)continue
-    const l=.299*pixel[0]+.587*pixel[1]+.114*pixel[2]
-    if(region.tile===1&&l<95)region.tile=3
-    // Maintain the painted dark forehead and tail stripes rather than
-    // placing bright ruff hair over their original pigment.
-    if(region.tile===2&&l<80)region.tile=3
-   }else if(mats[0].alphaTest>.05)continue
-   // Spatial de-duplication avoids stacks at UV seams and dense topology.
-   const cell=H*(region.tile===0||region.tile===2?.030:.039),key=[Math.round(v.x/cell),Math.round(v.y/cell),Math.round(v.z/cell)].join(',')
-   if(used.has(key))continue;used.add(key)
-   candidates.push({i,region,priority:(region.tile===0||region.tile===2?2:region.up?3:1)+furSeed(i)})
-  }
-  candidates.sort((a,b)=>b.priority-a.priority)
-  for(const {i,region} of candidates.slice(0,budget)){
-   v.fromBufferAttribute(p,i).applyMatrix4(world);normal.fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize()
-   const direction=new THREE.Vector3(0,region.up?1:-1,0).addScaledVector(frontAxis,region.tile===1?-.65:-.16)
-   direction.addScaledVector(normal,-direction.dot(normal))
-   if(direction.lengthSq()<.0001)direction.crossVectors(normal,frontAxis)
-   if(direction.lengthSq()<.0001)continue
-   direction.normalize()
-   const sideVector=new THREE.Vector3().crossVectors(normal,direction).normalize()
-   const length=H*region.length*(.78+.39*furSeed(i+14)),width=H*region.width*(.8+.35*furSeed(i+71)),base=positions.length/3
-   for(let row=0;row<3;row++)for(const side of [-1,1]){
-    const t=row/2,point=v.clone().addScaledVector(direction,t*length).addScaledVector(normal,H*.004+length*.50*t).addScaledVector(sideVector,side*width*.5*(1-.90*t))
-    point.applyMatrix4(inv);positions.push(point.x,point.y,point.z)
-    normals.push(n.getX(i),n.getY(i),n.getZ(i))
-    uvs.push((region.tile*64+(side<0?1:63))/256,1-t)
-    for(let k=0;k<4;k++){skinIndices.push(component(joints,i,k));skinWeights.push(component(weights,i,k))}
-   }
-   indices.push(base,base+2,base+1,base+1,base+2,base+3,base+2,base+4,base+3,base+3,base+4,base+5)
-   budget--
-  }
-  if(!indices.length)continue
-  const g=new THREE.BufferGeometry()
-  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2))
-  g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinIndices,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(skinWeights,4));g.setIndex(indices);g.computeBoundingSphere()
-  const fur=new THREE.SkinnedMesh(g,material);fur.name='Yuzu reference fur cards';fur.frustumCulled=false
-  mesh.add(fur);fur.bind(mesh.skeleton,mesh.bindMatrix);fur.bindMode=mesh.bindMode;fur.normalizeSkinWeights()
- }
-}
-
 function makeActor(renderer){
  const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
  materialize(model)
@@ -288,7 +118,6 @@ function makeActor(renderer){
  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3())
  if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid guardian model bounds')
  const forward=nativeForward(model,box)
- try{addGuardianFur(model,box,forward)}catch(e){console.warn('Yuzu fur cards unavailable:',e.message)}
  addScarf(model,box,forward)
  const factor=.96/size.y,center=box.getCenter(new THREE.Vector3())
  model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z))
@@ -358,7 +187,7 @@ function nativeSurface(gl){
   vec3 light=normalize(vec3(-.45,.74,-.48)),eye=-normalize(V);
   float lambert=max(0.,dot(n,light)),rim=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
   float spec=pow(max(0.,dot(n,normalize(light+eye))),mix(42.,7.,roughness));
-  vec3 rgb=c.rgb*(.83+.35*lambert+.075*max(0.,n.y))+vec3(1.,.92,.78)*(.10*rim+.21*(1.-roughness)*spec);
+  vec3 rgb=c.rgb*(.78+.32*lambert+.07*max(0.,n.y))+vec3(1.,.92,.78)*(.075*rim+.18*(1.-roughness)*spec);
   rgb+=vec3(.95,.92,.84)*eyeDetail*.13*pow(max(0.,dot(n,normalize(light+eye))),32.);
   rgb*=1.-storm*.15;
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
@@ -374,8 +203,14 @@ function nativeSurface(gl){
   const image=tex?.image
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,!!tex?.flipY)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
-  if(image)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
-  else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]))
+  // A mapped material must never silently turn into an untextured white coat.
+  if(tex){
+   if(!image||!(image.width||image.naturalWidth)||!(image.height||image.naturalHeight))throw Error('Missing imported material image: '+(tex.name||'unnamed'))
+   for(let i=0;i<8&&gl.getError()!==gl.NO_ERROR;i++){}
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+   const error=gl.getError()
+   if(error!==gl.NO_ERROR){gl.deleteTexture(t);throw Error('Imported texture upload failed: '+error)}
+  }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]))
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
@@ -420,7 +255,6 @@ function nativeSurface(gl){
   try{
    for(const mesh of drawables){
     if(!mesh.visible)continue
-    if(mesh.material?.userData?.yuzuFurCards&&Math.hypot(o.dx,o.dz)>5.8)continue
     const g=geometry(mesh)
     gl.uniformMatrix4fv(loc.world,false,mesh.matrixWorld.elements)
     gl.activeTexture(gl.TEXTURE5)
