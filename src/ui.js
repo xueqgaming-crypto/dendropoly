@@ -36,10 +36,35 @@ soundLabel();
 if(soundEnabled)music.play().catch(()=>{});
 for(const event of ['pointerdown','keydown','touchend'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#sound'))unlockSound()},{capture:true,passive:true});
 $('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendropoly-sound',soundEnabled?'on':'off');music.autoplay=soundEnabled;if(soundEnabled)unlockSound();else {music.pause();torch(false)}weather(performance.now(),true);soundLabel()};
-function rewardEffect(claim,i,gains){
+// A short, damped impact with a rounded attack. Cache the mono sample
+// so repeated laser cycles only allocate a one-shot playback node.
+let thunkBuffer
+function harvestThunk(a){
+ if(!thunkBuffer){
+ const rate=a.sampleRate
+ thunkBuffer=a.createBuffer(1,Math.ceil(rate*.21),rate)
+ const samples=thunkBuffer.getChannelData(0)
+ let grain=0
+ for(let j=0;j<samples.length;j++){
+ const t=j/rate,attack=1-Math.exp(-t*850)
+ grain+= (1-Math.exp(-6200/rate))*(Math.random()*2-1-grain)
+ const body=.081*Math.exp(-32*t)*sin(tau*(103*t+.94*(1-Math.exp(-90*t))))
+ const knock=.037*Math.exp(-58*t)*sin(tau*263*t)+.019*Math.exp(-83*t)*sin(tau*469*t)
+ samples[j]=attack*(body+knock+.066*grain*Math.exp(-105*t))
+ }
+ }
+ const hit=a.createBufferSource()
+ hit.buffer=thunkBuffer
+ hit.connect(a.destination)
+ hit.onended=()=>hit.disconnect()
+ hit.start()
+}
+function rewardEffect(claim,i,gains,laser=false){
  try{
  const a=rewardAudio;
- if((claim||!torchVoice)&&soundEnabled&&a?.state==='running'){
+ if(laser){
+ if(soundEnabled&&!menu.open&&!document.hidden&&a?.state==='running')harvestThunk(a)
+ }else if((claim||!torchVoice)&&soundEnabled&&a?.state==='running'){
  const notes=claim?[523.25,659.25,783.99,1046.5]:[185,280,420];
  notes.forEach((f,j)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+j*(claim?.065:.035);o.type=claim?'sine':'triangle';o.frequency.setValueAtTime(f,t);if(!claim)o.frequency.exponentialRampToValueAtTime(f*.65,t+.09);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+(claim?.28:.12));o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+(claim?.3:.14))});
  }
@@ -109,9 +134,11 @@ async function send(op='sync',opts={}){
  if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
  const rewardClaim=['claim','buy'].includes(op),rewardHarvest=['harvest','gather','forage','mine'].includes(op);
  const rewardGains=rewardHarvest&&P?Object.keys(data.p.bag||{}).map(k=>[k,(data.p.bag[k]||0)-(P.bag[k]||0)]).filter(a=>a[1]>0).map(a=>'+'+a[1]+' '+a[0]).join(' · '):'';
+ const laser=op==='harvest'&&opts.beam==='harvest'
+ const completed=(data.p.harvest?.n||0)>(P?.harvest?.n||0)
  S=data;P=data.p
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
- if(!data.error&&(rewardClaim||rewardHarvest))rewardEffect(rewardClaim,opts.i,rewardGains)
+ if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
  if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
