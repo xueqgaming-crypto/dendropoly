@@ -36,7 +36,7 @@ export default {async fetch(req,env){
  if(!p.seen||now-p.seen>6000){p.seen=now;changed=true}
  if(raidStep(s,now))changed=true
  let steps=s.paused?0:Math.floor((now-s.time)/5000)
- if(steps>0){advance(s,steps);s.time+=Math.min(steps,120)*5000;changed=true}
+ if(steps>0){let count=Math.min(steps,4);advance(s,count);s.time=now-(now-s.time)%5000;changed=true}
  let error
  if(a.op==='pause'&&s.players.length===1&&!s.paused){s.paused=now;changed=true}
  if(!['join','sync','pause','resume'].includes(a.op)){
