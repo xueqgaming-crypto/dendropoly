@@ -511,6 +511,10 @@ function bakeWildlifeAppearance(){
    let subject={type,x:0,y:0,z:0,heading:0,seed:0,size:1,r:100,moving,activity,gait:phase,bakeScale:scale,bakeY:1-2*anchor};
    paint([subject],phase*160,3,0,0);
    ctx.drawImage(c,frame[0]*2,frame[1]*2);
+   // A lost context or incomplete render must never replace the working atlas.
+   let pixels=ctx.getImageData(frame[0]*2,frame[1]*2,c.width,c.height).data,visible=0;
+   for(let p=3;p<pixels.length;p+=4)if(pixels[p]>32)visible++;
+   if(visible<c.width*c.height*.008)throw Error('Empty articulated frame: '+type+' '+row+' '+i);
   }
   if(cursor<jobs.length){setTimeout(work,12);return}
   const dst=wildlifeSheet.getContext('2d');dst.clearRect(0,0,2048,2048);dst.drawImage(atlas,0,0);wildlifeAtlasVersion++;
