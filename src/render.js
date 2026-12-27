@@ -221,11 +221,14 @@ function draw(now){
  return
  }
  let sampled=performance.now()
- let dt=Math.min(.1,(now-last)/1000);last=now;frames++
- if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
+ let dt=Math.min(.1,(now-last)/1000);last=now;if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
  if(!cinema)gamepad(dt,now);travelFrame(now);if(!travel&&!choosing&&!frontierDialog)move(dt);weather(now)
  torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
+ if(drawRebirth(now))return;
+ let gravity=singularityProximity();singularityRumble(now,gravity);
+ let interval=gravity>.85?66:gravity>.55?33:gravity>.25?22:0;
+ if(interval&&now-lastGravityPaint<interval)return;lastGravityPaint=now;frames++;
  let surface=P.mode==='surface'
  if(map&&wide>.3){
  ctx.clearRect(0,0,W,H);systemView(ctx,now);return
@@ -272,7 +275,7 @@ function draw(now){
  if(P.mode!=='flight'){
  for(let q of S.crew)if(q.id!==P.id&&q.k===P.k&&q.mode==='surface'){let b=project(...q.pos);if(b)disk(ctx,b[0],b[1],7,owners[q.id])}
  }
- if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
+ if(P.mode!=='flight'){village(ctx,map,now);if(gravity<.85)fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
  if(surface){
  highlightParcel();gridOverlay(ctx)
  if(breeze>.05){
@@ -373,7 +376,7 @@ function drawUnityEvent(g,now){
  let a=w.singularity;
  if(a&&!a.done){
  let x=tx(a.center)+.5,z=tz(a.center)+.5,y=Math.max(0,surfaceY(x,z,P.k)),p=project(x,y+.45,z);
- if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.22+a.radius*.20),9,W*.48);
+ if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/p[2])*(.065+Math.sqrt(a.mass||1)*.013),3,Math.min(22,W*.025));
  drawKerrSingularity(g,X,Y,r,now);
  }
  }
@@ -426,4 +429,29 @@ function drawKerrSingularity(g,X,Y,r,now){
  g.save();g.translate(X,Y);g.rotate(P.mode==='map'?mapRoll:0);
  // Cached optical image: constant draw cost as mass and on-screen radius grow.
  g.drawImage(img,-size/2,-size/2,size,size);g.restore();
+}
+
+let lastGravityPaint=0,lastGravityBuzz=0;
+function singularityProximity(){
+ let a=S?.w?.singularity;if(!a||a.done||wide||a.choice==='rebirth')return 0;
+ let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],d=Math.hypot(x-tx(a.center)-.5,z-tz(a.center)-.5);
+ let horizon=Math.max(.25,Math.sqrt(a.mass||1)*.035);return clamp(1-(d-horizon)/8,0,1);
+}
+function singularityRumble(now,f){
+ if(f<=.05||now-lastGravityBuzz<240)return;lastGravityBuzz=now;
+ try{let pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);pad?.vibrationActuator?.playEffect('dual-rumble',{duration:210,strongMagnitude:f*f*.9,weakMagnitude:f*.65})?.catch(()=>{})}catch{}
+}
+let rebirthSending=false;
+function drawRebirth(now){
+ let a=S?.w?.singularity;if(a?.choice!=='rebirth'){rebirthSending=false;return false}
+ let f=clamp(1-(a.rebirthAt-Date.now()-offset)/16000,0,1),g=ctx,A=W/2,B=H/2;
+ g.save();g.fillStyle='#03050b';g.fillRect(0,0,W,H);
+ if(f<.67){let collapse=clamp((f-.12)/.55,0,1);
+ for(let j=0;j<260;j++){let angle=rand(j+71)*tau+collapse*3,d=Math.pow(rand(j+3),.55)*Math.max(W,H)*.68*(1-collapse)**2;
+ g.globalAlpha=(1-collapse)*(.25+.75*rand(j+12));disk(g,A+cos(angle)*d,B+sin(angle)*d,Math.max(.5,(1-collapse)*rand(j+4)*2),'#e7d8b5')}
+ g.globalAlpha=1;if(f<.25)globe(g,A,B,Math.max(3,H*.24*(1-f/.25)),P.k,true);drawKerrSingularity(g,A,B,Math.max(5,20*(1-collapse)),now);
+ }else{let u=clamp((f-.67)/.33,0,1),r=u<.35?2+sin(now*.006):Math.max(2,H*.20*((u-.35)/.65)**2);
+ if(u>.48)globe(g,A,B,r,0,true);else{let glow=g.createRadialGradient(A,B,0,A,B,22);glow.addColorStop(0,'#fff7ce');glow.addColorStop(1,'#fff7ce00');disk(g,A,B,22,glow);disk(g,A,B,r,'#fff')}}
+ g.globalAlpha=1;g.textAlign='center';g.font='15px system-ui';g.fillStyle='#e8dcc0';g.fillText(f<.2?'Beyond the valley':f<.67?'Matter returns to the singularity':f<.83?'A seed remains':'Reality reforms',A,H*.86);g.restore();
+ if(f>=1&&!busy&&!rebirthSending){rebirthSending=true;Promise.resolve(send('completeRebirth')).finally(()=>{rebirthSending=false})}return true
 }
