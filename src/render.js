@@ -372,7 +372,9 @@ function termiteSprite(phase,soldier){
  for(let side of [-1,1])for(let j=0;j<3;j++){let x=-.12+j*.24,w=sin(f+j*Math.PI+(side>0?Math.PI:0))*.20;let points=[[x,side*.16],[x-.15+w,side*.43],[x-.40+w,side*.64],[x-.30+w,side*.76]];for(let layer=0;layer<2;layer++){g.strokeStyle=layer?'#c6a173':'#513822';g.lineWidth=layer?.038:.075;g.beginPath();points.forEach(([u,v],n)=>n?g.lineTo(u,v):g.moveTo(u,v));g.stroke()}}
  oval(-.57,0,.61,.32,['#fff2d2','#d8b88a','#92704c']);
  for(let j=0;j<6;j++){let x=-1.03+j*.17,ry=.27*Math.sqrt(Math.max(.1,1-((x+.57)/.64)**2));g.strokeStyle='#a4815a80';g.lineWidth=.025;g.beginPath();g.ellipse(x,0,.07,ry,0,-Math.PI/2,Math.PI/2);g.stroke()}
- oval(.12,0,.29,.23,['#f4e3bb','#b98e5d','#705032']);oval(.49,0,soldier?.34:.27,soldier?.27:.22,soldier?['#e7af67','#a56531','#59341f']:['#f0d9ac','#bc9868','#7b5736']);
+ // Fine amber cuticle highlights are baked into the cached gait frames.
+ for(let j=0;j<6;j++){let x=-1.02+j*.16,ry=.23*Math.sqrt(Math.max(.1,1-((x+.57)/.61)**2));g.strokeStyle='#fff2cf9c';g.lineWidth=.018;g.beginPath();g.ellipse(x-.025,0,.045,ry,0,-1.1,1.1);g.stroke()}
+ oval(.12,0,.29,.23,['#fff1c9','#cda16a','#79502d']);oval(.49,0,soldier?.34:.27,soldier?.27:.22,soldier?['#ffc77b','#bb7135','#62351e']:['#f0d9ac','#bc9868','#7b5736']);
  for(let side of [-1,1]){g.strokeStyle='#71462d';g.lineWidth=.028;g.beginPath();g.moveTo(.68,side*.08);g.quadraticCurveTo(.88,side*.15,1.16+sin(f+side)*.07,side*.43);g.stroke();for(let j=0;j<8;j++){let t=j/7;oval(.68+.48*t+sin(f+side)*.07*t,side*(.08+.35*t*t),.021,.021,['#d8b27e','#99704b','#61412c'])}g.strokeStyle=soldier?'#4c2c1c':'#996840';g.lineWidth=soldier?.085:.037;g.beginPath();g.moveTo(.69,side*.09);g.quadraticCurveTo(soldier?1.02:.82,side*.21,soldier?1.12:.87,side*.025);g.stroke()}
  termiteAtlas.set(key,c);return c;
 }
