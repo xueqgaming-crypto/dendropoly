@@ -97,8 +97,8 @@ async function send(op='sync',opts={}){
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
  let landChanged=JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
- if(landChanged||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
- dirty=true;worldRevision++;terrainTiles={...data.w?.marks,...data.w?.tiles}
+ if(landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
+ dirty=true;worldRevision++;terrainTiles={...data.w?.wildGrowth,...data.w?.marks,...data.w?.tiles}
  }
  if(JSON.stringify(S?.w?.miso)!==JSON.stringify(data.w?.miso))refresh=true
  if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Yuzu created '+gifts[h.effect]+' · '+sector(h.i))}
@@ -115,7 +115,7 @@ async function send(op='sync',opts={}){
  if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
  let skew=data.now-Date.now()
  offset=before?offset+.12*(skew-offset):skew
- if(JSON.stringify(S.w?.moves)!==lastMoves){lastMoves=JSON.stringify(S.w?.moves);refresh=true}
+ if(JSON.stringify([S.w?.moves,S.w?.migration])!==lastMoves){lastMoves=JSON.stringify([S.w?.moves,S.w?.migration]);refresh=true}
  if(refresh)populate()
  if(op==='relocate'&&!data.error)tell(names[opts.v]+' moved to '+sector(opts.i))
  $('live').textContent='● Live'
