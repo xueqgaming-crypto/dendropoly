@@ -1,6 +1,6 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),cache=document.createElement('canvas'),base=cache.getContext('2d')
 canvas.before(cache);cache.style.pointerEvents='none'
-let angle=.68,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
+let angle=.68,mapTilt=Math.asin(.55),mapRoll=0,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
 const sin=Math.sin,cos=Math.cos,tau=2*Math.PI
 function resize(){let d=Math.min(devicePixelRatio,2)*quality;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
 onresize=resize;resize()
@@ -22,7 +22,8 @@ function project(x,y,z){
  let s=scale()
  if(P.mode==='map'){
  x-=cx;z-=cz
- return [(W>740?(W-245)*.5:W*.5)+(x*cos(angle)-z*sin(angle))*s,H*(W>740?.5:.37)+((z*cos(angle)+x*sin(angle))*.55-y*.835)*s,1]
+ let u=x*cos(angle)-z*sin(angle),v=(z*cos(angle)+x*sin(angle))*sin(mapTilt)-y*cos(mapTilt);
+ return [(W>740?(W-245)*.5:W*.5)+(u*cos(mapRoll)-v*sin(mapRoll))*s,H*(W>740?.5:.37)+(u*sin(mapRoll)+v*cos(mapRoll))*s,1]
  }
  x-=pos[0];y-=P.mode==='surface'?cameraY:pos[1];z-=pos[2]
  let f=z*cos(yaw)+x*sin(yaw),d=f*cos(pitch)+y*sin(pitch)
@@ -162,7 +163,7 @@ function ground(g){
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
  tree(g,A,B,Ht,Math.floor(R(j+70)*(kind==='grove'?10:8)))
  if(loss>0){
- if(progress){g.strokeStyle='#ffe4b3';g.lineWidth=1;g.beginPath();g.moveTo(A-w*.8,B-Ht*(1-loss));g.lineTo(A+w*.8,B-Ht*(1-loss));g.stroke();disk(g,A,B-Ht*(1-loss),Ht*.12,'#ffce7499',1.3)}
+ if(progress){let line=B-Ht*(1-loss);let burn=g.createLinearGradient(0,line,0,line+Math.max(3,Ht*.18));burn.addColorStop(0,'#fff3bb');burn.addColorStop(.13,'#f88d26aa');burn.addColorStop(.45,'#502015aa');burn.addColorStop(1,'#24120a00');g.fillStyle=burn;g.fillRect(A-w,line,w*2,Ht*.18);g.strokeStyle='#ffe4b3';g.lineWidth=1;g.beginPath();g.moveTo(A-w*.8,line);g.lineTo(A+w*.8,line);g.stroke()}
  g.restore()
  }
  }else {
