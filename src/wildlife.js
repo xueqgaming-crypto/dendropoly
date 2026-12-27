@@ -189,7 +189,7 @@ function fauna(g,time,map){
  if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
  if(a.born&&time<a.born)continue
- let birth=a.born?clamp((time-a.born)/1100,.06,1):1,birthScale=birth*birth*(3-2*birth)
+ let birth=a.born?clamp((time-a.born)/1100,.06,1):1,birthScale=birth*birth*(3-2*birth)*animalCutScale(a,performance.now())
  let r=(map?clamp(scale()*factor,factor*78,factor*245):Math.min(95,W*.66*factor*.6/p[2]))*birthScale
  if(a.born&&time-a.born<2100){let f=clamp((time-a.born)/2100,0,1);g.save();g.globalAlpha=(1-f)*.8;g.strokeStyle='#d8ffb4';g.lineWidth=1.4;g.beginPath();g.ellipse(p[0],p[1],Math.max(3,r*(.7+1.4*f)),Math.max(1.5,r*(.3+.5*f)),0,0,tau);g.stroke();if(!reduce)for(let j=0;j<7;j++){let q=j*2.399+f*3,rr=(.5+f)*Math.max(5,r);disk(g,p[0]+cos(q)*rr,p[1]+sin(q)*rr*.45-r*f*.8,1.3*(1-f)+.5,j%2?'#c8ffa8':'#fff1a4')}g.restore()}
  let [nx,nz]=encounter(a,time+125,future),dx=nx-x,dz=nz-z,dir=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)
@@ -223,7 +223,7 @@ function fauna(g,time,map){
  disk(g,q[0],q[1],r*1.21,'#241d1252',r*.38)
  }
  renderedAnimals=wildModels(g,list,time,map)
- if(map)visibleAnimals=list
+ beamAnimals=list;if(map)visibleAnimals=list
  for(let {X,Y,r,type,dir,moving,a,lift:y} of list){
  if(renderedAnimals){
  if(map&&Math.hypot(pointerX-X,pointerY-Y)<r*1.6+5)over={X,Y,r,a}
@@ -251,7 +251,7 @@ function fauna(g,time,map){
  }
 }
 
-let visibleAnimals=[],held=null
+let visibleAnimals=[],beamAnimals=[],held=null
 function pickAnimal(e){
  if(!S.w?.miso)return false
  let hit=visibleAnimals.filter(b=>Math.hypot(e.clientX-b.X,e.clientY-b.Y)<Math.max(18,b.r*1.65)).sort((a,b)=>Math.hypot(e.clientX-a.X,e.clientY-a.Y)-Math.hypot(e.clientX-b.X,e.clientY-b.Y))[0]
