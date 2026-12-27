@@ -79,21 +79,6 @@ function guardianView(g,time,map){
  let eating=m.meal&&time-m.meal.at<1900
  if(eating)frame=11
  let jump=f>.97?sin((f-.97)/.03*Math.PI)*r*.18:0
- if(!map&&drawGiant&&!failedGL){
- drawGiant(state,frame,facing>0,size,time)
- if(p&&p[2]>.15&&canSee(x,y,z)){
- g.save();g.strokeStyle='#ffe58fad';g.lineWidth=1.5
- for(let j=0;j<2;j++){
- let prev=null
- for(let i=0;i<=48;i++){
- let angle=i*tau/48,dist=size*(.37+j*.03),X=x+dist*sin(angle),Z=z+dist*cos(angle)
- let pt=project(X,Math.max(0,surfaceY(X,Z,P.k))+.014,Z)
- if(prev&&pt){g.beginPath();g.moveTo(...prev.slice(0,2));g.lineTo(...pt.slice(0,2));g.stroke()}prev=pt
- }}
- g.restore()
- }
- return
- }
  if(!p)return
  g.save();g.translate(X,Y)
  disk(g,0,0,r*.39,'#26361f55',r*.112)
@@ -109,7 +94,7 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- if(map){g.restore();yuzuMapMesh(g,state,time,size);g.save();g.translate(X,Y)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);let sw=catImage.naturalWidth/4;g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);let sw=catImage.naturalWidth/4;g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
