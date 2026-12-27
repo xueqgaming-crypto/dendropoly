@@ -336,7 +336,7 @@ function makeValley(){
  }
  return
  }
- let a=S.w?.erased?.[i]&&!t?.excavation&&!t?.pond&&Math.abs(h)>.25?2:t?8:4
+ let a=t?.cuts?10:S.w?.erased?.[i]&&!t?.excavation&&!t?.pond&&Math.abs(h)>.25?2:t?8:4
  cover*=S.w?.erased?.[i]?0:1-.25*stress
  function point(u,v){
  let X=x+u/a,Z=z+v/a,Y=surfaceY(x+clamp(u/a,.0001,.9999),z+clamp(v/a,.0001,.9999),k)
