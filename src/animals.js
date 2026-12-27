@@ -344,11 +344,19 @@ function wildlifeRenderer(gl){
  float light=dot(n,sun);
  float grain=fract(sin(dot(floor(model*vec3(157.,78.,179.)),vec3(2.7,1.43,8.2)))*2355.);
  float fibers=sin(model.x*197.+model.y*68.+9.*sin(model.z*6.))*sin(model.z*303.+model.y*296.);
- vec3 c=pigment*(.61+.39*max(0.,light)+.20*n.y+.132*grain+.063*fibers)+vec3(.08,.064,.037)*pow(max(0.,light),8.);
+ // Directional micro-normal and fine coat breakup, in local anatomical coordinates.
+ float fine=fract(sin(dot(floor(model*vec3(291.,193.,337.)),vec3(12.9898,78.233,37.719)))*43758.5453);
+ float clump=sin(model.x*49.+model.y*22.+4.*sin(model.z*12.));
+ vec3 micro=normalize(n+vec3(fibers*.055,(fine-.5)*.08,clump*.035));
+ light=dot(micro,sun);
+ float ambient=.52+.19*micro.y;
+ float diffuse=.53*max(0.,light);
+ vec3 c=pigment*(ambient+diffuse+.09*(grain-.5)+.07*fibers+.045*clump+.075*(fine-.5));
+ c+=vec3(.055,.039,.022)*pow(max(0.,light),5.);
  float rim=pow(1.-abs(clamp(dot(viewer,n),-1.,1.)),3.);
- c+=vec3(1.,.775,.43)*(.18+.18*grain)*rim*max(0.,light+.38);
+ c+=vec3(1.,.775,.43)*(.075+.12*grain)*rim*max(0.,light+.38);
  float gloss=1.-smoothstep(.065,.22,max(pigment.r,pigment.g));
- c+=vec3(.92,.92,.83)*(.11+.61*gloss)*pow(max(0.,dot(n,normalize(viewer+sun))),32.);
+ c+=vec3(.92,.92,.83)*(.035+.48*gloss)*pow(max(0.,dot(n,normalize(viewer+sun))),32.);
  c*=mix(vec3(.72,.79,.84),vec3(1.1,1.045,.98),smoothstep(-.85,.5,n.y));
  gl_FragColor=vec4(mix(c,vec3(.69,.74,.64),fog),1.);
  }`)
@@ -371,7 +379,7 @@ function wildlifeRenderer(gl){
  let n=0,hi=mode===2,skinN=0,ic=0
  const sprites=[]
  for(let a of list){
- if(a.sprite&&wildlifeSheet.naturalWidth){sprites.push(a);continue}
+ if(a.sprite&&wildlifeSheet.naturalWidth&&!(mode===0&&a.r>=32&&['rabbit','deer','bear','cougar','heron','fish'].includes(a.type))){sprites.push(a);continue}
  let {type,x,y,z,heading,seed,activity,moving}=a,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
  if(n>=data.length)return
