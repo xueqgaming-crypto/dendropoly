@@ -5,7 +5,7 @@ export default {async fetch(req,env){
  if(path==='/')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'no-referrer'}})
  if(Object.hasOwn(crewArt,path))return new Response(Uint8Array.from(atob(crewArt[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
  if(path==='/icon.png')return brandIcon?new Response(Uint8Array.from(atob(brandIcon),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}}):new Response('',{status:404})
- if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
+ if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'no-cache'}})
  if(path==='/air'||path==='/storm')return new Response(Uint8Array.from(atob(path==='/storm'?thunder:song),c=>c.charCodeAt(0)),{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public,max-age=86400'}})
  if(path!=='/play'||req.method!=='POST')return new Response('',{status:404})
  try{
@@ -36,7 +36,7 @@ export default {async fetch(req,env){
  if(!p.seen||now-p.seen>6000){p.seen=now;changed=true}
  if(raidStep(s,now))changed=true
  let steps=s.paused?0:Math.floor((now-s.time)/5000)
- if(steps>0){advance(s,steps);s.time+=steps*5000;changed=true}
+ if(steps>0){advance(s,steps);s.time+=Math.min(steps,120)*5000;changed=true}
  let error
  if(a.op==='pause'&&s.players.length===1&&!s.paused){s.paused=now;changed=true}
  if(!['join','sync','pause','resume'].includes(a.op)){
