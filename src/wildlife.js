@@ -20,23 +20,28 @@ function populate(){
  }
  if(!w)return
  for(let [type,kind] of Object.entries(habitats)){
- let sites=Object.keys(w.tiles).filter(i=>w.tiles[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
- if(!sites.length)continue
+ let landscape={...w.wildGrowth,...w.marks,...w.tiles},sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
+ if(!sites.length&&!Object.keys(w.migration?.[type]||{}).length)continue
  let preferred=sites.indexOf(String(w.releases?.[type]))
  if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
- for(let j=0;j<Math.min(Math.floor(w.life[type]),15);j++){
- let i=+sites[j%sites.length],l=lot(i,P.k)
- residents.push({type,x:l.x,z:l.z,seed:i*33+j+type.length,site:i,ordinal:j})
+ for(let j=0;j<Math.min(Math.floor(w.life[type]),72);j++){
+ let m=w.migration?.[type]?.[j],i=m?indexAt(m.x,m.z):+sites[j%sites.length];if(!validPlot(i))continue;let l=lot(i,P.k)
+ residents.push({type,x:m?.x??l.x,z:m?.z??l.z,seed:50000+Object.keys(habitats).indexOf(type)*1000+j,site:i,ordinal:j,migration:m,born:m?.born})
  }
  }
  for(let a of residents){
  let m=w.moves?.[a.wild?'wild'+a.seed:a.type+a.ordinal]
- if(!m||!acceptsAnimal(a.type,m.x,m.z,P.k,terrainTiles))continue
- a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at;a.born=m.born
+ if(!m||a.migration&&m.at<=(a.migration.releaseAt||0)||!acceptsAnimal(a.type,m.x,m.z,P.k,terrainTiles))continue
+ a.x=m.x;a.z=m.z;a.site=indexAt(m.x,m.z);a.moved=m.at;a.born=m.born;a.migration=null
  }
 }
 function wander(a,t){
  let {type,x,z,seed,wild}=a,phase=t*.001+seed*1.73,walk=.38*phase+sin(phase*.76)*.39
+ if(a.migration){
+ let m=a.migration,progress=clamp((t-m.at)/5000,0,1),x=(m.fromX??m.x)+(m.x-(m.fromX??m.x))*progress,z=(m.fromZ??m.z)+(m.z-(m.fromZ??m.z))*progress
+ let lift=type==='bee'?.23+.045*sin(phase*4):type==='heron'?.08:type==='rabbit'?.035*Math.abs(sin(phase*7)):type==='fish'||type==='flea'||type==='worm'?.004:0
+ return [x,z,lift]
+ }
  if(type==='worm'||type==='flea')return [x+.21*sin(walk),z+.24*cos(walk),.004]
  if(type==='bear')return [x+.31*sin(walk*.57),z+.29*cos(walk*.72),0]
  if(type==='bird')return [x+sin(phase*.33)*3.75,z+cos(phase*.33)*2.6,1.37+.18*sin(phase*2)]
@@ -56,6 +61,7 @@ function wander(a,t){
 const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
 function encounter(a,t,cache){
  let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
+ if(a.migration)return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
  for(let other of residents){
  if(other===a||other.wild&&S.w?.miso?.away?.[other.seed])continue
  let hunter=chains[other.type]===a.type
@@ -162,8 +168,9 @@ function creature(g,type,r,phase,moving){
 function fauna(g,time,map){
  let list=[],over
  const current=new Map(),future=new Map()
+ let nearResidents=residents.filter(a=>{let x=a.migration?.fromX??a.x,z=a.migration?.fromZ??a.z;return Math.hypot(x-(map?cx:pos[0]),z-(map?cz:pos[2]))<(map?Math.max(10,16/zoom):13)||a===watching})
  for(let a of residents){current.set(a,wander(a,time));future.set(a,wander(a,time+125))}
- for(let a of residents){
+ for(let a of nearResidents){
  let focus=watching&&watching.seed===a.seed&&watching.type===a.type&&time<watchUntil
  let [x,z,y,activity]=encounter(a,time,current),type=a.type,air=type==='bird'||type==='bee'
  let h=surfaceY(x,z,P.k)
@@ -172,8 +179,8 @@ function fauna(g,time,map){
  let zone=surfaceClass(x,z,P.k,terrainTiles)
  if(!air){
  if(type==='fish'||type==='heron'||type==='flea'){
- if(zone!=='water'||indexAt(x,z)!==a.site)continue
- h=terrainTiles[a.site]?.kind==='pool'?waterLevel(a.site,P.k,terrainTiles[a.site]):0
+ if(zone!=='water'||!a.migration&&indexAt(x,z)!==a.site)continue
+ let site=indexAt(x,z);h=terrainTiles[site]?.kind==='pool'?waterLevel(site,P.k,terrainTiles[site]):0
  }else if(zone!=='land')continue
  }
  if(!map&&type==='fish'&&Math.hypot(x-pos[0],z-pos[2])>3.6)continue
@@ -222,7 +229,7 @@ function fauna(g,time,map){
  }
  g.save()
  if(type==='fish'){
- let points=poolPoints(a.site)
+ let points=poolPoints(indexAt(a.migration?((a.migration.fromX??a.x)+(a.x-(a.migration.fromX??a.x))*clamp((time-a.migration.at)/5000,0,1)):a.x,a.migration?((a.migration.fromZ??a.z)+(a.z-(a.migration.fromZ??a.z))*clamp((time-a.migration.at)/5000,0,1)):a.z))
  if(points.includes(null)){g.restore();continue}
  poly(g,points);g.clip()
  g.globalAlpha=.88
