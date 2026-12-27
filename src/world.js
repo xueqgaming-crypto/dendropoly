@@ -90,6 +90,13 @@ function elevation(x,z,k,tiles){
  let y=height(x,z,k)
  if(!tiles||!inBounds(x,z))return y
  let u=Math.floor(x),v=Math.floor(z),i=indexAt(u,v),t=tiles[i]
+ // Excavated parcels share their boundary heights, allowing connected channels.
+ if(t?.excavation!=null||[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]].some(([dx,dz])=>tiles[indexAt(u+dx,v+dz)]?.excavation!=null)){
+ let ax=Math.floor(x-.5),az=Math.floor(z-.5),fx=x-ax-.5,fz=z-az-.5;
+ function delta(X,Z){if(!inBounds(X,Z))return 0;let q=tiles[indexAt(X,Z)];if(q?.excavation==null)return 0;let base=height(X+.5,Z+.5,k),floor=Math.max(-.65,base-q.excavation);return (q.flooded?floor:Math.max(.035,floor))-base}
+ let d=delta(ax,az)*(1-fx)*(1-fz)+delta(ax+1,az)*fx*(1-fz)+delta(ax,az+1)*(1-fx)*fz+delta(ax+1,az+1)*fx*fz;
+ if(!t||t.excavation!=null)return y+d;
+ }
  if(!t)return y
  if(t.yard&&Math.max(Math.abs(x-u-.5),Math.abs(z-v-.5))<=.34)return t.flat
  if(t.kind==="pool")return bankHeight(i,x,z,k,t)
@@ -184,6 +191,16 @@ function biome(i,k){
  if(valleySeed&&!k)return (Math.floor((x+18+valleySeed%5)/4)+Math.floor((z+18)/3)+valleySeed)%4
  return ((Math.floor((x-3)/4)+2*Math.floor((z-3)/4)+k)%4+4)%4
 }
+// Recompute connectivity only after edits; existing rivers and lakes act as sources.
+function connectExcavations(w,k){
+ const cells=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].excavation!=null);
+ const low=new Set(cells.filter(i=>height(tx(i)+.5,tz(i)+.5,k)-w.tiles[i].excavation<-.015));
+ const neighbors=i=>[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>[tx(i)+dx,tz(i)+dz]).filter(([x,z])=>inBounds(x,z)).map(([x,z])=>indexAt(x,z));
+ const queue=[],wet=new Set();
+ for(let i of low){if(neighbors(i).some(j=>!low.has(j)&&w.tiles[j]?.excavation==null&&height(tx(j)+.5,tz(j)+.5,k)<0)){wet.add(i);queue.push(i)}}
+ for(let n=0;n<queue.length;n++)for(let j of neighbors(queue[n]))if(low.has(j)&&!wet.has(j)){wet.add(j);queue.push(j)}
+ for(let i of cells)w.tiles[i].flooded=wet.has(i)
+}
 function canExpand(w,i,k){
  if(!validPlot(i)||w.tiles[i]||spawn.includes(i)||lot(i,k).h<=0)return false
  let x=tx(i),z=tz(i)
@@ -224,6 +241,7 @@ function milestones(p,w,num,e=p.era){
  let [n,d]=regionalTarget(p,e),district=developedDistrict(w,p),goal=['districts',district.count>=n&&district.span>=d,(terrestrialPath(p,e)?'Terrestrial expansion '+(terrestrialTier(p)+1)+' · ':'Regional network · ')+district.count+'/'+n+' developed parcels · '+district.span+'/'+d+' wide']
  if(e===6)result.unshift(goal);else result.push(goal)
  }
+ if(e===1&&p.ecoOpening)result.unshift(['soilStart',!!p.ecoRestored,'Enrich depleted soil'],['fungus',u.fungus>=1,'Establish decomposers'],['worm',u.worm>=1,'Introduce earthworms']);
  if(e<10)result.push(['health',w.health>=45,'45% health'],['data',b.data>=e*3,e*3+' data'])
  return result
 }
@@ -250,6 +268,7 @@ function groundCover(i,k,tiles,growth){
  return clamp(growth+moisture+.16*patch*growth*(1-growth),0,1)
 }
 function canopyCount(i,k,t,cover,random){
+ if(t?.excavation!=null)return 0
  if(t?.kind==='grove')return 4+(t.growth||0)
  if(t||random<=regions[biome(i,k)][4])return 0
  if(cover===1)return 7
