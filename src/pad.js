@@ -153,8 +153,10 @@ function beamObjective(now){
 }
 // A short RT tap follows the original council agenda. Holding RT remains a directed beam.
 let rtPressedAt=null,rtQueue=0,rtPulse=null,rtGuideBusy=false
-function queueRT(now){rtQueue=Math.min(20,rtQueue+1);drainRT(now)}
+let rtQueuedAt=0;
+function queueRT(now){if(busy||rtGuideBusy)return;rtQueue=1;rtQueuedAt=now;drainRT(now)}
 function drainRT(now){
+ if(rtQueue&&now-rtQueuedAt>400)rtQueue=0;
  if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
  let state={...S,p:P.k===0&&!counts(S.w,P.id).land?{...P,mode:'map'}:P},a=recommend({...state,selected:undefined})
  rtQueue--;if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}
