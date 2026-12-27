@@ -65,6 +65,7 @@ function ground(g){
  let cutting=cut?.i===i?cut:null,forming=form?.i===i?form:null
  if(S.w?.erased?.[i])cover=0;else if(cutting)cover*=1-cutting.f
  if(t&&(t.grade||t.flat!=null||t.pond||t.track||t.burrow))a=8
+ if(t?.cuts)a=10
  let wetland=kind==='pool'&&map
  let groundY=wetland?height:surfaceY
  if(wetland)cover=growth*(1-stress*.25)
