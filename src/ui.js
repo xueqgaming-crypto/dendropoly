@@ -294,6 +294,7 @@ function render(){
  }
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
  if(enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
+ let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
  if(tab==='Land')body+=harvestButton(selected)
  if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
@@ -307,6 +308,7 @@ document.onclick=e=>{
  if(!op)return
  if(op==='enterInterior')return openInterior(+v)
  if(op==='exitInterior')return closeInterior()
+ if(op==='ecologyWitness')return send(op)
  if(op==='genesis')return send('genesis')
  if(op==='menu')return escapeMenu()
  if(op==='guidebook')return openFieldGuide()
