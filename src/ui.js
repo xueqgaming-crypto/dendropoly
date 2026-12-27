@@ -289,8 +289,8 @@ function render(){
  if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
  if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
- if(unityAvailable(w,P))body='<div class="agenda"><h2>Geometric Unity</h2><p>Researchers propose a symmetrical, thirteen-node mass array. Follow the guided blueprint. Construction may replace existing parcels and the experiment is irreversible once completed.</p>'+btn('Build Geometric Unity','unityStart','','main')+'</div>'+body;
- if(w.unity?.owner===id&&!w.singularity)body='<div class="agenda"><h2>Geometric Unity · '+w.unity.nodes.length+'/13</h2><progress max="13" value="'+w.unity.nodes.length+'"></progress><p>Mass '+w.unity.mass+' · Next: '+sector(unityNext(w))+'</p>'+btn('Assemble next node','guide','','main')+btn('Abandon blueprint','unityCancel')+'</div>'+body;
+ if(unityAvailable(w,P))body='<div class="agenda"><h2>Geometric Unity</h2><p>Researchers propose a symmetrical, thirteen-node mass array. Follow the guided blueprint. Construction may replace existing parcels and the experiment is irreversible once completed.</p>'+btn('Build Geometric Unity (optional)','unityStart','','main')+'<p>Ignore this experiment to continue normal development and discover space travel.</p>'+'</div>'+body;
+ if(w.unity?.owner===id&&!w.singularity)body='<div class="agenda"><h2>Geometric Unity · '+w.unity.nodes.length+'/13</h2><progress max="13" value="'+w.unity.nodes.length+'"></progress><p>Mass '+w.unity.mass+' · Next: '+sector(unityNext(w))+'</p>'+btn('Assemble next node','unityNode',unityNext(w),'main')+btn('Abandon blueprint','unityCancel')+'</div>'+body;
  if(w.singularity&&!w.singularity.done)body='<div class="agenda"><h2>Gravitational anomaly</h2><p>Event horizon expanding · '+w.singularity.consumed+' parcels consumed.</p></div>'+body;
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
@@ -325,6 +325,7 @@ document.onclick=e=>{
  if(cinema)return watchAction(op,v)
  if(op==='guide')return follow()
  if(op==='closeSingularity'){document.getElementById('singularityPrompt')?.remove();return}
+ if(op==='unityNode')return send(op,{i:+v})
  if(['unityStart','unityCancel','singularityObserve','singularityRebirth','singularityTundra'].includes(op))return send(op,{})
  if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
