@@ -34,6 +34,80 @@ function focusPad(){
  el.classList.add('gamefocus');el.scrollIntoView({block:'nearest',inline:'nearest'})
  return el
 }
+// First-person stewardship beams use the existing authoritative world actions.
+let stewardshipBeam=null,beamNext=0,beamNotice='',beamNoticeAt=0,beamBursts=[]
+function beamRay(){
+ const eye=pos[1]+bob,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
+ for(let d=.065;d<=2.1;d+=.025){
+ let x=pos[0]+dx*d,z=pos[2]+dz*d,y=eye+dy*d
+ if(!inBounds(x,z))break
+ let i=indexAt(x,z),ground=Math.max(0,surfaceY(x,z,P.k)),t=S.w?.tiles[i]
+ let center=Math.hypot(x-tx(i)-.5,z-tz(i)-.5)
+ let built=t&&t.kind!=='plot'&&t.kind!=='pool'&&t.kind!=='trail'&&t.kind!=='bloom'
+ let height=built&&center<.29?(S.w.houses?.[i]?.cells? .45 : .25):0
+ if(y<=ground+height&&Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])<2.55)return {i,x,y:Math.max(y,ground+.015),z}
+ }
+ return null
+}
+function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotice=msg;beamNoticeAt=now;tell(msg)}}
+function operateBeam(kind,now){
+ if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05){stewardshipBeam=null;return}
+ let point=beamRay()
+ stewardshipBeam={kind,point,at:now}
+ if(now<beamNext||busy)return
+ beamNext=now+360
+ if(!point){beamHint('Aim at nearby terrain',now);return}
+ const i=point.i,t=S.w.tiles[i]
+ if(kind==='harvest'){
+ if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){beamHint('Another steward owns this parcel',now);return}
+ send('harvest',{i,salvage:salvageSite(S.w,i,P.id),beam:kind});return
+ }
+ let firstHome=P.k===0&&!counts(S.w,P.id).land
+ let a=recommend({...S,p:firstHome?{...P,mode:'map'}:P,selected:i})
+ if(!a||a.op==='wait'||a.op==='done'||a.op==='tab'){beamHint(a?.label||'Aim at an available parcel',now);return}
+ if(['buy','build','mine','claim'].includes(a.op)&&a.opts.i!==i){beamHint('Aim at a suitable parcel to '+a.label.toLowerCase(),now);return}
+ if(['stock','nursery'].includes(a.op)){
+ const hab=web[a.opts.v]?.[1]
+ if(hab&&t?.kind!==hab){beamHint('Aim at '+(plans[hab]?.[0]||hab)+' to '+a.label.toLowerCase(),now);return}
+ }
+ // Resource trades, research and ecological recovery are normal guided actions.
+ // Do not jump to another parcel or leave the first-person camera.
+ if(['fly','rescue','settle','return','walk'].includes(a.op)){beamHint(a.label+' · use the normal travel controls',now);return}
+ selected=i;dirty=true;watching=null
+ send(a.op,{...a.opts,i,guided:true,beam:kind})
+}
+function beamSuccess(kind,i){
+ if(!validPlot(i))return
+ const point=stewardshipBeam?.point
+ beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
+ if(beamBursts.length>20)beamBursts.shift()
+}
+function drawStewardshipBeam(g,now){
+ if(P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
+ const b=stewardshipBeam,active=b&&now-b.at<150
+ g.save();g.lineCap='round';g.lineJoin='round'
+ if(active){
+ let grow=b.kind==='grow',color=grow?'#9bffaf':'#ffc27b',bright=grow?'#e5ffe0':'#fff0cd'
+ let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
+ let sx=W*(grow?.72:.28),sy=H*.98,phase=now*.008
+ g.globalCompositeOperation='screen'
+ for(let j=0;j<3;j++){g.strokeStyle=color;g.globalAlpha=[.09,.22,.78][j];g.lineWidth=[22,10,2.4][j];g.beginPath();g.moveTo(sx,sy);g.quadraticCurveTo((sx+X)/2+sin(phase)*3,(sy+Y)/2,X,Y);g.stroke()}
+ g.globalAlpha=.95;g.strokeStyle=bright;g.lineWidth=1.1;g.beginPath();g.moveTo(sx,sy);g.lineTo(X,Y);g.stroke()
+ if(b.point){
+ g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),0,tau);g.stroke()
+ if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
+ }
+ g.globalCompositeOperation='source-over';g.globalAlpha=.92;g.font='bold 12px system-ui';g.textAlign='center';g.fillStyle=bright;g.fillText((grow?'DEVELOP':'HARVEST')+(b.point?' · '+sector(b.point.i):' · AIM AT TERRAIN'),W/2,H/2+28)
+ }
+ beamBursts=beamBursts.filter(a=>now-a.at<850&&a.k===P.k)
+ if(!reduce)for(let a of beamBursts){
+ let f=clamp((now-a.at)/850,0,1),color=a.kind==='grow'?'#baff8e':'#eac18a',x=a.x,z=a.z
+ g.globalAlpha=(1-f)*.85;g.strokeStyle=color;g.lineWidth=2
+ let prev=null;for(let j=0;j<=40;j++){let angle=j*tau/40,r=.07+.55*f,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz)){prev=null;continue}let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.018,zz);if(p&&prev){g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(p[0],p[1]);g.stroke()}prev=p}
+ for(let j=0;j<16;j++){let angle=j*2.399,r=.06+f*.35,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz))continue;let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.015+sin(f*Math.PI)*(.12+(j%5)*.045),zz);if(p)disk(g,p[0],p[1],clamp(2.2/p[2],1,5)*(1-f),color)}
+ }
+ g.restore()
+}
 function gamepad(dt,now,device){
  let pad=device
  if(!device){
@@ -48,7 +122,7 @@ function gamepad(dt,now,device){
  if(pad)pad=normalizedPad(pad)
  }
  if(!pad){
- hideMapPointer();
+ stewardshipBeam=null;hideMapPointer();
  if(padActive){padActive=false;focusPad();$('pad').hidden=true}
  padDown=[];padKeys={};return
  }
@@ -109,19 +183,19 @@ function gamepad(dt,now,device){
  if(press(7)){overlay=!overlay;dirty=true}
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
- padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||buttons[6],Space:buttons[2]}
+ padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
  if(typeof buildMode!=='undefined'&&buildMode){
  if(press(7))editBlock(false)
  if(press(6))editBlock(true)
  if(press(11))selectMaterial(chosen+1)
  }else{
- if(press(7))attack()
+ if(P.mode==='surface'&&!P.weapon){if(buttons[6]||buttons[7])operateBeam(buttons[6]?'harvest':'grow',now);else stewardshipBeam=null}else if(press(7))attack()
  if(press(11)&&P.mode==='surface')takeOffer()
  }
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'Start zoom out · ↑ Life  ↓ Land  ← Harvest  → Yuzu  B menus':P.mode==='surface'?'Start zoom out · B full view    LS move    RS aim    X jump    LB / RB tabs':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT develop · LT harvest · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · A click · RS rotate / zoom · D-pad menus · L3 toggle cursor · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
