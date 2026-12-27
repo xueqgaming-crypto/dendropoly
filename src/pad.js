@@ -44,7 +44,7 @@ let rhythmKind='',rhythmStep=0,cutTarget=-1,cutAt=0
 const CUT_MS=1200
 let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0,cutSerial=0
 function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/CUT_MS,0,1):0}
-function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
+function cutField(now){let f=cutProgress(now);return f>0&&cutAnchor&&!cutAnchor.animal?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
 function clearCut(){if(cutTarget!==-1){dirty=true;cutSerial++}cutTarget=-1;cutAt=0;cutAnchor=null;cutPending=false}
 function beginCut(point,now){cutSerial++;cutTarget=point.i;cutAt=now;cutAnchor={...point};cutGround=surfaceY(point.x,point.z,P.k);cutRadius=.45;cutPending=false;dirty=true}
 function beamRumble(now,impact=false){
@@ -226,13 +226,34 @@ function guideExpansion(dt,now,manual,map){
  }
  }
 }
+// The visible animal under the crosshair/cursor is the actual harvest target.
+function animalBeamPoint(ground){
+ if(P.mode==='map'&&(!mapPointerMode||!mapPointer||mapPointer.hidden||document.elementFromPoint(mapPointerX,mapPointerY)!==canvas))return null
+ let X=P.mode==='map'?mapPointerX:W/2,Y=P.mode==='map'?mapPointerY:H/2
+ let hit=null,best=Infinity
+ for(let b of beamAnimals){
+ let a=b.a;if(!a||!validPlot(indexAt(b.x,b.z))||!a.wild&&(!Number.isInteger(a.ordinal)||a.ordinal>=Math.floor(S.w.life[a.type]||0)))continue
+ let d=Math.hypot(X-b.X,Y-b.Y),radius=clamp(b.r*1.1,9,45)
+ if(d>radius||d>=best)continue
+ hit=b;best=d
+ }
+ if(!hit)return null
+ let a=hit.a,i=indexAt(hit.x,hit.z)
+ return {i,x:hit.x,y:hit.y+Math.max(.01,hit.size*.5),z:hit.z,animal:{type:a.type,ordinal:a.ordinal,wildId:a.wild?a.seed:undefined},animalKey:a.wild?'wild'+a.seed:a.type+':'+a.ordinal}
+}
+function animalCutScale(a,now){
+ let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal
+ return cutAnchor?.animalKey===key?Math.max(.035,1-cutProgress(now)*.965):1
+}
 function operateBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
+ if(kind==='harvest')point=animalBeamPoint(point)||point
  stewardshipBeam={kind,point,at:now}
  if(kind==='harvest'){
  if(!point){clearCut();return}
- if(cutTarget!==point.i||!cutAnchor)beginCut(point,now)
+ if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&cutTarget!==point.i)beginCut(point,now)
+ if(point.animal&&!cutPending)cutTarget=point.i
  // While a cut is being committed, keep its displayed tip on the submitted impact.
  if(cutPending){stewardshipBeam.point=cutAnchor;return}
  let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
@@ -247,8 +268,8 @@ function operateBeam(kind,now){
  if(kind==='harvest'){
  if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
- if(plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
- let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact})).finally(()=>{if(cutTarget===i&&cutSerial===serial){cutPending=false;cutAt=performance.now();dirty=true}});return
+ if(!point.animal&&plan.stress>=4&&!salvage)beamHint('Depleted · RT renew the land or aim LT at fresh terrain',now)
+ let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact,animal:cutAnchor.animal})).finally(()=>{if(cutSerial===serial){clearCut();dirty=true}});return
  }
  let firstHome=P.k===0&&!counts(S.w,P.id).land
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
