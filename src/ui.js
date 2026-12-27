@@ -142,7 +142,7 @@ async function send(op='sync',opts={}){
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
- let landChanged=JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
+ let landChanged=JSON.stringify(S?.w?.erased)!==JSON.stringify(data.w?.erased)||JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
  if(landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
  dirty=true;worldRevision++;terrainTiles={...data.w?.wildGrowth,...data.w?.marks,...data.w?.tiles}
  }
