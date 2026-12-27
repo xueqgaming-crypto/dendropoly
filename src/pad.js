@@ -135,6 +135,7 @@ function beamObjective(now){
  return {kind:'harvest',button:'LT',label:resource?'Collect '+resource:'Reclaim materials',detail:reason,i:sites[0]?.i}
  }
  if(!a)return null
+ if(['ecologyPrompt','genesisPrompt'].includes(a.op))return objectiveCache={kind:'prompt',button:'RT',label:a.label,detail:a.why,action:a};
  if((['buy','build','part'].includes(a.op)&&!reserve)||(a.op==='next'&&P.beamHarvestEra!==P.era))return objectiveCache=harvest('Supply your next development')
  let resource=(a.why||a.label).match(/Need \d+ (seed|wood|food|ore|water)\b/)?.[1]
  if(resource&&['wait','forage','swap','mine'].includes(a.op)&&!(P.flow?.[resource]>0))return objectiveCache=harvest(a.why||a.label,resource)
@@ -160,6 +161,7 @@ function drainRT(now){
  if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
  let state={...S,p:P.k===0&&!counts(S.w,P.id).land?{...P,mode:'map'}:P},a=recommend({...state,selected:undefined})
  rtQueue--;if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}
+ if(['ecologyPrompt','genesisPrompt'].includes(a.op)){rtQueue=0;openProgressPrompt(a.op);return}
  if(a.op==='next'&&frontierDue(P,S.w,S.colonies.length)){rtQueue=0;openSpaceDecision();return}
  if(['fly','rescue','settle','return','walk','tab'].includes(a.op)){rtQueue=0;beamHint(a.label,now);return}
  let opts={...a.opts,guided:true},kind='grow',target=opts.i
@@ -323,6 +325,7 @@ function operateBeam(kind,now){
  let state={...S,p:firstHome?{...P,mode:'map'}:P}
  // Get the campaign's next milestone independently of the currently aimed parcel.
  let goal=beamObjective(now),a=recommend({...state,selected:undefined})
+ if(['ecologyPrompt','genesisPrompt'].includes(a?.op)){openProgressPrompt(a.op);return}
  if(a?.op==='next'&&frontierDue(P,S.w,S.colonies.length)){openSpaceDecision();return}
  // A manually aimed RT is always a land-claim action on eligible open ground.
  if(!t&&(!rtSteering||expansionAssist?.i===i)&&(!firstHome||i===spawn[P.id])){
