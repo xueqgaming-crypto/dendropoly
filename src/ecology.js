@@ -66,7 +66,7 @@ function disperseWildlife(w,k,day,at){
  groups[j]={...next,fromX:x,fromZ:z,at,releaseAt:old.releaseAt||0,born:old.born}
  // Seed dispersal, soil aeration and nutrient deposition create neutral wild habitats.
  let i=indexAt(next.x,next.z)
- if(!validPlot(i)||w.tiles[i]||w.marks?.[i]||spawn.includes(i)||strain(w,i)>=3)continue
+ if(!validPlot(i)||w.erased?.[i]||w.tiles[i]||w.marks?.[i]||spawn.includes(i)||strain(w,i)>=3)continue
  let zone=surfaceClass(next.x,next.z,k,tiles)
  if(zone!=='land')continue
  let kind=['deer','bear','worm','cougar'].includes(type)?'grove':['rabbit','bee','cat','heron'].includes(type)?'bloom':null
