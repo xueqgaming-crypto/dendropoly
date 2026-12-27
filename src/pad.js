@@ -72,17 +72,17 @@ function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotic
 let objectiveCache=null,objectiveKey='',objectiveAt=0
 function beamObjective(now){
  if(!S?.w||!P)return null
- let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,Math.floor(pos[0]*2),Math.floor(pos[2]*2),P.spaceChoice].join(':')
+ let key=[P.seq,S.day,P.k,P.era,P.beamReserve,P.beamHarvestEra,P.mode,Math.floor((P.mode==='map'?cx:pos[0])*2),Math.floor((P.mode==='map'?cz:pos[2])*2),P.spaceChoice].join(':')
  if(objectiveCache&&objectiveKey===key&&now-objectiveAt<900)return objectiveCache
  objectiveAt=now;objectiveKey=key
  let w=S.w,first=P.k===0&&!counts(w,P.id).land,state={...S,p:first?{...P,mode:'map'}:P}
  let a=recommend({...state,selected:undefined}),reserve=P.beamReserve??3
  let own=Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===P.id||S.crew[w.tiles[i].id]?.shared)
- let dist=i=>Math.hypot(tx(i)+.5-pos[0],tz(i)+.5-pos[2])
+ let origin=P.mode==='map'?[cx,cz]:[pos[0],pos[2]],dist=i=>Math.hypot(tx(i)+.5-origin[0],tz(i)+.5-origin[1])
  let nearest=arr=>arr.sort((a,b)=>dist(a)-dist(b))[0]
  function harvest(reason,resource){
  let sites=[]
- for(let x=Math.floor(pos[0])-5;x<=Math.floor(pos[0])+5;x++)for(let z=Math.floor(pos[2])-5;z<=Math.floor(pos[2])+5;z++){
+ for(let x=Math.floor(origin[0])-5;x<=Math.floor(origin[0])+5;x++)for(let z=Math.floor(origin[1])-5;z<=Math.floor(origin[1])+5;z++){
  if(!inBounds(x,z))continue
  let i=indexAt(x,z),t=w.tiles[i]
  if(t&&!own.includes(i)||strain(w,i)>=4&&!salvageSite(w,i,P.id))continue
@@ -113,8 +113,8 @@ function beamObjective(now){
  return objectiveCache={kind:'grow',button:'RT',label:a.label,detail:a.why,i:a.opts?.i,action:a}
 }
 function introduceAtBeam(kind,now){
- if(!S.w||P.mode!=='surface'||buildMode||P.weapon||travel||choosing||menu.open||lift>.05)return
- let point=beamRay();stewardshipBeam={kind,point,at:now}
+ if(!S.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
+ let point=P.mode==='map'?mapBeamPoint():beamRay();stewardshipBeam={kind,point,at:now}
  if(busy||now<beamNext)return
  beamNext=now+500
  if(!point){beamHint('Aim at nearby habitat',now);return}
@@ -199,25 +199,61 @@ function beamSuccess(kind,i,species){
  beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
  if(beamBursts.length>20)beamBursts.shift()
 }
+// One continuous, low-profile sense meter. The strongest signal is the next campaign action.
+const senseChannels=[
+ ['harvest','LT','RECLAIM','#ffc27b'],['grow','RT','BUILD','#9bffaf'],
+ ['flora','LB','SEED','#b8ed73'],['fauna','RB','WILDLIFE','#92dfff']
+]
+let senseLevels=[0,0,0,0],senseLast=0
+function balanceSignal(goal){
+ let reserve=P.beamReserve??3,w=S.w,life=w?.life||{},b=P.bag||{},kind=goal?.kind
+ let scores=[.10+(6-reserve)/6*.24,.10+reserve/6*.23,.12,.12]
+ if(!w)return scores
+ let available=v=>!missing(w,v)&&(b[web[v][4]]||0)>=web[v][3]&&(life[v]||0)<1
+ if(counts(w,P.id).land){
+ scores[2]+=.16*Number(['fungus','worm','oak','clover','bee','algae','flea'].some(available))
+ scores[3]+=.16*Number(['rabbit','deer','fish','heron','cat','cougar','bear'].some(available))
+ }
+ // Secondary signals indicate opportunities, not competing mandatory quests.
+ if(kind==='wait'||kind==='travel'||!kind)scores=scores.map(x=>x*.58)
+ else if(kind==='harvest'||kind==='grow'||kind==='flora'||kind==='fauna'){
+ let j=senseChannels.findIndex(c=>c[0]===kind);scores[j]=1
+ }
+ return scores
+}
+function drawBalanceSense(g,now){
+ let o=beamObjective(now),levels=balanceSignal(o),dt=senseLast?clamp((now-senseLast)/1000,0,.1):.016;senseLast=now
+ for(let j=0;j<4;j++)senseLevels[j]+=(levels[j]-senseLevels[j])*(1-Math.exp(-dt*9))
+ let width=Math.min(344,W-28),gap=6,cell=(width-gap*3)/4,left=(W-width)/2,yy=H*.84
+ if(P.mode==='map')left=Math.max(14,((W>740?W-245:W)-width)/2)
+ let xx=left+width/2,main=senseChannels.findIndex(c=>c[0]===o?.kind)
+ g.save();g.globalAlpha=1;g.textAlign='center';g.lineWidth=1
+ g.fillStyle='#0b211cbb';g.beginPath();g.roundRect(left-8,yy-23,width+16,53,12);g.fill()
+ for(let j=0;j<4;j++){
+ let [kind,button,label,color]=senseChannels[j],x=left+j*(cell+gap),v=senseLevels[j],focus=j===main,pulse=reduce?1:.83+.17*sin(now*.006)
+ g.fillStyle='#ecf4dc24';g.beginPath();g.roundRect(x,yy,cell,7,3.5);g.fill()
+ if(focus){g.shadowColor=color;g.shadowBlur=reduce?0:12*pulse}
+ g.fillStyle=color;g.globalAlpha=focus?pulse:.42;g.beginPath();g.roundRect(x,yy,Math.max(3,cell*v),7,3.5);g.fill();g.shadowBlur=0;g.globalAlpha=1
+ g.font=(focus?'bold ':'600 ')+'12px system-ui';g.fillStyle=focus?color:'#a2b3a7';g.fillText(button,x+cell/2,yy-7)
+ g.font='9px system-ui';g.fillStyle=focus?'#eff8e5':'#9eafa4';g.fillText(label,x+cell/2,yy+20,cell)
+ if(focus){g.strokeStyle=color;g.globalAlpha=.38*pulse;g.beginPath();g.roundRect(x-3,yy-19,cell+6,43,7);g.stroke();g.globalAlpha=1}
+ }
+ // A tiny in-world glimmer retains aim guidance without a quest box or text.
+ if(main>=0&&o?.i!=null&&validPlot(o.i)){
+ let x=tx(o.i)+.5,z=tz(o.i)+.5,p=project(x,Math.max(0,surfaceY(x,z,P.k))+.05,z),color=senseChannels[main][3]
+ if(p&&p[0]>20&&p[0]<W-20&&p[1]>45&&p[1]<H*.79){
+ let r=reduce?5:6+2*sin(now*.004);g.strokeStyle=color;g.globalAlpha=.55;g.beginPath();g.arc(p[0],p[1],r,0,tau);g.stroke()
+ }else if(P.mode==='surface'){let a=Math.atan2(x-pos[0],z-pos[2])-yaw,side=Math.sign(sin(a))||1;g.fillStyle=color;g.globalAlpha=.8;g.beginPath();let X=xx+side*(width/2+8);g.moveTo(X+side*5,yy+3);g.lineTo(X-side*2,yy-2);g.lineTo(X-side*2,yy+8);g.fill()}
+ }
+ g.globalAlpha=1
+ if(main<0){g.font='10px system-ui';g.fillStyle='#a9c3b1';g.fillText(o?.kind==='travel'?'START · Explore':'World growing',xx,yy-30)}
+ g.restore()
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const b=stewardshipBeam,active=b&&now-b.at<150
  g.save();g.lineCap='round';g.lineJoin='round'
- if(padActive&&P.mode==='surface'){
- let o=beamObjective(now),reserve=P.beamReserve??3,xx=W/2,yy=H*.79
- if(o){
- let color=({grow:'#baff9a',harvest:'#ffc27b',flora:'#b8ed73',fauna:'#92dfff',travel:'#e7e3c5',wait:'#d0dfc9'})[o.kind],width=Math.min(W-24,460)
- g.fillStyle='#132a23ed';g.beginPath();g.roundRect(xx-width/2,yy-28,width,76,12);g.fill()
- g.textAlign='center';g.fillStyle=color;g.font='bold 13px system-ui';g.fillText((o.button?o.button+'  ·  ':'')+o.label,xx,yy-7,width-20)
- g.font='12px system-ui';g.fillStyle='#e1eed8';g.fillText((o.i!=null?'Sector '+sector(o.i)+' · ':'')+(o.detail||'Follow the marked terrain'),xx,yy+12,width-20)
- for(let j=0;j<6;j++){g.fillStyle=j<reserve?'#bbef91':'#425b47';g.beginPath();g.roundRect(xx-76+j*26,yy+29,22,5,3);g.fill()}
- if(o.i!=null&&validPlot(o.i)){
- let x=tx(o.i)+.5,z=tz(o.i)+.5,p=project(x,Math.max(0,surfaceY(x,z,P.k))+.18,z),on=p&&p[0]>30&&p[0]<W-30&&p[1]>70&&p[1]<H*.72
- if(on){g.strokeStyle=color;g.lineWidth=2;g.globalAlpha=.8;g.beginPath();g.arc(p[0],p[1],16+3*sin(now*.004),0,tau);g.stroke();g.fillStyle=color;g.font='bold 12px system-ui';g.fillText(o.button,p[0],p[1]-24);g.globalAlpha=1}
- else{let a=Math.atan2(x-pos[0],z-pos[2])-yaw,side=Math.sign(sin(a));g.fillStyle=color;g.font='bold 12px system-ui';g.fillText((side<0?'‹ Turn left':'Turn right ›')+' · '+Math.round(Math.hypot(x-pos[0],z-pos[2])*20)+' m',xx,yy-40)}
- }
- }
- }
+ if(padActive)drawBalanceSense(g,now)
 
  if(active){
  let grow=b.kind!=='harvest',color=({grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=grow?'#e5ffe0':'#fff0cd'
@@ -286,7 +322,7 @@ function gamepad(dt,now,device){
  if(!padWalk)padMenu('Explore')
  padDown=buttons;return
  }
- let lifeShoulders=P.mode==='surface'&&!buildMode&&!P.weapon
+ let lifeShoulders=(P.mode==='surface'||map&&!wide&&!!mapBeamPoint())&&!buildMode&&!P.weapon
  if(padWalk&&(press(8)||!lifeShoulders&&(press(4)||press(5))))padWalk=false
  if(padWalk){
  if(press(12))padMenu('Life')
@@ -319,7 +355,7 @@ function gamepad(dt,now,device){
  if(v){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
- if((buttons[6]||buttons[7])&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
+ if((buttons[6]||buttons[7])&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
  padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
@@ -334,7 +370,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT develop · LT cut · RS rotate / zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT/LT build/cut · LB/RB life · RS zoom · A select · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
