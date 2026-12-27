@@ -105,7 +105,7 @@ function actCore(s,p,a,now){
  function tile(){check(validPlot(i),'Select land');return lot(i,p.k)}
  function access(){check(t&&(t.id===p.id||s.players[t.id].shared),'Select a cooperative or owned parcel')}
  if(op==='sync')return
- if(op==='spaceChoice'){check(w&&p.era>=5&&['accepted','later'].includes(v),'Reach the technological frontier first');p.spaceChoice=v;return}
+ if(op==='spaceChoice'){check(w&&p.era>=5&&['accepted','later'].includes(v),'Reach the technological frontier first');if(v==='later')p.groundPromptAt=Math.min(terrestrialStages.length+1,terrestrialTier(p)+3);p.spaceChoice=v;return}
  if(w?.houses?.[i]&&['earth','land','build'].includes(op))check(false,'Remove the building plot first')
  if(op==='homestead'){
  check((m==='map'||m==='surface')&&w&&tile()&&t?.id===p.id,'Select your own parcel')
@@ -330,6 +330,10 @@ function actCore(s,p,a,now){
  let e=p.era,num=Object.values(s.worlds).filter(y=>counts(y,p.id).land).length
  let blocked=milestones(p,w,num).filter(x=>!x[1])
  check(e<10&&!blocked.length,'Still needed · '+blocked.map(x=>x[2]).join(', '))
+ if(terrestrialPath(p)){
+ check(regionalTarget(p),'Continue developing your living world')
+ pay({data:e*3});credit(p,{wood:18,seed:12,food:10,ore:8,water:8});p.groundTier=terrestrialTier(p)+1;p.coins=Math.min(500,p.coins+10);return
+ }
  if(e===5&&!p.launched)check(p.spaceChoice==='accepted','Choose whether to pursue the technological frontier')
  pay({data:e*3});credit(p,grants[e]);p.era++;break}
  case 'part':check(c.port&&p.era>=6&&parts.includes(v)&&!p.parts.includes(v),'Orbital dock required');pay(shipTask(p,v).cost)
