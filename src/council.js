@@ -10,6 +10,7 @@ function recommend({p,w,colonies,day,selected}){
  if(Math.hypot(...target(i).map((x,j)=>x-p.pos[j]))<12)return step('Land on '+planet(i).name,'land')
  return p.parts.includes('Navigator')&&b.power>=2?step('Autopilot · 2 power','auto'):wait('Fly toward the beacon')
  }
+ if(p.ecoOpening&&!p.ecoRestored&&k===0)return step('Enrich the barren soil','soilStart',{},'Restore nutrients and establish your first parcel');
  if(p.mode==='surface'&&!c?.land){
  let scanned=p.scans[k+'-'+Math.floor(p.pos[0])+'-'+Math.floor(p.pos[2])]
  return !scanned?step('Survey landing site','scan'):b.wood>=(p.parts.includes('Seed bank')?3:8)?step('Found colony','settle'):step('Return home for wood','rescue')
@@ -83,6 +84,7 @@ function recommend({p,w,colonies,day,selected}){
  return need({[r]:n})||step('Introduce '+name,'stock',{v},n+' '+r+' · '+web[v][5])
  }
  if(!c.land)return construct('grove')
+ if(e===1&&p.ecoOpening){if(u.fungus<1)return introduce('fungus');if(u.worm<1)return introduce('worm');if(!c.grove)return construct('grove');if(u.oak<1)return introduce('oak');if(!c.bloom)return construct('bloom');if(u.clover<1)return introduce('clover');if(u.rabbit<1)return introduce('rabbit');if(u.deer<1)return introduce('deer');if(!c.pool)return construct('pool');if(u.algae<1)return introduce('algae');}
  if(w.raids[p.id])return step('Defend in Rivalry','tab',{v:'Rivalry'})
  let goals=milestones(p,w,colonies.length),todo=goals.filter(x=>!x[1]).map(x=>x[0])
  if(frontierDue(p,w,colonies.length))return step('A new frontier','next',{},'Decide the future of your civilization')
