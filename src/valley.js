@@ -3,7 +3,7 @@ const valley=document.createElement('canvas')
 cache.before(valley);valley.style.pointerEvents='none';valley.hidden=true
 let renderer,failedGL=false,worldRevision=0,cameraY=0,stepPhase=0
 function makeValley(){
- const gl=valley.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'})
+ const gl=valley.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})
  if(!gl)throw Error('No WebGL context')
  const normals=gl.getExtension('OES_standard_derivatives')
  const shader=(kind,src)=>{
