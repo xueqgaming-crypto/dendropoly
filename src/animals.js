@@ -387,7 +387,7 @@ function wildlifeRenderer(gl){
  let n=0,hi=mode===2||mode===3,skinN=0,ic=0
  const sprites=[]
  for(let a of list){
- if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2&&a.r<(mode===1?19:24)){sprites.push(a);continue}
+ if(a.sprite&&wildlifeSheet.naturalWidth&&mode!==2&&(externalWildlifeSkins.has(a.type)||a.r<(mode===1?19:24))){sprites.push(a);continue}
  let {type,x,y,z,heading,seed,activity,moving}=a,materialID=type==='fish'?2:type==='heron'||type==='bird'?1:['bee','insects','flea'].includes(type)?3:0,k=a.size||animalSize[type],c=cos(heading)*k,s=sin(heading)*k
  function put(X,Y,Z,u,v,w,d,e,f,h,i,j,col){
  if(n+15>data.length)return
@@ -517,7 +517,7 @@ function bakeWildlifeAppearance(){
    if(visible<c.width*c.height*.008)throw Error('Empty articulated frame: '+type+' '+row+' '+i);
   }
   if(cursor<jobs.length){setTimeout(work,12);return}
-  const dst=wildlifeSheet.getContext('2d');dst.clearRect(0,0,2048,2048);dst.drawImage(atlas,0,0);wildlifeAtlasVersion++;
+  const dst=wildlifeSheet.getContext('2d');for(const [type,rows] of Object.entries(wildlifeFrames)){if(externalWildlifeSkins.has(type))continue;for(const row of rows)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);dst.clearRect(x,y,w,h);dst.drawImage(atlas,x,y,w,h,x,y,w,h)}}wildlifeAtlasVersion++;
  }catch(e){cursor=jobs.length;console.warn('Wildlife appearance bake retained fallback:',e.message)}finally{if(cursor>=jobs.length)gl.getExtension('WEBGL_lose_context')?.loseContext()}}
  setTimeout(work,0);
 }

@@ -5,6 +5,20 @@ const wildlifeSheet=document.createElement('canvas')
 wildlifeSheet.width=wildlifeSheet.height=2048
 wildlifeSheet.naturalWidth=0
 let wildlifeAtlasVersion=0
+// Approved, externally authored model bakes override the procedural fallback by species.
+const externalWildlifeSkins=new Set()
+function loadExternalWildlifeSkins(){
+ for(const [type,rows] of Object.entries(wildlifeFrames)){
+  const img=new Image();img.onload=()=>{
+   if(img.naturalWidth!==2048||img.naturalHeight!==2048)return;
+   const check=document.createElement('canvas');check.width=check.height=2048;
+   const c=check.getContext('2d',{willReadFrequently:true});c.drawImage(img,0,0);
+   for(const row of rows)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2),p=c.getImageData(x,y,w,h).data;let count=0;for(let i=3;i<p.length;i+=4)if(p[i]>32)count++;if(count<w*h*.008)return;}
+   const dst=wildlifeSheet.getContext('2d');for(const row of rows)for(const frame of row){const [x,y,w,h]=frame.map(n=>n*2);dst.clearRect(x,y,w,h);dst.drawImage(img,x,y,w,h,x,y,w,h)}
+   externalWildlifeSkins.add(type);wildlifeAtlasVersion++;
+  };img.src='/wildlife-'+type;
+ }
+}
 function paintOrganism(g,type,row,phase){
  const t=phase*Math.PI*2,move=row===1||row===2||type==='cougar'&&row===3,run=row===2,feed=row===3,rest=row===4
  const colors={rabbit:['#795034','#bb8e60','#ead7b4'],deer:['#714021','#b8783f','#f2d5a0'],bear:['#35231c','#825536','#bd8953'],cougar:['#85512d','#c8935e','#f3d9af'],heron:['#324557','#829eb1','#e8edf0'],fish:['#355b54','#789b83','#e7cf91']}
@@ -64,6 +78,7 @@ function paintOrganism(g,type,row,phase){
   const [x,y,w,h]=rows[row][i].map(n=>n*2);g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();g.scale(w/100,h/100);paintOrganism(g,type,row,i/rows[row].length);g.restore()
  }
  wildlifeSheet.naturalWidth=2048
+ loadExternalWildlifeSkins()
 }
 const wildlifeStates={
  rabbit:['idle','walk','run','eat','rest','hop'],
