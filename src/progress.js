@@ -3,13 +3,14 @@ function agenda(){
  advice=recommend({...S,selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
  let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[]
- return '<div class="agenda"><small>Era '+e+' / 10 · '+eras[e-1]+'</small><progress max="'+(goals.length||1)+'" value="'+goals.filter(x=>x[1]).length+'"></progress>'+
+ return '<div class="agenda"><small>'+(terrestrialPath(P)?'Terrestrial development · Stage '+(terrestrialTier(P)+1):'Era '+e+' / 10 · '+eras[e-1])+'</small><progress max="'+(goals.length||1)+'" value="'+goals.filter(x=>x[1]).length+'"></progress>'+
  (why?'<p>'+why+'</p>':'')+(['wait','done'].includes(op)?'<b>'+label+'</b>':btn(label+(['buy','build','mine'].includes(op)?' · '+sector(opts.i):''),'guide','','main'))+
  (tab==='Era'||P.mode==='flight'||!S.w||!counts(S.w,P.id).land&&P.mode==='surface'?'':btn('View tech tree →','tab','Era'))+'</div>'
 }
 function techTree(){
  let s=btn('← Return to development','tab','Land','main')+agenda()+'<small>Civilization · '+P.pop+' people</small><h1>Valley journal</h1>'+fieldPlate()+'<p>Each era reveals new projects. Complete these goals to advance.</p>'
  let goals=milestones(P,S.w,S.colonies.length)
+ if(terrestrialPath(P))s+='<h2>Homeworld development</h2><p>Completed regional stages: '+terrestrialTier(P)+'. Continue expanding at your own pace.</p>'+btn('Reconsider space exploration','spaceDecision')
  s+=goals.map(([v,ok,label])=>'<div class="goal">'+(ok?'✓ ':'○ ')+label+'</div>').join('')
  s+='<p>Current health '+S.w.health+'% · '+P.bag.data+' data · '+S.colonies.length+' world'+(S.colonies.length===1?'':'s')+'</p>'
  for(let j=1;j<=P.era;j++){
