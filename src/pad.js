@@ -462,16 +462,18 @@ function drawCutDebris(g,now,X,Y,bright,color){
  let f=cutProgress(now),p=demolition?demolitionField(demolition,f):cutAnchor;if(!p)return;
  if(!reduce&&now-lastCutParticle>45){lastCutParticle=now;emitBurnBits(p,now)}
  g.save();g.globalCompositeOperation='screen';
- let radius=22+f*12,flare=g.createRadialGradient(X,Y,0,X,Y,radius);
+ let projection=project(p.x,p.y,p.z),visual=clamp((P.mode==='map'?scale():W*.66/Math.max(.15,projection?.[2]||1))/85,.35,2.8);
+ let radius=(14+f*15)*visual,flare=g.createRadialGradient(X,Y,0,X,Y,radius);
  flare.addColorStop(0,'#ffffff');flare.addColorStop(.12,'#fffacb');flare.addColorStop(.32,'#ffbd48cc');flare.addColorStop(.62,'#f34e1266');flare.addColorStop(1,'#ff330000');
  g.globalAlpha=.9;g.fillStyle=flare;g.fillRect(X-radius,Y-radius,radius*2,radius*2);
  if(!reduce)for(let j=0;j<7;j++){
- let a=j*2.399+now*.004,rr=5+rand(j+Math.floor(now/85))*13;
+ let a=j*2.399+now*.004,rr=(5+rand(j+Math.floor(now/85))*13)*visual;
  let xx=X+cos(a)*rr,yy=Y+sin(a)*rr*.43;
  g.globalAlpha=.45+.35*rand(j+77);g.strokeStyle=j%2?'#ff952d':'#fff4ba';g.lineWidth=1+rand(j)*1.5;
- g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6,xx+cos(a)*4,yy-12-rand(j+9)*11);g.stroke();
+ g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6*visual,xx+cos(a)*4*visual,yy-(12+rand(j+9)*11)*visual);g.stroke();
  }
- g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,9,-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore()
+ g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,Math.max(5,9*visual),-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore();
+ if(cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText('ERASURE '+percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
 }
 function drawCutParticles(g,now){
  cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life);if(reduce)return;
@@ -687,8 +689,9 @@ function gamepad(dt,now,device){
  if(press(10)){mapPointerMode=!mapPointerMode;if(!mapPointerMode)hideMapPointer();else{mapPointerMoved=true;updateMapPointer(0,0,dt)}}
  let overPanel=mapPointerMode&&mapPointer&&!mapPointer.hidden&&panel.contains(document.elementFromPoint(mapPointerX,mapPointerY))
  if(overPanel&&v){panel.scrollTop+=v*dt*620;updatePointerHover()}
- if(u&&!wide&&!overPanel){angle+=u*dt*1.8;dirty=true}
- if(v&&!overPanel){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
+ if(u&&!overPanel){if(wide)orbitYaw+=u*dt*1.8;else angle+=u*dt*1.8;dirty=true}
+ if(v&&!overPanel&&buttons[11]){if(wide)orbitTilt=clamp(orbitTilt+v*dt,-Math.PI/2,Math.PI/2);else mapTilt=clamp(mapTilt+v*dt,.22,Math.PI/2);dirty=true}
+ if(v&&!overPanel&&!buttons[11]){if(wide>0||zoom<=.501&&v>0){if(!wide)focusWorld=P.k;wide=clamp(wide+v*dt*.72,0,1);dirty=true}else{zoom=clamp(zoom-v*dt,.5,2.5);dirty=true}}
  if(press(2)){tab='Build';padIndex=0;render()}
  if(press(3)){tab='Life';padIndex=0;render()}
  if((buttons[6]||rtHeld)&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
@@ -706,7 +709,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface')send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT long-range cut · LB/RB life · RS zoom/scroll · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT tap guide / hold beam · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · LT harvest · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · LT long-range cut · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
