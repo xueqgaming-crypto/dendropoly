@@ -19,8 +19,9 @@ function populate(){
  for(let i=0;i<6;i++)if(visiting(w,i))residents.push({type:'bird',x:8.65,z:8.6,seed:i,wild:true})
  }
  if(!w){animalTurns.clear();return}
+ let landscape={...w.wildGrowth,...w.marks,...w.tiles};
  for(let [type,kind] of Object.entries(habitats)){
- let landscape={...w.wildGrowth,...w.marks,...w.tiles},sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
+ let sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
  if(!sites.length&&!Object.keys(w.migration?.[type]||{}).length)continue
  let preferred=sites.indexOf(String(w.releases?.[type]))
  if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
@@ -68,7 +69,7 @@ const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
 function encounter(a,t,cache){
  let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
  if(a.migration&&!wildlifeFrames[a.type])return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
- const nearby=cache.grid?cache.grid.get(Math.floor(x/2)+32*Math.floor(z/2))||[]:residents
+ let nearby=residents;if(cache.grid){nearby=[];let cell=Math.floor(x/2)+32*Math.floor(z/2);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){let group=cache.grid.get(cell+i+32*j);if(group)nearby.push(...group)}}
  for(let other of nearby){
  if(other===a||other.wild&&S.w?.miso?.away?.[other.seed])continue
  let hunter=chains[other.type]===a.type
@@ -189,11 +190,7 @@ function herdPositions(time){
  let point=wander(a,time),[x,z]=point
  cache.set(a,point)
  let cell=Math.floor(x/2)+32*Math.floor(z/2)
- for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
- let key=cell+i+32*j
- if(!grid.has(key))grid.set(key,[])
- grid.get(key).push(a)
- }
+ if(!grid.has(cell))grid.set(cell,[]);grid.get(cell).push(a)
  }
  return cache
 }
