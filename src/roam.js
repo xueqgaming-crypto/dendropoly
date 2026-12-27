@@ -220,18 +220,20 @@ function torch(active){
  if(!active||!soundEnabled||document.hidden||menu.open||fieldGuide.open){
  if(!torchVoice)return
  let {source,gain}=torchVoice,t=windCtx.currentTime
- gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.021)
- source.stop(t+.13);torchVoice=null
+ gain.gain.setTargetAtTime(0,t,.055)
+ source.stop(t+.38);torchVoice=null
  return
  }
  if(torchVoice||!windCtx||!torchClip||windCtx.state!=='running')return
  let source=windCtx.createBufferSource(),gain=windCtx.createGain(),t=windCtx.currentTime
  source.buffer=torchClip;source.loop=true
- source.playbackRate.setValueAtTime(.83,t)
- source.playbackRate.exponentialRampToValueAtTime(1,t+.14)
- gain.gain.value=0;gain.gain.setTargetAtTime(.53,t,.028)
- source.connect(gain).connect(windCtx.destination)
- source.onended=()=>{source.disconnect();gain.disconnect()}
+ // Keep the torch soft and steady without filtering wind or music.
+ const warmth=windCtx.createBiquadFilter()
+ warmth.type="lowpass";warmth.frequency.value=1250;warmth.Q.value=-3
+ source.playbackRate.value=.87
+ gain.gain.setValueAtTime(0,t);gain.gain.setTargetAtTime(.10,t,.085)
+ source.connect(warmth).connect(gain).connect(windCtx.destination)
+ source.onended=()=>{source.disconnect();warmth.disconnect();gain.disconnect()}
  source.start(t);torchVoice={source,gain}
 }
 addEventListener('blur',()=>torch(false))
