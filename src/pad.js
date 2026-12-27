@@ -49,7 +49,7 @@ function buildingCut(i,site,now,slot){
  let R=j=>rand(i*100+P.k*99+j)
  let x=tx(i)+.08+R(10+slot)*.84,z=tz(i)+.08+R(45+slot)*.84
  let ground=surfaceY(x,z,P.k),top=(.59+R(34+slot)*.78)*(.58+.42*groundCover(i,P.k,terrainTiles,succession(S.w))*(1-.25*strain(S.w,i)))
- return {i,site,slot,k:P.k,x,z,ground,top,at:now,duration:3000}
+ return {i,site,slot,k:P.k,x,z,ground,top,at:now,duration:3000,wholeParcel:true}
  }
  let h=S.w.houses?.[i],x=tx(i)+.5,z=tz(i)+.5
  let ground=h?.base??surfaceY(x,z,P.k),top=0
@@ -66,7 +66,7 @@ function demolitionField(job,f){
 let cutPending=false,cutAnchor=null,cutGround=0,cutRadius=0,cutParticles=[],lastCutParticle=0,lastCutPaint=0,cutSerial=0
 function cutProgress(now){return cutAnchor&&stewardshipBeam?.kind==='harvest'&&now-stewardshipBeam.at<150?clamp((now-cutAt)/(demolition?.duration||CUT_MS),0,1):0}
 function cutField(now){
- if(queuedDemolition&&kind!=='harvest')return demolitionField(queuedDemolition,clamp((now-queuedDemolition.at)/queuedDemolition.duration,0,1))
+ if(queuedDemolition)return demolitionField(queuedDemolition,clamp((now-queuedDemolition.at)/queuedDemolition.duration,0,1))
  let f=cutProgress(now)
  if(demolition)return demolitionField(demolition,cutPending?1:f)
  return f>0&&cutAnchor&&!cutAnchor.animal?{...cutAnchor,f,ground:cutGround,r:cutRadius}:null}
