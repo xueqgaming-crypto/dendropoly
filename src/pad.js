@@ -178,7 +178,7 @@ function drainRT(now){
 }
 function introduceAtBeam(kind,now){
  if(!S.w||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
- let point=P.mode==='map'?mapBeamPoint():beamRay();stewardshipBeam={kind,point,at:now}
+ let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);stewardshipBeam={kind,point,at:now}
  if(busy||now<beamNext)return
  beamNext=now+500
  if(!point){beamHint('Aim at suitable habitat',now);return}
