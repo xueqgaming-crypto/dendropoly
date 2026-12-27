@@ -239,6 +239,7 @@ function actCore(s,p,a,now){
  let n=Math.min(2,500+500*Number(p.parts.includes('Cargo'))-b.wood)
  check(n>0,'Wood inventory full')
  w.felled??={};w.felled[i]=(w.felled[i]||0)|(1<<slot)
+ if((w.felled[i]&1023)===1023||!treeSlots(w,i,p.k,tiles).length){w.felled[i]=1023;w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i]}
  if(tiles[i]?.kind==='grove')w.life.oak=Math.max(Math.min(1,w.life.oak),w.life.oak-1)
  w.soil=Math.max(0,w.soil-1)
  b.wood+=n
@@ -271,13 +272,16 @@ function actCore(s,p,a,now){
  }
  t.kind='plot';delete t.rebuildKind;delete t.stripped;delete t.built
  }
+ if(h){delete w.houses[i];w.tiles[i]={...h.prior,id:p.id,kind:'plot'};delete w.tiles[i].yard;delete w.tiles[i].flat;delete w.tiles[i].grade}
+ let cleared=w.tiles[i];if(cleared){delete cleared.fort;delete cleared.growth;delete cleared.track;delete cleared.burrow;delete cleared.unity;delete cleared.mined}
+ w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i];if(w.windfall)delete w.windfall[i];
  for(let key in gains)b[key]+=gains[key]
  w.picked??={}
  w.picked[i]={day:s.day,stress:4,loss:0,until:s.day+20,recover:s.day+5,rev:(w.picked[i]?.rev||0)+1,cut:0}
  p.harvest={i,n:(p.harvest?.n||0)+1,yieldBag:gains,salvage:h?'Workshop cleared':'Site cleared'}
  return
  }
- gather(s,w,p,i);return
+ gather(s,w,p,i);if(a.beam==='harvest'&&strain(w,i)>=4){w.erased??={};w.erased[i]=1;w.felled??={};w.felled[i]=1023;if(w.wildGrowth)delete w.wildGrowth[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}}return
  }
  if(op==='claim'){
  let l=tile()
@@ -394,7 +398,7 @@ function actCore(s,p,a,now){
  pay({[r]:price})
  w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;if(v==='grove'&&w.felled)delete w.felled[i];if(w.erased)delete w.erased[i];t.kind=v;t.built=s.day;break}
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
@@ -499,6 +503,7 @@ function releaseLife(w,p,a,v,i,old,end,now){
  w.releases??={};w.releases[v]=i
  if(['fungus','oak','clover','algae'].includes(v)){
  if(v==='oak'&&w.felled)delete w.felled[i]
+ if(w.erased)delete w.erased[i]
  if(tile){tile.growth=Math.min(4,(tile.growth||0)+1)}
  w.litter=Math.min(60,w.litter+(v==='fungus'?4:1));w.soil=Math.min(100,w.soil+1)
  return
