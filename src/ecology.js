@@ -6,10 +6,10 @@ function foodWeb(w,n,drought){
  const update=(key,cap,loss=0)=>{
  let x=b[key]||0
  if(!x)return
- let change=.18*x*(1-x/Math.max(1,cap))
- let y=cap<1?x*.73:x+Math.max(-x*.28,change)-loss
+ let change=.10*x*(1-x/Math.max(1,cap))
+ let y=cap<1?x*.73:x+Math.max(-x*.09,change)-loss
  if(y<.55)y=0
- b[key]=clamp(y,0,99)
+ b[key]=clamp(y,0,5000)
  litter+=Math.max(0,x-b[key])*.32
  }
  let recycle=Math.min(litter,(b.fungus+b.worm)*.10)
@@ -35,4 +35,45 @@ function foodWeb(w,n,drought){
  w.soil=clamp(w.soil+recycle*.68+.05*b.clover+n.nexus*3-.05*b.deer-.13*w.weeds-(drought?2:0),0,100)
  let diversity=Object.values(b).filter(x=>x>=1).length
  w.health=Math.round((w.soil+w.clean+Math.min(100,22+6*diversity+2*n.trail-w.weeds))/3)
+}
+
+ // Persistent dispersal groups represent growing populations without allocating a model for every animal.
+function disperseWildlife(w,k,day,at){
+ const species=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear']
+ w.wildGrowth??={};w.migration??={}
+ const tiles={...w.wildGrowth,...w.marks,...w.tiles}
+ for(let type of species){
+ let count=Math.min(72,Math.floor(w.life[type]||0)),hab=web[type][1],groups=w.migration[type]??={}
+ w.migration[type]=groups
+ let sites=Object.keys(tiles).map(Number).filter(i=>tiles[i].kind===hab||type==='worm'&&tiles[i].kind==='grove')
+ let release=w.releases?.[type]
+ for(let j=0;j<count;j++){
+ let m=w.moves?.[type+j],old=groups[j],seed=j*997+species.indexOf(type)*1919+k*173
+ if(m&&(!old||m.at>(old.releaseAt||0))){old={x:m.x,z:m.z,releaseAt:m.at,born:m.born}}
+ if(!old){let i=sites.includes(release)?release:sites[j%sites.length];if(i==null)continue;old={x:tx(i)+.5,z:tz(i)+.5}}
+ let x=old.x,z=old.z,angle=old.angle??rand(seed)*Math.PI*2
+ let speed=({worm:.12,flea:.14,fish:.32,rabbit:.65,deer:.82,bear:.64,cat:.72,cougar:.85,bee:1.25,heron:1.1})[type]
+ let next=null
+ for(let a=0;a<12&&!next;a++){
+ let heading=angle+(rand(seed+day*79+a*73)-.5)*1.2+a*2.399
+ let dx=Math.cos(heading)*speed,dz=Math.sin(heading)*speed
+ let X=x+dx,Z=z+dz,ok=true
+ for(let q=1;q<=5;q++){let xx=x+dx*q/5,zz=z+dz*q/5;if(!acceptsAnimal(type,xx,zz,k,tiles)){ok=false;break}}
+ if(ok)next={x:X,z:Z,angle:heading}
+ }
+ next??={x,z,angle:angle+2.4}
+ groups[j]={...next,fromX:x,fromZ:z,at,releaseAt:old.releaseAt||0,born:old.born}
+ // Seed dispersal, soil aeration and nutrient deposition create neutral wild habitats.
+ let i=indexAt(next.x,next.z)
+ if(!validPlot(i)||w.tiles[i]||w.marks?.[i]||spawn.includes(i)||strain(w,i)>=3)continue
+ let zone=surfaceClass(next.x,next.z,k,tiles)
+ if(zone!=='land')continue
+ let kind=['deer','bear','worm','cougar'].includes(type)?'grove':['rabbit','bee','cat','heron'].includes(type)?'bloom':null
+ if(!kind)continue
+ let patch=w.wildGrowth[i]
+ if(!patch){if(rand(seed+day*137)<.18){patch={kind,growth:0,wild:true,visits:1};w.wildGrowth[i]=patch;tiles[i]=patch}}
+ else if(rand(seed+day*71)<.35){patch.visits=(patch.visits||0)+1;patch.growth=Math.min(4,Math.floor(patch.visits/3))}
+ }
+ for(let j of Object.keys(groups))if(+j>=count)delete groups[j]
+ }
 }
