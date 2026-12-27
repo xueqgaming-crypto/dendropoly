@@ -157,15 +157,15 @@ function nativeSurface(gl){
   gl.attachShader(pr,shader);gl.deleteShader(shader)
  }
  compile(gl.VERTEX_SHADER,`precision highp float;
- attribute vec3 point,normal;attribute vec2 coord;attribute vec4 joints,weights;
+ attribute vec3 point,normal;attribute vec2 coord,normalCoord;attribute vec4 joints,weights,vertexPigment;
  uniform mat4 world,bind,unbind;uniform sampler2D bones;
- uniform float boneCount,skinned;uniform vec4 view;uniform float aspect;
- varying mediump vec3 N,V;varying mediump vec2 uv;varying mediump float depth;
+ uniform float boneCount,skinned;uniform vec4 view;uniform float aspect,hasVertexPigment;
+ varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  mat4 bone(float j){float y=(j+.5)/boneCount;return mat4(texture2D(bones,vec2(.125,y)),texture2D(bones,vec2(.375,y)),texture2D(bones,vec2(.625,y)),texture2D(bones,vec2(.875,y)));}
  void main(){
   vec4 p=vec4(point,1.),n=vec4(normal,0.);
   if(skinned>.5){mat4 s=unbind*(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*bind;p=s*p;n=s*n;}
-  vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;
+  vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;nuv=normalCoord;pigment=mix(vec4(1.),vertexPigment,hasVertexPigment);
   v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
   v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
   depth=v.z;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
@@ -173,12 +173,15 @@ function nativeSurface(gl){
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap;uniform mat3 uvMatrix,normalUV;uniform vec4 tint;
  uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
- varying mediump vec3 N,V;varying mediump vec2 uv;varying mediump float depth;
+ varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  void main(){
-  vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;if(c.a<cutoff)discard;
+  vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
+  // glTF COLOR_0 is linear RGB, while the sampled coat and tint are sRGB.
+  c.rgb*=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));c.a*=pigment.a;
+  if(c.a<cutoff)discard;
   vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
   ${derivatives?`if(hasNormal>.5){
-   vec2 nt=(normalUV*vec3(uv,1.)).xy;
+   vec2 nt=(normalUV*vec3(nuv,1.)).xy;
    vec3 dp=dFdx(V),dq=dFdy(V);vec2 a=dFdx(nt),b=dFdy(nt);
    vec3 r=cross(dq,n),s=cross(n,dp),T=r*a.x+s*b.x,B=r*a.y+s*b.y;
    vec3 d=texture2D(normalMap,nt).xyz*2.-1.;d.xy*=normalScale;
@@ -193,9 +196,9 @@ function nativeSurface(gl){
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
   gl_FragColor=vec4(mix(rgb,vec3(.62,.70,.65),haze),1.);
  }`)
- const attrs=['point','normal','coord','joints','weights'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
+ const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -223,14 +226,16 @@ function nativeSurface(gl){
  gl.activeTexture(gl.TEXTURE6);const white=imageTexture(null)
  function buffer(attr,size,count,defaults){
   const data=new Float32Array(count*size)
-  for(let i=0;i<count;i++)for(let j=0;j<size;j++)data[i*size+j]=attr?attr.getComponent?attr.getComponent(i,j):[attr.getX,attr.getY,attr.getZ,attr.getW][j].call(attr,i):defaults[j]
+  for(let i=0;i<count;i++)for(let j=0;j<size;j++)data[i*size+j]=attr&&j<attr.itemSize?[attr.getX,attr.getY,attr.getZ,attr.getW][j].call(attr,i):defaults[j]
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b
  }
  function geometry(mesh){
   if(meshes.has(mesh.geometry))return meshes.get(mesh.geometry)
   const g=mesh.geometry,n=g.attributes.position.count
   if(!g.attributes.normal)g.computeVertexNormals()
-  const list=[buffer(g.attributes.position,3,n,[0,0,0]),buffer(g.attributes.normal,3,n,[0,1,0]),buffer(g.attributes.uv,2,n,[0,0]),buffer(g.attributes.skinIndex,4,n,[0,0,0,0]),buffer(g.attributes.skinWeight,4,n,[1,0,0,0])]
+  const uv0=buffer(g.attributes.uv,2,n,[0,0]);
+  const uvChannels=[uv0];for(let j=1;j<4;j++)uvChannels[j]=g.attributes['uv'+j]?buffer(g.attributes['uv'+j],2,n,[0,0]):uv0;
+  const list=[buffer(g.attributes.position,3,n,[0,0,0]),buffer(g.attributes.normal,3,n,[0,1,0]),uv0,buffer(g.attributes.skinIndex,4,n,[0,0,0,0]),buffer(g.attributes.skinWeight,4,n,[1,0,0,0]),buffer(g.attributes.color,4,n,[1,1,1,1]),uv0]
   let index=null,type=gl.UNSIGNED_SHORT,stride=2,count=n
   if(g.index){
    const wide=g.index.array instanceof Uint32Array
@@ -239,7 +244,7 @@ function nativeSurface(gl){
    index=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,values,gl.STATIC_DRAW)
    type=wide?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;stride=wide?4:2;count=values.length
   }
-  const data={list,index,type,stride,count};meshes.set(g,data);return data
+  const data={list,index,type,stride,count,uvChannels,hasColor:!!g.attributes.color};meshes.set(g,data);return data
  }
  const actor=makeActor(null),drawables=[];actor.root.traverse(o=>{if(o.isMesh)drawables.push(o)})
  return o=>{
@@ -272,11 +277,15 @@ function nativeSurface(gl){
      gl.bindTexture(gl.TEXTURE_2D,white);gl.uniform1f(loc.skinned,0);gl.uniform1f(loc.boneCount,1)
      gl.uniformMatrix4fv(loc.bind,false,identity.elements);gl.uniformMatrix4fv(loc.unbind,false,identity.elements)
     }
-    for(let i=0;i<5;i++){gl.bindBuffer(gl.ARRAY_BUFFER,g.list[i]);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,[3,3,2,4,4][i],gl.FLOAT,false,0,0)}
+    for(let i=0;i<7;i++){gl.bindBuffer(gl.ARRAY_BUFFER,g.list[i]);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,[3,3,2,4,4,4,2][i],gl.FLOAT,false,0,0)}
     if(g.index)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.index)
     const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material],groups=mesh.geometry.groups.length?mesh.geometry.groups:[{start:0,count:g.count,materialIndex:0}]
     for(const group of groups){
      const m=materials[group.materialIndex]||materials[0];if(!m||m.visible===false)continue
+     // Match Three's authored COLOR_0 and TEXCOORD_n semantics in both views.
+     gl.uniform1f(loc.hasVertexPigment,g.hasColor&&m.vertexColors?1:0)
+     gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.map?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
+     gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.normalMap?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(6,2,gl.FLOAT,false,0,0)
      gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,m.map?imageTexture(m.map):white)
      gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,m.normalMap?imageTexture(m.normalMap):white)
      if(m.map?.matrixAutoUpdate)m.map.updateMatrix();if(m.normalMap?.matrixAutoUpdate)m.normalMap.updateMatrix()
