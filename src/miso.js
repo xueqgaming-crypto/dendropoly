@@ -126,7 +126,8 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ let [mode,step]=yuzuPoseState(state,frame,time),heading=Math.atan2(dz,dx)-(map?angle:yaw),tile=yuzuModelTile(mode,step,heading,map?mapTilt:.1,map?mapRoll:0)
+ if(tile){let span=map?size*scale()*1.46:r*1.46;g.drawImage(tile,-span*.5,-span*(.5+.45/1.46*Math.cos(map?mapTilt:.1))-jump,span,span)}else if(catImage.naturalWidth){g.save();if(facing>0)g.scale(-1,1);g.drawImage(yuzuSkin(frame),-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -144,129 +145,305 @@ function guardianMenu(){
  return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
 }
 
-// The guardian shares the valley depth attachment. Separate mip chains keep
-// adjacent poses out of the silhouette when she is only a few pixels tall.
-// Sculpt a relief from the ink silhouette once per pose. The distance field
-// rounds narrow paws and whisker tufts separately from the broader torso.
-function guardianRelief(tile,frame){
- const n=80,w=n+1,count=w*w
- const c=document.createElement('canvas');c.width=c.height=w
- const g=c.getContext('2d')
- g.drawImage(tile,0,0,w,w)
- const pixels=g.getImageData(0,0,w,w).data
- let d=new Float32Array(count),tmp=new Float32Array(count)
- for(let i=0;i<count;i++)if(i%w&&i%w<n&&i>=w&&i<count-w&&pixels[i*4+3]>85)d[i]=n
- for(let dir of [1,-1]){
-  for(let j=w;j<count-w;j++){
-   const i=dir===1?j:count-1-j,k=i-dir*w
-   if(d[i])d[i]=Math.min(d[i],d[i-dir]+1,d[k]+1,d[k-dir]+1.414,d[k+dir]+1.414)
+// Yuzu: articulated, world-oriented guardian. Fur colors are sampled from
+// the silver-tabby reference illustration; the geometry is not a billboard.
+// Pose meshes are cached and uploaded only on demand.
+const yuzuCoatPalette='fffefff7edbce5d5c9d9c2b5c7b8aec8aaa0bba69ab59f93ab9e95a591889f887da47b6e937d738b7a7288746a846c617d757177645c6f5c5461565175403c5e4b46574a475444404c4341473e3c443937372b2a000101000001000000'.match(/.{6}/g).map(s=>[0,2,4].map(i=>parseInt(s.slice(i,i+2),16)/255))
+const yuzuCoatGrid=`000000000000840000000000000000000000000000000000
+00000000ehkhb740000000000000000000000000k0000000
+000009hjkknnkka480000000000000000000000mb00m0000
+00000dijkjfionk84b000000000000000000000i68jk0000
+0000ipsrmidagnjg9bh0000000000000000000nb6emb0000
+000aheeimnibaijjiji000000000000000000km62ama6000
+007754337fkidgnokmj00000000000000000kmi634ijgd00
+056644446bimjinpookh000000000000000kpmg858fjib00
+588874334ajnojpqqqkk000000000000000nrroc8dgfdb00
+9a964333446irnqrrqpn00000000000000kpqsodbfbgda00
+0754333448afprrrsrq000000000000000npmrjfdfigl680
+0754433458djrrsssrp00000000000000inqkiiijokcc430
+7786333348dgmrrssrn0000000000000jprrmjkqqgfka317
+9a843339imigforssq000000000000000knngfgoigf84315
+bd5455frrqpojkqsr0000000000000000imgb6bfii733340
+a9657gssrppopmnrp0000000000000000osok8d587687430
+778aeqsrmjkoqnmqr000000000000000emssloj884387300
+78afkrokiikkpqnqp00000kki0000000jolllllljd333400
+abbgnnmqmjiiimopn0ppqqpppnnk00kknssollllllb54400
+addgknqja668bimrrpqrnmqqonprqnprogbjrllllllj6400
+9adeing8768iorrrqqrnjprkgnqroorqroribjllllllb000
+09bbifbd78inprrpqrqjnqnjjrqoiprmkssniailllrri000
+099dddga6dfmqsponrminnkgmqpjgnrknrpsrb68jsllc200
+000abge8aamsrqmonrjippjgmpoifnnipqmpo7445jllg600
+0007bgbbbdqoognnpsniopjdjpmgfnkgorjkmd834csllg00
+0009abddegjjjfppnrpinqmfgongdnkfmqnkik744lll8600
+00097abdfffgdgrrppqjkqqjfjqidnmfgrqnjii88lll5000
+000009abefffafrrrpqninrpggridomfjsropmmbglll8000
+0000009aadfd9doroijjdiormikigmjimrmjkmogjllla000
+000000097abaabjkmnnkgdimqifgggijorppjgkiglllc000
+000000000779adfkprroogbjjgadcbdgorprpmgdailc0000
+000000000009a8gkikmpqnbdba88888bknjiggia7fla0000
+00000000000aafrqmjgjpof87776568bmqnkf7a878j00000
+00000000000afkpqrpjgijbba989758frrrqm87900f00000
+00000000000djkjjorqngc8jieb9a9aerqoqria000000000
+00000000000hprniimqrf8fiiib576afjmjjjgb000000000
+00000000000ikinpgcjg8digff70009giidca67000000000
+00000000000jrfbijcbadgffdb00000hfqomd60000000000
+00000000000foi6688digfebb000000dbfjkd60000000000
+00000000000aaf85abjifeea0000000ab8bc650000000000
+0000000000a558a80agffda000000000d744340000000000
+0000000000a4458000fedb0000000000e733240000000000
+000000000094335000edba0000000000d843240000000000
+0000000000743350000da87000000000ba43230000000000
+0000000000933350000da86400000000ab53130000000000
+00000000009333300000a753400000000e53333300000000
+00000000007333140000b955700000000f73331400000000
+0000000000056550000000bd0000000000b7444900000000`.split('\n')
+const yuzuFrontPalette='fbf3ecf3e3b4e3d2c3dcc5b6d0beafcfb5a4c7b2a5c3ab9dc2a58eb5a397b29787a59288ad8878a08879998276907e758b6f63807d7e7f6d657b675f7760556b5b556f534e7e3a375d4f4a593f3a5044414b3e3b413734342524000000'.match(/.{6}/g).map(s=>[0,2,4].map(i=>parseInt(s.slice(i,i+2),16)/255))
+const yuzuFrontGrid=`000000000000000000000000000000000000000000000000
+000000000000000000000nn0000000000000hn0000000000
+000000000000000000000hfl0000000000mhbf0000000000
+000000000000000000000fbfpk0000000ml9bd0000000000
+000000000000000000000d93cpk0000gpp548b0000000000
+00000000000000000000a6434hrmpsmpqb33368000000000
+000000000000000000000b437bhprtspgb735b0000000000
+000000000000000000000baachlnmsmplhbca90000000000
+00000000000000000000jnheklkllpkkjkjflkc000000000
+00000000000000000000mphhhcffhkgfeghffpg000000000
+00000000000000000000nmkfknhbbddbknhffhg000000000
+0000000000000000000ghjmmlqqd968hqohlnhee00000000
+0000000000000000000clrrlhb9h414h99dlspga00000000
+000000000000000000eltthknh6343338flkerth80000000
+000000000000000000fnphffb6313b3136bfdfpka0000000
+00000000000000000aehkpnc884338333888llhea5000000
+00000000000000000cbbhhggeca87467abdfdee78a000000
+0000000000000000000cf9da78acb8bcb657b6b850000000
+0000000000000000000cele4448abcb87433ala800000000
+00000000000000000000jpck7a355454364egph700000000
+0000000000000000000cmqunnf48333345kkqohc00000000
+0000000000000000000kqutqqhll5333clqqolpkc0000000
+00000000000000jk00cjrstttuoolhfhnooooqnga0000000
+000000000k00jmmggggpmglqooqqqqhouoonhfllc0000000`.split('\n')
+const yuzuMaterial={silver:[.54,.46,.40],cream:[.89,.82,.73],dark:[.24,.20,.18],scarf:[.43,.13,.15],trim:[.23,.065,.085],gold:[.86,.58,.18],eye:[.94,.67,.22],black:[.075,.052,.047],pink:[.72,.40,.36]}
+function yuzuSample(grid,palette,x,y){
+ const ix=Math.round(x),iy=Math.round(y)
+ const ch=grid[iy]?.[ix],idx=ch?parseInt(ch,32)-1:-1
+ return idx>=0?palette[idx]:null
+}
+const yuzuMix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+const yuzuNorm=a=>{let n=Math.hypot(...a)||1;return a.map(v=>v/n)}
+const yuzuCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+function yuzuFurColor(p,n,kind){
+ const {silver,cream,dark}=yuzuMaterial
+ let band=.5+.5*Math.sin(p[0]*35+4*Math.sin(p[1]*9)+Math.sin(p[2]*23))
+ let base=yuzuMix(silver,dark,Math.pow(band,5)*.78)
+ if(kind==='tail')base=yuzuMix(base,cream,.2+.55*Math.pow(.5+.5*Math.sin(p[1]*18-p[0]*10),3))
+ if(kind==='chest'||kind==='paw'||kind==='muzzle')return yuzuMix(cream,silver,kind==='chest'?.14+band*.12:.12)
+ if(n[1]<-.4)base=yuzuMix(base,cream,.48)
+ let side=yuzuSample(yuzuCoatGrid,yuzuCoatPalette,(p[0]+.78)/1.29*47,(1.03-p[1])/1.03*47)
+ if(side&&side[0]-side[1]<.21)base=yuzuMix(base,side,Math.min(.76,.32+Math.abs(n[2])*.44))
+ if(kind==='head'){
+  let face=yuzuSample(yuzuFrontGrid,yuzuFrontPalette,29+p[2]*66,11+( .73-p[1])*55)
+  if(face&&face[0]-face[1]<.24)base=yuzuMix(base,face,Math.max(0,n[0])*.7)
+ }
+ return base
+}
+// Mesh builder: smooth connected surface strips, shaped ears, two-joint
+// legs and a continuous plume tail. All coordinates are in guardian space.
+const yuzuPoseCache=new Map()
+function yuzuPoseMesh(mode,step){
+ const key=mode+':'+step
+ if(yuzuPoseCache.has(key))return yuzuPoseCache.get(key)
+ const verts=[],idx=[],M=yuzuMaterial
+ const walking=mode==='walk',rest=mode==='rest',eat=mode==='eat',jump=mode==='jump'
+ const phase=step/16*Math.PI*2,bob=walking?.013*Math.cos(phase*2):0
+ const crouch=rest?.09:eat?.04:jump?.045:0
+ const bodyY=.43+bob-crouch,headY=.69+bob-crouch-(eat?.085:0)
+ function vert(p,n,mat,kind,ref=p){
+  const c=typeof mat==='string'?yuzuFurColor(ref,n,mat):mat
+  const j=verts.length/10;verts.push(...p,...n,...c,typeof mat==='string'?1:0);return j
+ }
+ function tri(a,b,c,mat,kind){
+  let n=yuzuNorm(yuzuCross(b.map((v,i)=>v-a[i]),c.map((v,i)=>v-a[i])))
+  idx.push(vert(a,n,mat,kind),vert(b,n,mat,kind),vert(c,n,mat,kind))
+ }
+ // Smooth oval with slightly irregular fur silhouette, oriented in XY.
+ function oval(cx,cy,cz,rx,ry,rz,mat,tilt=0,detail=14,rows=9){
+  const start=verts.length/10,ct=Math.cos(tilt),st=Math.sin(tilt)
+  for(let j=0;j<=rows;j++)for(let i=0;i<=detail;i++){
+   let a=i/detail*2*Math.PI,b=j/rows*Math.PI-Math.PI/2
+   let nx=Math.cos(b)*Math.cos(a),ny=Math.sin(b),nz=Math.cos(b)*Math.sin(a)
+   let f=typeof mat==='string'?1+.035*Math.sin(a*9+b*17)*Math.sin(b*11-a*5):1
+   let x=nx*rx*f,y=ny*ry*f,z=nz*rz*f
+   let n=yuzuNorm([nx/rx*ct-ny/ry*st,nx/rx*st+ny/ry*ct,nz/rz])
+   vert([cx+x*ct-y*st,cy+x*st+y*ct,cz+z],n,mat)
+  }
+  for(let j=0;j<rows;j++)for(let i=0;i<detail;i++){let a=start+j*(detail+1)+i,b=a+detail+1;idx.push(a,b,a+1,a+1,b,b+1)}
+ }
+ // tapered capsule between joints; stable basis for any orientation.
+ function bone(a,b,r0,r1,mat){
+  const d=b.map((v,i)=>v-a[i]),axis=yuzuNorm(d),u=yuzuNorm(yuzuCross(axis,Math.abs(axis[1])>.95?[1,0,0]:[0,1,0])),v=yuzuCross(axis,u),start=verts.length/10
+  for(let j=0;j<=5;j++)for(let i=0;i<=10;i++){
+   let t=j/5,q=i/10*Math.PI*2,n=u.map((s,k)=>s*Math.cos(q)+v[k]*Math.sin(q)),r=(r0+(r1-r0)*t)*( .88+.12*Math.sin(t*Math.PI))
+   vert(a.map((s,k)=>s+d[k]*t+n[k]*r),n,mat)
+  }
+  for(let j=0;j<5;j++)for(let i=0;i<10;i++){let k=start+j*11+i;idx.push(k,k+11,k+1,k+1,k+11,k+12)}
+ }
+ oval(-.065,bodyY,0,.33,.185,.171,'body',.025,20,12)
+ oval(-.26,bodyY-.006,0,.15,.178,.166,'body',-.10)
+ oval(.16,bodyY+.045,0,.166,.212,.154,'body',-.22)
+ oval(.215,bodyY+.12,0,.132,.177,.151,'chest',-.32)
+ // Long-haired ruff: taper overlapping sculpted locks into the breast.
+ for(const s of [-1,1])for(let i=0;i<5;i++){
+  const z=s*(.046+i*.021),y=bodyY+.15-i*.014
+  bone([.245,y,z],[.23+i*.008,y-.16,z+s*.022],.043-i*.003,.004,'chest')
+ }
+ oval(.293,headY,0,.169,.153,.149,'head',-.03,22,14)
+ for(const s of [-1,1]){
+  oval(.30,headY-.045,s*.101,.091,.088,.071,'head',-.14)
+  for(let i=0;i<3;i++)bone([.245,headY-.025-i*.028,s*.117],[.175-i*.01,headY-.045-i*.036,s*(.19-i*.01)],.033,.002,'head')
+  oval(.405,headY-.056,s*.044,.073,.054,.056,'muzzle',-.05,14,8)
+  // Broad ears with tufted tips, inner cartilage and back surfaces.
+  let a=[.207,headY+.082,s*.065],b=[.335,headY+.08,s*.133],c=[.214,headY+.257,s*.136],d=[.13,headY+.071,s*.125],e=[.23,headY+.121,s*.16]
+  tri(a,b,c,'head');tri(a,c,d,'head');tri(b,e,c,'head');tri(d,c,e,'head');tri(a,d,b,'head')
+  tri([.222,headY+.105,s*.081],[.31,headY+.102,s*.13],[.222,headY+.228,s*.137],M.pink)
+  bone([.214,headY+.236,s*.135],[.202,headY+.29,s*.148],.012,.001,M.dark)
+  // Amber eyes, placed on the front-side planes, not pasted on the coat.
+  oval(.398,headY+.025,s*.09,.048,.036,.026,M.black,-.17,16,9)
+  oval(.411,headY+.026,s*.105,.033,.026,.018,M.eye,-.17,16,9)
+  oval(.424,headY+.026,s*.119,.008,.023,.007,M.black,-.08,12,8)
+  oval(.426,headY+.04,s*.123,.009,.008,.005,[1,.94,.79],0,8,5)
+  for(let i=0;i<3;i++)bone([.448,headY-.049-i*.012,s*.054],[.405-i*.024,headY-.032-i*.022,s*(.20+i*.013)],.002,.0008,M.cream)
+ }
+ oval(.465,headY-.025,0,.024,.018,.034,M.pink,0,14,8)
+ oval(.45,headY-.084,0,.023,.012,.029,M.dark,0,10,6)
+ // Burgundy folded scarf and the actual reference's gold bell.
+ oval(.208,bodyY+.19,0,.15,.069,.166,M.scarf,-.23,20,8)
+ oval(.22,bodyY+.204,0,.147,.033,.17,M.trim,-.23,20,6)
+ oval(.348,bodyY+.145,.052,.041,.039,.043,M.scarf,0,12,8)
+ for(const s of [-1,1]){
+  let a=[.338,bodyY+.155,.035+s*.025],b=[.326,bodyY+.075,.055+s*.05],c=[.255,bodyY-.035,.065+s*.08],d=[.292,bodyY+.15,.035+s*.065]
+  tri(a,b,c,M.scarf);tri(a,c,d,M.scarf);tri(a,c,b,M.trim);tri(a,d,c,M.trim)
+ }
+ oval(.367,bodyY+.06,.044,.036,.038,.034,M.gold,0,16,10)
+ oval(.386,bodyY+.048,.052,.014,.008,.022,M.dark,0,10,6)
+ // Diagonal footfall cycle with a planted stance half and lifted return.
+ for(const s of [-1,1])for(const front of [-1,1]){
+  let hipX=front>0?.158:-.26,hipY=bodyY-.04,legZ=s*.105
+  let q=phase+(front*s>0?0:Math.PI),stride=walking?.09*Math.cos(q):0,lift=walking?.075*Math.max(0,Math.sin(q)):0
+  let footX=hipX+stride+(rest?(front>0?.1:-.02):0),footY=.037+lift+(jump?.08:0)
+  let knee=[hipX+(front>0?-.045:.065)+stride*.36,hipY-.12,legZ],ankle=[footX-.012,footY+.055,legZ]
+  oval(hipX,hipY-.025,legZ,front>0?.072:.113,.113,.075,'body',front>0?0:.25,14,8)
+  bone([hipX,hipY,legZ],knee,.065,.043,'body')
+  bone(knee,ankle,.046,.032,'body')
+  oval(footX+.022,footY,legZ,.068,.037,.051,'paw',0,14,8)
+ }
+ // The tail is one continuous tapered tube with smooth normals and rings.
+ const path=[[-.30,bodyY+.025,0],[-.43,bodyY+.13,.005],[-.55,bodyY+.28,.02],[-.62,bodyY+.43,.037],[-.59,bodyY+.53,.055],[-.51,bodyY+.57,.075],[-.44,bodyY+.55,.09]]
+ let start=verts.length/10
+ for(let j=0;j<path.length;j++){
+  let p=path[j].slice(),t=j/(path.length-1);p[2]+=.045*Math.sin(phase*.5+t*3)*t
+  let a=path[Math.max(0,j-1)],b=path[Math.min(path.length-1,j+1)],axis=yuzuNorm(b.map((v,i)=>v-a[i])),u=yuzuNorm(yuzuCross(axis,[0,0,1])),v=yuzuCross(axis,u)
+  let radius=[.064,.092,.128,.143,.133,.098,.006][j]
+  for(let i=0;i<=18;i++){
+   let q=i/18*2*Math.PI,n=u.map((s,k)=>s*Math.cos(q)+v[k]*Math.sin(q)),r=radius*(1+.07*Math.sin(q*7+j*2))
+   vert(p.map((s,k)=>s+n[k]*r),n,'tail')
   }
  }
- for(let i=0;i<count;i++){
-  const x=i%w/n,y=Math.floor(i/w)/n
-  const cheek=frame<8?Math.exp(-65*((x-.24)**2+(y-.36)**2)):0
-  d[i]=.125*Math.sqrt(1-Math.exp(-d[i]*.14))*(1+.23*cheek)
- }
- for(let pass=0;pass<5;pass++){
-  for(let i=w+1;i<count-w-1;i++)tmp[i]=(d[i]*4+d[i-1]+d[i+1]+d[i-w]+d[i+w])*.125
-  ;[d,tmp]=[tmp,d]
- }
- const vertices=new Float32Array(count*5),indices=[]
- for(let i=0;i<count;i++){
-  const x=i%w,y=Math.floor(i/w)
-  vertices[i*5]=x/n-.5;vertices[i*5+1]=1-y/n;vertices[i*5+2]=d[i]
-  vertices[i*5+3]=((d[i-1]||0)-(d[i+1]||0))*n*.5
-  vertices[i*5+4]=((d[i+w]||0)-(d[i-w]||0))*n*.5
-  if(x<n&&y<n&&(d[i]+d[i+1]+d[i+w]+d[i+w+1])>0)
-   indices.push(i,i+w,i+1,i+1,i+w,i+w+1)
- }
- return {vertices,indices:new Uint16Array(indices)}
+ for(let j=0;j<path.length-1;j++)for(let i=0;i<18;i++){let k=start+j*19+i;idx.push(k,k+19,k+1,k+1,k+19,k+20)}
+ let mesh={vertices:new Float32Array(verts),indices:new Uint16Array(idx)}
+ yuzuPoseCache.set(key,mesh);return mesh
+}
+function yuzuPoseState(state,frame,time){
+ let walking=state.u>0&&state.u<1
+ return state.m?.meal&&time-state.m.meal.at<1900?['eat',0]:state.f>.97?['jump',0]:walking?['walk',Math.floor(time*.012)%16]:frame===10||frame===13?['rest',0]:['idle',0]
 }
 let drawGiant
-function giantPass(gl,program){
- const shader=program(`attribute vec3 position;
- attribute vec2 slope;
- uniform vec2 motion;
- varying vec3 normal;
- uniform vec4 view,anchor,pose;
- varying vec2 uv;
- varying float depth,height;
+function yuzuModelPass(gl,program){
+ const pr=program(`attribute vec3 position;
+ attribute vec3 normalIn,albedo;attribute float fur;
+ uniform vec4 view,anchor;uniform vec4 settings;
+ uniform vec2 heading;uniform float roll;
+ varying vec3 N,C,P;varying float F,D;
  void main(){
-  vec3 v=anchor.xyz;
-  v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
-  float bulge=position.z*motion.x;
-  v.x+=(position.x*pose.y+bulge*motion.y)*anchor.w;
-  v.z-=bulge*anchor.w;
-  normal=vec3(slope.x*pose.y+motion.y,slope.y,1.);
-  v.y+=(position.y+pose.x)*anchor.w;
-  height=v.y+pose.w;
-  v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
-  depth=v.z;
-  uv=vec2(.5+position.x,1.-position.y);
-  gl_Position=vec4(v.x*1.32,v.y*pose.z*1.32,v.z*1.001-.012,v.z);
- }`,`uniform sampler2D coat;
- varying vec3 normal;
- uniform float storm;
- varying vec2 uv;
- varying float depth,height;
+ vec3 p=position,n=normalIn;
+ p.xz=mat2(heading.x,heading.y,-heading.y,heading.x)*p.xz;
+ n.xz=mat2(heading.x,heading.y,-heading.y,heading.x)*n.xz;
+ vec3 v=p*anchor.w+anchor.xyz;
+ v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
+ n.xz=mat2(view.y,view.x,-view.x,view.y)*n.xz;
+ v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
+ n.yz=mat2(view.w,view.z,-view.z,view.w)*n.yz;
+ N=n;C=albedo;P=position;F=fur;D=v.z;
+ if(settings.w>0.5){
+  vec2 xy=mat2(cos(roll),-sin(roll),sin(roll),cos(roll))*v.xy;
+  gl_Position=vec4(xy.x*settings.x,xy.y*settings.y,-v.z*.32,1.);
+ }else gl_Position=vec4(v.x*1.32,v.y*settings.x*1.32,v.z*1.001-.012,v.z);
+ }`,`varying vec3 N,C,P;varying float F,D;
+ uniform vec4 settings;
  void main(){
-  vec4 p=texture2D(coat,uv);
-  if(p.a<.18)discard;
-  vec3 N=normalize(normal);
-  float light=dot(N,vec3(-.43,.74,.51));
-  float nearWeight=1.-smoothstep(3.,8.,depth);
-  float shade=mix(smoothstep(-.65,.86,light),.68*smoothstep(-.12,.02,light)+.32*smoothstep(.53,.68,light),nearWeight);
-  vec3 fill=mix(vec3(.78,.73,.86),vec3(1.07,1.04,1.01),shade);
-  float rim=smoothstep(.26,.74,1.-N.z)*smoothstep(-.06,.7,N.y-.25*N.x);
-  float ink=smoothstep(.15,.52,p.g/max(.18,p.a));
-  p.rgb=p.rgb*fill+vec3(1.,.76,.42)*(.32*rim*p.a*ink*nearWeight);
-  float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
-  vec3 horizon=mix(vec3(.51,.61,.57),vec3(.91,.82,.68),clamp(height*.22,0.,1.));
-  gl_FragColor=vec4(mix(p.rgb,horizon*p.a,haze),p.a);
+ vec3 n=normalize(N);float l=dot(n,normalize(vec3(-.45,.78,-.48)));
+ float band=.65+.20*smoothstep(-.25,-.07,l)+.19*smoothstep(.32,.57,l);
+ float rim=pow(1.-abs(n.z),3.)*max(0.,n.y);
+ float grain=sin(P.x*211.+sin(P.y*57.)*3.+P.z*92.)*sin(P.y*137.+P.z*83.);
+ vec3 col=C*band+F*grain*.036+vec3(.11,.085,.052)*rim;
+ if(F<.5)col+=vec3(.12,.09,.045)*pow(max(0.,dot(n,normalize(vec3(-.5,.6,-.65)))),14.);
+ float fog=settings.w>0.5?0.:.91*(1.-exp(-(.013+settings.z*.013)*D*D));
+ gl_FragColor=vec4(mix(col,vec3(.62,.70,.65),fog),1.);
  }`)
- const loc=name=>gl.getUniformLocation(shader,name)
- const view=loc('view'),anchor=loc('anchor'),pose=loc('pose'),storm=loc('storm'),coat=loc('coat')
- const motion=loc("motion"),slope=gl.getAttribLocation(shader,"slope"),frames=[]
- return ({x,y,z,dx:travelX,dz:travelZ},frame,flip,size,jump,time)=>{
-  if(!catImage.naturalWidth)return
-  let dx=x-pos[0],dz=z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
-  if(forward>11.6||forward<.025)return
-  gl.activeTexture(gl.TEXTURE5)
-  if(!frames[frame]){
-   const tile=yuzuSkin(frame)
-   const mesh=guardianRelief(tile,frame)
-   const part=frames[frame]={coat:gl.createTexture(),v:gl.createBuffer(),i:gl.createBuffer(),count:mesh.indices.length}
-   gl.bindBuffer(gl.ARRAY_BUFFER,part.v)
-   gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
-   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
-   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
-   gl.bindTexture(gl.TEXTURE_2D,frames[frame].coat)
-   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tile)
-   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
-   gl.generateMipmap(gl.TEXTURE_2D)
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-  }else gl.bindTexture(gl.TEXTURE_2D,frames[frame].coat)
-  gl.activeTexture(gl.TEXTURE0)
-  gl.useProgram(shader)
-  gl.uniform1i(coat,5)
-  gl.uniform1f(storm,front?1:0)
-  gl.uniform4f(view,sin(yaw),cos(yaw),sin(pitch),cos(pitch))
-  gl.uniform4f(anchor,dx,y-cameraY,dz,size)
-  gl.uniform4f(pose,catFootLine(frame)-1+jump,flip?-1:1,W/H,cameraY)
-  const part=frames[frame],turn=(travelX*sin(yaw)+travelZ*cos(yaw))/Math.max(.1,Math.hypot(travelX,travelZ))
-  gl.uniform2f(motion,clamp(forward/2,.12,1)*(1+.035*sin(time*.003)),turn*.16*(flip?1:-1))
-  gl.bindBuffer(gl.ARRAY_BUFFER,part.v)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
+ const loc=n=>gl.getUniformLocation(pr,n),a=n=>gl.getAttribLocation(pr,n)
+ const attrs=[['position',3,0],['normalIn',3,12],['albedo',3,24],['fur',1,36]].map(([n,size,offset])=>[a(n),size,offset])
+ const u={view:loc('view'),anchor:loc('anchor'),settings:loc('settings'),heading:loc('heading'),roll:loc('roll')}
+ const cache=new Map()
+ return (mode,step,options)=>{
+  let key=mode+':'+step,part=cache.get(key)
+  if(!part){let m=yuzuPoseMesh(mode,step);part={v:gl.createBuffer(),i:gl.createBuffer(),count:m.indices.length};gl.bindBuffer(gl.ARRAY_BUFFER,part.v);gl.bufferData(gl.ARRAY_BUFFER,m.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.indices,gl.STATIC_DRAW);cache.set(key,part)}
+  gl.useProgram(pr)
+  gl.uniform4fv(u.view,options.view);gl.uniform4fv(u.anchor,options.anchor);gl.uniform4fv(u.settings,options.settings);gl.uniform2fv(u.heading,options.heading);gl.uniform1f(u.roll,options.roll||0)
+  gl.bindBuffer(gl.ARRAY_BUFFER,part.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i)
   for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0)
-  gl.enableVertexAttribArray(slope);gl.vertexAttribPointer(slope,2,gl.FLOAT,false,20,12)
-  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+  for(const [slot,size,offset] of attrs)if(slot>=0){gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,size,gl.FLOAT,false,40,offset)}
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true)
   gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0)
-  gl.disableVertexAttribArray(slope)
-  gl.disable(gl.BLEND)
+  for(const [slot] of attrs)if(slot>0)gl.disableVertexAttribArray(slot)
  }
 }
+function giantPass(gl,program){
+ const draw=yuzuModelPass(gl,program)
+ return (state,frame,flip,size,jump,time)=>{
+  const dx=state.x-pos[0],dz=state.z-pos[2],forward=dx*sin(yaw)+dz*cos(yaw)
+  if(forward>11.6||forward<.025)return
+  let h=Math.atan2(state.dz,state.dx),[mode,step]=yuzuPoseState(state,frame,time)
+  draw(mode,step,{view:[sin(yaw),cos(yaw),sin(pitch),cos(pitch)],anchor:[dx,state.y-cameraY+jump*size,dz,size],heading:[cos(h),sin(h)],settings:[W/H,1,front?1:0,0]})
+ }
+}
+// Overhead and journal use the same mesh in a lightweight orthographic
+// pass, rather than painting a different cat. Limit refresh to pose/angle changes.
+let yuzuPreview
+function yuzuModelTile(mode,step,h,tilt,roll=0){
+ if(yuzuPreview===false)return null
+ try{
+  if(!yuzuPreview){
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=320
+   const gl=canvas.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true,premultipliedAlpha:true})
+   if(!gl){yuzuPreview=false;return null}
+   const program=(v,f)=>{
+    const p=gl.createProgram();for(const [type,code] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,'precision mediump float;\n'+f]]){const s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(p,s);gl.deleteShader(s)}
+    gl.bindAttribLocation(p,0,'position');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p
+   }
+   yuzuPreview={canvas,gl,draw:yuzuModelPass(gl,program),key:''}
+   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();yuzuPreview=null})
+  }
+  const {canvas,gl,draw}=yuzuPreview
+  h=Math.round(h*24)/24;tilt=Math.round(tilt*24)/24;roll=Math.round(roll*24)/24
+  const key=[mode,step,h,tilt,roll].join(':')
+  if(key!==yuzuPreview.key){
+   gl.viewport(0,0,320,320);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+   draw(mode,step,{view:[0,1,Math.sin(tilt),Math.cos(tilt)],anchor:[0,-.45,0,1],heading:[Math.cos(h),Math.sin(h)],settings:[1.37,1.37,0,1],roll})
+   yuzuPreview.key=key
+  }
+  return canvas
+ }catch(e){console.warn('Yuzu preview unavailable',e);yuzuPreview=false;return null}
+}
+
 function guideMiso(){
  let c=catLocation()
  if(!c||!trackCat)return ''
@@ -280,6 +457,8 @@ function welcomeMiso(){
  card.id='welcomeMiso';card.setAttribute('aria-label','Meet Yuzu')
  card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Yuzu.</h2><p>I grow groves and bring springs to dry ground. Claim a parcel and plant your first grove. Feed me to strengthen my next blessing.</p></div><button aria-label="Dismiss greeting">×</button>'
  document.body.append(card)
+ const icon=yuzuModelTile('idle',0,-.65,.12)
+ if(icon){const canvas=document.createElement('canvas');canvas.className='sittingCat';canvas.width=canvas.height=160;canvas.style.background='none';canvas.getContext('2d').drawImage(icon,0,0,160,160);card.querySelector('.sittingCat').replaceWith(canvas)}
  const dismiss=()=>card.remove()
  card.querySelector('button').onclick=dismiss
  setTimeout(dismiss,13000)
