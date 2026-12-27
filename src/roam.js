@@ -81,7 +81,8 @@ function floorAt(x,z,y){
 }
 function move(dt){
  if(P.mode!=='surface'&&windGain)windGain.gain.value=0
- if(P.mode==='map'||P.ride!=null)return
+ if(P.mode==='map'){moveWorldCamera(dt);return}
+ if(P.ride!=null)return
  if(edgeTurn&&!padActive&&!document.pointerLockElement&&tab==='Explore')turnView(edgeTurn*dt*2.45,0)
  let input=padActive?padKeys:keys
  turnView(dt*1.85*((keys.ArrowRight||0)-(keys.ArrowLeft||0)),dt*1.55*((keys.ArrowUp||0)-(keys.ArrowDown||0)))
@@ -238,3 +239,25 @@ function torch(active){
 }
 addEventListener('blur',()=>torch(false))
 document.addEventListener('visibilitychange',()=>torch(false))
+
+let worldMouse=null;
+document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')worldMouse={x:e.clientX,y:e.clientY,over:e.target===canvas}},true);
+document.addEventListener('pointerout',e=>{if(!e.relatedTarget)worldMouse=null});
+window.addEventListener('blur',()=>{worldMouse=null});
+function moveWorldCamera(dt){
+ if(wide||cinema||menu.open||fieldGuide.open||frontierDialog||document.hidden||rotateDrag||drag||held)return;
+ let active=document.activeElement;if(active?.matches('input,textarea,select,[contenteditable=true]'))return;
+ let x=(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),y=(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
+ if(!padActive&&worldMouse?.over&&document.elementFromPoint(worldMouse.x,worldMouse.y)===canvas){
+ let edge=36,rect=canvas.getBoundingClientRect(),right=W>740&&!document.getElementById('panel')?.hidden?Math.min(rect.right,W-245):rect.right;
+ if(worldMouse.x<rect.left+edge)x-=clamp((rect.left+edge-worldMouse.x)/edge,0,1);
+ if(worldMouse.x>right-edge&&worldMouse.x<=right+2)x+=clamp((worldMouse.x-right+edge)/edge,0,1);
+ if(worldMouse.y<rect.top+edge)y-=clamp((rect.top+edge-worldMouse.y)/edge,0,1);
+ if(worldMouse.y>rect.bottom-edge)y+=clamp((worldMouse.y-rect.bottom+edge)/edge,0,1);
+ }
+ if(!x&&!y)return;
+ let speed=dt*(keys.ShiftLeft||keys.ShiftRight?6:3.2)/Math.max(.5,zoom)/Math.max(1,Math.hypot(x,y));
+ let u=(x*cos(mapRoll)+y*sin(mapRoll))*speed,v=(-x*sin(mapRoll)+y*cos(mapRoll))*speed/Math.max(.22,sin(mapTilt));
+ let nx=clamp(cx+u*cos(angle)+v*sin(angle),MIN,MAX),nz=clamp(cz-u*sin(angle)+v*cos(angle),MIN,MAX);
+ if(nx!==cx||nz!==cz){cx=nx;cz=nz;dirty=true}
+}
