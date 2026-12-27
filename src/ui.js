@@ -1,4 +1,4 @@
-let lastMoves
+let lastMoves,lastPopulationDay=-1,lastPopulationLife='',lastPopulationMoves='';
 let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
 // Original ambient woodland score: warm sustained piano chords, soft electric keys and optimistic harmony.
 function woodlandScore(){
@@ -125,10 +125,11 @@ async function send(op='sync',opts={}){
  return
  }
  if(op==='pause'&&!menu.open||op==='resume'&&menu.open)return
- if(busy){if(!['move','sync'].includes(op))setTimeout(()=>send(op,opts),120);return}
+ if(busy){if(opts.wheel)changingView=false;if(opts.controllerZoom)finishTravel(false);return false}
  busy=true
+ let requestStart=performance.now();
  try{
- let res=await fetch('/play',{method:'POST',keepalive:true,body:JSON.stringify({op,code,open:params.has('open'),key:localStorage['d-'+code],seq:P?.seq,...opts})})
+ let res=await fetch('/play',{method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify({op,code,open:params.has('open'),key:localStorage['d-'+code],seq:P?.seq,...opts})})
  let data=await res.json()
  if(!data.p)throw Error(data.error)
  let firstDay=op==='join'&&!code&&data.day===1
@@ -139,7 +140,7 @@ async function send(op='sync',opts={}){
  history.replaceState(null,'','?world='+code)
  }
  let reborn=(data.p.rebirths||0)>(P?.rebirths||0);if(reborn)valleySeed=data.seed||0;
- let changed=reborn||P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew)!==JSON.stringify(data.crew)
+ let changed=reborn||P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))!==JSON.stringify(data.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))
  if(data.w?.termites?.[data.p.id]&&!S?.w?.termites?.[data.p.id])tell('Termite invasion! Use LT or aim and press G.');
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
@@ -168,10 +169,10 @@ async function send(op='sync',opts={}){
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
  if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
- let skew=data.now-Date.now()
+ let skew=data.now-Date.now()+Math.min(1000,(performance.now()-requestStart)/2)
  offset=before?offset+.12*(skew-offset):skew
  if(JSON.stringify([S.w?.moves,S.w?.migration])!==lastMoves){lastMoves=JSON.stringify([S.w?.moves,S.w?.migration]);refresh=true}
- if(refresh)populate()
+ if(refresh&&(landChanged||changed||S.day!==lastPopulationDay||JSON.stringify(data.w?.life)!==lastPopulationLife||JSON.stringify(data.w?.moves)!==lastPopulationMoves)){populate();lastPopulationDay=S.day;lastPopulationLife=JSON.stringify(data.w?.life);lastPopulationMoves=JSON.stringify(data.w?.moves)}
  if(op==='relocate'&&!data.error)tell(names[opts.v]+' moved to '+sector(opts.i))
  $('live').textContent='● Live'
  if(['claim','buy'].includes(op)&&!data.error&&validPlot(opts.i))selected=opts.i
