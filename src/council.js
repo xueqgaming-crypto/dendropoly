@@ -1,6 +1,5 @@
 function costText(cost){return Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')}
-function recommend({p,w,colonies,day,selected,projectCost,project,storyBypass=false}){
- if(!storyBypass&&!projectCost&&!project&&p?.story&&!p.story.finished&&typeof storyRecommendation==='function')return storyRecommendation({p,w,colonies,day,selected});
+function recommend({p,w,colonies,day,selected,projectCost}){
  let e=p.era,b=p.bag,k=p.k,u=w?.life,c=w&&counts(w,p.id),own=Object.keys(w?.tiles||{}).map(Number).filter(i=>w.tiles[i].id===p.id)
  let step=(label,op,opts={},why='')=>({label,op,opts,why}),wait=label=>step(label,'wait')
  if(p.ride!=null)return wait('Your pilot controls the ship')
@@ -86,7 +85,6 @@ function recommend({p,w,colonies,day,selected,projectCost,project,storyBypass=fa
  return need({[r]:n})||step('Introduce '+name,'stock',{v},n+' '+r+' · '+web[v][5])
  }
  if(w.singularity&&!w.singularity.done)return wait('Gravitational collapse · evacuate or observe');
- if(project&&plans[project])return construct(project);
  // Geometric Unity is optional and never replaces the normal civilization agenda.
  if(w.aftermath&&c.land&&!c.grove)return construct('grove')
  if(!c.land)return construct('grove')

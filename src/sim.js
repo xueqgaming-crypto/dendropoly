@@ -22,9 +22,8 @@ function advance(s,steps){
  }
  }
  stepGuardian(s,w,k)
- // Keep the authored opening focused on restoration, not random disasters.
- // Sandbox saves and the completed campaign retain their normal hazards.
- if(!s.story||s.players.some(p=>!p.story||p.story.finished)){galeStep(w,k,s.day,cycle);termiteDay(s,w,k,(s.time||Date.now())+(j+1)*5000)}
+ galeStep(w,k,s.day,cycle)
+ termiteDay(s,w,k,(s.time||Date.now())+(j+1)*5000)
  if(!Object.keys(w.tiles).length){w.event=w.storm?'Thunderstorm':'Clear skies';continue}
  let drought=!w.storm&&!n.cloud&&summer&&rand(s.day+k)<.32,blight=s.day%27===0
  w.event=w.twister&&w.twister.end==null?'Tornado':w.storm?'Thunderstorm':drought?'Drought':blight?'Invasive vines':summer?'Dry season':'Clear skies'
@@ -92,7 +91,6 @@ function advance(s,steps){
 function requireThat(ok,msg){if(!ok)throw Error(msg)}
 // Reclamation and development share a small, persistent material reserve.
 function act(s,p,a,now){
- if(p.story&&!p.story.finished&&['next','unityStart','excavate','fly','spaceChoice'].includes(a.op))requireThat(false,'Complete the story to unlock free civilization expansion')
  const w=s.worlds[p.k],charge=p.beamReserve??3,oldHarvest=p.harvest?.n||0
  const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','part','renew'].includes(a.op)?1:0
  if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')

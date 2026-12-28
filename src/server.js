@@ -16,7 +16,7 @@ export default {async fetch(req,env){
  let a=JSON.parse(raw),db=env.DB,now=Date.now(),code=a.code||crypto.randomUUID()
  requireThat(typeof code==='string'&&/^[0-9a-f-]{36}$/.test(code),'Invalid invitation')
  await(initialized??=db.prepare('CREATE TABLE IF NOT EXISTS saves (code TEXT PRIMARY KEY, rev INTEGER, state TEXT)').run().catch(e=>{initialized=null;throw e}))
- if(a.op==='join'&&(!a.code||a.open===true))await db.prepare('INSERT OR IGNORE INTO saves VALUES (?,0,?)').bind(code,JSON.stringify({...(a.story===true?{story:true}:{}),seed:Number.isSafeInteger(a.seed)&&a.seed>0&&a.seed<=999999?a.seed:0,day:1,time:now,worlds:{0:{...habitat(),soil:12,clean:35,litter:8,ecoOpening:true,bareStart:true}},players:[]})).run()
+ if(a.op==='join'&&(!a.code||a.open===true))await db.prepare('INSERT OR IGNORE INTO saves VALUES (?,0,?)').bind(code,JSON.stringify({seed:Number.isSafeInteger(a.seed)&&a.seed>0&&a.seed<=999999?a.seed:0,day:1,time:now,worlds:{0:{...habitat(),soil:12,clean:35,litter:8,ecoOpening:true,bareStart:true}},players:[]})).run()
  for(let retry=0;retry<7;retry++){
  let row=await db.prepare('SELECT * FROM saves WHERE code=?').bind(code).first()
  requireThat(row,'World unavailable')
@@ -24,9 +24,8 @@ export default {async fetch(req,env){
  for(let w of Object.values(s.worlds))w.life.bear??=0
  valleySeed=s.seed||0
  if(!p&&a.op==='join'){
- requireThat(!s.story||!s.players.length,'Story worlds are solo. Reopen this story in your original browser.')
  requireThat(s.players.length<4,'Four seats already claimed. Reopen in your original browser.')
- p=player(s.players.length,crypto.randomUUID());if(s.worlds[0].ecoOpening){p.ecoOpening=true;p.coins=8;p.bag={seed:8,wood:8,food:5,ore:0,water:4,power:0,sample:0,data:0,alloy:0,tech:0}}if(s.story)p.story={index:0,startedDay:s.day};s.players.push(p);changed=true
+ p=player(s.players.length,crypto.randomUUID());if(s.worlds[0].ecoOpening){p.ecoOpening=true;p.coins=8;p.bag={seed:8,wood:8,food:5,ore:0,water:4,power:0,sample:0,data:0,alloy:0,tech:0}}s.players.push(p);changed=true
  }
  requireThat(p,'Reconnect in the original browser')
  if(a.op==='erase'){
@@ -58,10 +57,9 @@ export default {async fetch(req,env){
  if(a.op==='pause'&&s.players.length===1&&!s.paused){s.paused=now;changed=true}
  if(!['join','sync','pause','resume'].includes(a.op)){
  if(s.paused)return reply({error:'Resume the paused valley first'})
- if(a.seq===p.seq){try{act(s,p,a,now);if(p.story)progressStory(s,p,a);p.seq++;changed=true}catch(e){error=e.message}}
+ if(a.seq===p.seq){try{act(s,p,a,now);p.seq++;changed=true}catch(e){error=e.message}}
  else error='State refreshed'
  }
- if(p.story&&progressStory(s,p))changed=true
  if(changed){
  for(let [k,w] of Object.entries(s.worlds))if(!w.miso)awaken(w,s.day,+k)
  for(let x of s.players)if(x.ride!=null){let pilot=s.players[x.ride];Object.assign(x,{mode:pilot.mode,k:pilot.k,dest:pilot.dest,pos:pilot.pos,last:now});if(x.mode!=='flight')x.ride=null}

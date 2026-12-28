@@ -99,12 +99,12 @@ function rewardEffect(claim,i,gains,laser=false){
  }catch{}
 }
 const params=new URLSearchParams(location.search)
-let code=params.get('world')||(!params.has('new')&&!params.has('story')&&localStorage.recent)||''
+let code=params.get('world')||(!params.has('new')&&localStorage.recent)||''
 function tell(x){$('feed').textContent=x;clearTimeout(timer);timer=setTimeout(()=>$('feed').textContent='',3300)}
 function focusLot(){walkPoint=null;selected=P.mode==='map'&&validPlot(P.focus)?P.focus:spawn[P.id];cx=tx(selected)+.5;cz=tz(selected)+.5;dirty=true}
 let frontierDialog=null
 function spaceReady(){return P&&S?.w&&P.era===5&&!P.launched&&!milestones(P,S.w,S.colonies.length).some(g=>!g[1])}
-function spaceInvitationDue(){return P&&!storyActive(P)&&S?.w&&(!S.w.singularity||S.w.singularity.done)&&frontierDue(P,S.w,S.colonies.length)}
+function spaceInvitationDue(){return P&&S?.w&&(!S.w.singularity||S.w.singularity.done)&&frontierDue(P,S.w,S.colonies.length)}
 function openSpaceDecision(){
  if(frontierDialog)return
  if(document.pointerLockElement)releasePointer();keys={};padKeys={};stewardshipBeam=null;guideQueued=0
@@ -160,7 +160,7 @@ async function send(op='sync',opts={}){
  }
  let before=S?.now
  if(P&&terrestrialTier(data.p)>terrestrialTier(P))tell('✦ Terrestrial milestone '+terrestrialTier(data.p)+' · Regional development supplies awarded');
- if(P&&P.era<data.p.era&&!storyActive(data.p))tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
+ if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
  const rewardClaim=['claim','buy'].includes(op),rewardHarvest=['harvest','gather','forage','mine'].includes(op);
  const rewardGains=rewardHarvest&&P?Object.keys(data.p.bag||{}).map(k=>[k,(data.p.bag[k]||0)-(P.bag[k]||0)]).filter(a=>a[1]>0).map(a=>'+'+a[1]+' '+a[0]).join(' · '):'';
  const laser=op==='harvest'&&opts.beam==='harvest'
@@ -176,10 +176,7 @@ async function send(op='sync',opts={}){
  if(!S?.w?.aftermath&&data.w?.aftermath){desktopTool='grow';terrainTool='harvest';refresh=true;dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
  let newlyCleared=op==='harvest'&&!data.error&&data.w?.erased?.[opts.i]&&!S?.w?.erased?.[opts.i];
  if(JSON.stringify(S?.w?.unity)!==JSON.stringify(data.w?.unity)||!!S?.w?.singularity!==!!data.w?.singularity)refresh=true
- const storyUpdated=!!data.p.story&&(P?.story?.index!==data.p.story.index||P?.story?.finished!==data.p.story.finished);
  S=data;P=data.p
- if(op==='join'&&P.story){quality=.7;reduce=true;resize();tab='Story';weather(performance.now(),true)}
- if(storyUpdated){refresh=true;if(op!=='join'){let q=storyPosition(P);if(P.story.finished)tell('Story complete · Keeper of the Living Valley');else if(q.step===0)tell('New chapter · '+q.chapter.title);else tell('Quest complete · +1 XP');tab='Story'}}
  if(op==='unityCancel'&&!data.error){setUnityCollapsed(true);tell('Blueprint abandoned · Available in Build')}
  if(op==='unityStart'&&!data.error){setUnityCollapsed(false);panel.scrollTop=0}
  if(op==='unityNode'&&!data.error){
@@ -196,7 +193,7 @@ async function send(op='sync',opts={}){
  updateCompressionWarning();updateSingularityPrompt()
  if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
- if(op==='join'||storyUpdated||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
+ if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
  if(op==='join'&&params.has('wildlife'))requestAnimationFrame(openFieldGuide)
  let skew=data.now-Date.now()+Math.min(1000,(performance.now()-requestStart)/2)
@@ -212,7 +209,7 @@ async function send(op='sync',opts={}){
  if(op==='defend'&&!data.error){pos=P.pos.slice();yaw=pitch=0;tab='Rivalry'}
  if(data.error){if(op==='walk')releasePointer();tell(data.error)}
  if(changed||P.ride!=null||op==='auto'||data.error||Math.hypot(...pos.map((v,j)=>v-P.pos[j]))>12)pos=P.pos.slice()
- if(changed){wide=lift=desiredLift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=storyActive(P)?'Story':P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';document.body.classList.toggle('clean-hud',cleanHud);music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
+ if(changed){wide=lift=desiredLift=0;padWalk=false;padIndex=0;resetFeet();buildMode=false;keys={};yaw=0;pitch=0;vy=0;focusLot();tab=P.mode==='map'?'Land':'Explore';document.body.className=P.mode==='map'?'':'fp';document.body.classList.toggle('clean-hud',cleanHud);music.playbackRate=1;if(op!=='walk'||P.mode!=='surface')releasePointer()}
 
  document.body.classList.toggle('collapsing',!!collapsing)
  if(forming&&S.w.singularity.owner===P.id&&op==='excavate'){
@@ -243,7 +240,7 @@ async function send(op='sync',opts={}){
  if(buildMode&&refresh)updateBelt()
  if(refresh)render()
  if(!collapsing&&spaceInvitationDue()&&!unityStep()&&!frontierDialog&&!menu.open&&!cinema&&!choosing)openSpaceDecision()
- if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;if(!storyActive(P))requestAnimationFrame(startView)}}
+ if(firstDay){welcomeMiso();if(enterAfterJoin){enterAfterJoin=false;requestAnimationFrame(startView)}}
  if(opts.controllerZoom)finishTravel(changed&&!data.error)
  }catch(e){if(opts.controllerZoom)finishTravel(false);if(op==='walk')releasePointer();$('live').textContent='Reconnecting';tell(e.message);if(!P)panel.innerHTML='<h1>World unavailable</h1><p id="error"></p><a href="?new">Start a new world</a>';if($('error'))$('error').textContent=e.message}
  finally{busy=false;flushUnity();if(pendingInterior){let target=pendingInterior;pendingInterior=null;if(P?.k===target.k&&performance.now()-target.at<10000)queueMicrotask(()=>openInterior(target.i));}if(opts.wheel){changingView=false;desiredLift=0;wheelLockUntil=performance.now()+450;}drainHarvest()}
@@ -364,11 +361,10 @@ function render(){
  let tabs=map?['Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
  let field=m==='surface'&&w&&c.land
  if(field)tabs=['Explore','Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']
- if(P.story)tabs.unshift('Story')
  if(e<6){tabs=tabs.filter(x=>x!=='Orbit');if(tab==='Orbit')tab=map?'Land':'Explore'}
  nav.innerHTML=tabs.map(x=>btn(x==='Trade'?'Economy':x==='Era'?'Tech tree':x,'tab',x,tab===x?'active':'')).join('')
  let title=(a,x)=>'<small>'+a+'</small><h1>'+x+'</h1>',body='',bag='<hr><small>Inventory</small><p>'+resources.map(r=>r+' <b>'+b[r]+'</b>').join(' · ')+'</p>'
- if(tab==='Story'&&P.story){body=storyJournal()}else if(tab==='Yuzu'){body=guardianMenu()}else if(tab==='Terrain'){
+ if(tab==='Yuzu'){body=guardianMenu()}else if(tab==='Terrain'){
  let y=surfaceY(l.x,l.z,k),can=t&&(t.id===id||S.crew[t.id]?.shared)
  body=title('Earthworks  /  '+sector(selected),'Shape the land')+'<p>Elevation '+(y*10).toFixed(1)+' m · '+b.wood+' wood</p>'
  if(!can)body+='<p>Choose a parcel you own or a teammate has shared.</p>'+btn('Land exchange','tab','Land','main')
@@ -437,11 +433,11 @@ function render(){
  }
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
- if(!storyActive(P)&&w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
+ if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
  if(!interiorRoom&&enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
- let gate=storyActive(P)?null:ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
- if(w&&c?.land&&tab!=='Story')body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
- if(!storyActive(P)&&w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
+ let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
+ if(w&&c?.land)body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
+ if(w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
   let project=unityPanel(w)
   if(project)body=project+body
  }
@@ -472,7 +468,6 @@ document.onclick=e=>{
  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
  }
  if(cinema)return watchAction(op,v)
- if(op==='storyAction')return performStoryAction()
  if(op==='guide')return follow()
  if(op==='focusBlackHole')return focusBlackHole()
  if(op==='showSingularity')return updateSingularityPrompt(true)
@@ -596,7 +591,7 @@ onkeydown=e=>{
  if(e.code==='KeyG'&&P?.mode==='map'&&!choosing&&!cinema&&!e.repeat)harvestHere()
  if(e.code==='KeyF')attack();if(!e.repeat&&e.code==='KeyT'&&P?.mode==='surface')send('scan');if(e.target.tagName!=='SELECT')keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{keys={};edgeTurn=0}
 let controlsRevealTimer
-let choosing=(params.has('new')||params.has('story')||!code&&!params.has('open'))&&!params.has('world')
+let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('world')
 if(params.has('watch')){let u=new URL(location.href);u.searchParams.delete('watch');history.replaceState(null,'',u)}
 if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
 let lastIdleSync=0;
@@ -613,16 +608,14 @@ function previewValley(){
  document.body.className='choosing'
  $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
  $('live').textContent='Preview'
- panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>Choose your adventure</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Left-click to develop · Hold left-click for development beam<br>Hold right-click to harvest · Q plants · E wildlife · V excavate<br>Middle-drag to pan · Alt+left-drag to rotate/tilt · Alt+scroll to roll · Shift-click to select land · Shift-right-click clears waypoint<br>Scroll to zoom · Drag globe to spin · WASD to move · Esc for menu</p><div id="controllerOption" hidden></div></div><p><b>The Last Green Signal</b> · A guided, eight-chapter NEREA adventure with Yuzu. Growing from one parcel into a living valley and planetary frontier. Lightweight graphics by default.</p><p>Or open the original sandbox and guide your valley freely.</p><p>Map '+valleySeed+' · depleted soil</p><button class="main" id="begin">'+(params.has('story')?'Begin story →':'Begin sandbox →')+'</button><button id="alternate">'+(params.has('story')?'Play original sandbox':'Play guided story →')+'</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Left-click to develop · Hold left-click for development beam<br>Hold right-click to harvest · Q plants · E wildlife · V excavate<br>Middle-drag to pan · Alt+left-drag to rotate/tilt · Alt+scroll to roll · Shift-click to select land · Shift-right-click clears waypoint<br>Scroll to zoom · Drag globe to spin · WASD to move · Esc for menu</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
  controlsRevealTimer=setTimeout(()=>{let option=$('controllerOption');if(!choosing||!option)return;option.innerHTML='<details><summary style="cursor:pointer;font-weight:600">Controller controls (optional)</summary>'+controllerPlate()+'</details>';option.hidden=false},3000)
  $('reroll').onclick=previewValley
- const startWorld=story=>{
+ $('begin').onclick=()=>{
  if(!slots().includes(null)){enterAfterJoin=false;tell('All three slots are full. Open the menu to free one.');escapeMenu();return}
  choosing=false;P=S=null;document.body.className='';panel.textContent='Opening your valley…'
- send('join',{seed:valleySeed,story})
+ send('join',{seed:valleySeed})
  }
- $('begin').onclick=()=>startWorld(params.has('story'))
- $('alternate').onclick=()=>startWorld(!params.has('story'))
 }
 
 function fireTermite(pest){

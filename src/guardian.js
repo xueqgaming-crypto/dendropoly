@@ -192,9 +192,6 @@ function guardianHarvest(s,w,k,day){
  let x=at.x+r*(.48*Math.cos(heading)-side*.292*Math.sin(heading)),z=at.z+r*(.48*Math.sin(heading)+side*.292*Math.cos(heading));
  if(!inBounds(x,z)||elevation(x,z,k,landscape)<=.025)continue;
  let i=indexAt(x,z),tile=w.tiles[i],natural=landscape[i];
- // Story guardians guide restoration rather than destroying completed quest
- // habitats. Unclaimed land can still provide materials as usual.
- if(tile&&s.story&&players.some(p=>p.id===tile.id&&p.story&&!p.story.finished))continue;
  if(spawn.includes(i)||tile?.yard||w.houses?.[i]||tile&&!['plot','grove','bloom'].includes(tile.kind)||natural?.kind==='pool'||w.erased?.[i])continue;
  let slots=treeSlots(w,i,k,landscape);
  if(!slots.length&&(!natural||!['grove','bloom'].includes(natural.kind)))continue;
