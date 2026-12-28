@@ -53,7 +53,7 @@ The final simulated-clock progression test completed 347 requests in 565 ms with
 
 ## Release and rollback
 
-Run `NODE_ENV=production npm run build && npm run validate && npm test`. Railway uses the Dockerfile. The local managed network build used `docker build --secret id=build_ca,src=/etc/ssl/certs/ca-certificates.crt -t dendropoly:local-release .`. The optional proxy trust bundle is mounted during npm installation only. No TLS checks were disabled.
+Run `NODE_ENV=production npm run build && npm run validate && npm test`. Railway uses the Dockerfile. For local builds behind a managed proxy, supply its CA bundle through a local BuildKit override. The Railway Dockerfile uses the standard Node trust store.
 
 Before publishing, confirm the existing Railway service has its original persistent volume and DATABASE_PATH, one replica and a current backup. Verify the running deployment revision. The cloud proxy denied access to the public Railway hostname. No deployment or migration was performed. Roll back a failed release by redeploying the previously healthy Railway image with the same volume and configuration. Verify the homepage and a test-world reconnect. The source baseline is 6f29f29. No schema change requires a data rollback.
 
