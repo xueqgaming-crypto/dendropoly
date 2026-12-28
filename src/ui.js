@@ -38,21 +38,43 @@ function woodlandScore(){
  const ab=new ArrayBuffer(44+n*2),d=new DataView(ab);let str=(p,s)=>{for(let j=0;j<s.length;j++)d.setUint8(p+j,s.charCodeAt(j))};
  str(0,'RIFF');d.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,rate,true);d.setUint32(28,rate*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);str(36,'data');d.setUint32(40,n*2,true);
  for(let i=0;i<n;i++)d.setInt16(44+i*2,Math.round(Math.tanh(mix[i]*1.8)*32767),true);
- return URL.createObjectURL(new Blob([ab],{type:'audio/wav'}))
+ return ab
 }
-const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio(woodlandScore())
+const $=x=>document.getElementById(x),panel=$('panel'),nav=$('dock'),music=new Audio()
 music.loop=true;music.volume=.38
 let soundEnabled=localStorage.getItem('dendropoly-sound')!=='off', rewardAudio;
 function soundLabel(){ $('sound').textContent=soundEnabled?'♫ On':'♫ Off' }
+// Render the long score once outside the input and painting thread.
+let preparingScore=false
+function prepareScore(){
+ if(preparingScore||music.src)return
+ preparingScore=true
+ let worker,url
+ function finish(buffer){
+  worker?.terminate()
+  if(url)URL.revokeObjectURL(url)
+  preparingScore=false
+  music.src=URL.createObjectURL(new Blob([buffer],{type:'audio/wav'}))
+  if(soundEnabled&&!menu.open)music.play().catch(()=>{})
+ }
+ try{
+  const script='const wav=('+woodlandScore.toString()+')();postMessage(wav,[wav])'
+  url=URL.createObjectURL(new Blob([script],{type:'text/javascript'}))
+  worker=new Worker(url)
+  worker.onmessage=e=>finish(e.data)
+  worker.onerror=()=>finish(woodlandScore())
+ }catch{finish(woodlandScore())}
+}
 function unlockSound(){
  if(!soundEnabled||menu.open)return;
- if(music.paused)music.play().catch(()=>{});
+ if(!music.src)prepareScore()
+ else if(music.paused)music.play().catch(()=>{});
  try{startWind();primeTorch()}catch{}
  try{rewardAudio ||= new (window.AudioContext||window.webkitAudioContext)();if(rewardAudio.state==='suspended')rewardAudio.resume().catch(()=>{})}catch{}
 }
 music.autoplay=soundEnabled;
 soundLabel();
-if(soundEnabled)music.play().catch(()=>{});
+if(soundEnabled)prepareScore();
 for(const event of ['pointerdown','keydown','touchend'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#sound'))unlockSound()},{capture:true,passive:true});
 $('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendropoly-sound',soundEnabled?'on':'off');music.autoplay=soundEnabled;if(soundEnabled)unlockSound();else {music.pause();torch(false)}weather(performance.now(),true);soundLabel()};
 // A short, damped impact with a rounded attack. Cache the mono sample
@@ -604,7 +626,6 @@ onkeydown=e=>{
  }
  if(e.code==='KeyG'&&P?.mode==='map'&&!choosing&&!cinema&&!e.repeat)harvestHere()
  if(e.code==='KeyF')attack();if(!e.repeat&&e.code==='KeyT'&&P?.mode==='surface')send('scan');if(e.target.tagName!=='SELECT')keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{keys={};edgeTurn=0}
-let controlsRevealTimer
 let choosing=(params.has('new')||!code&&!params.has('open'))&&!params.has('world')
 if(params.has('watch')){let u=new URL(location.href);u.searchParams.delete('watch');history.replaceState(null,'',u)}
 if(choosing){previewValley();if(params.has('wildlife'))requestAnimationFrame(openFieldGuide)}else send('join')
@@ -614,7 +635,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P)send('s
 canvas.onpointerleave=()=>{edgeTurn=0;pointerX=pointerY=hover=-1}
 
 function previewValley(){
- clearTimeout(controlsRevealTimer)
  valleySeed=1+Math.floor(Math.random()*999999)
  let w={...habitat(),bareStart:true};awaken(w,1,0)
  P=player(0,'');S={p:P,w,crew:[P],day:1,tick:Date.now(),colonies:[]}
@@ -622,8 +642,19 @@ function previewValley(){
  document.body.className='choosing'
  $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
  $('live').textContent='Preview'
- panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p><b>Develop:</b> left click · <b>Harvest:</b> hold right click<br><b>Life:</b> Q plants · E wildlife · <b>Tools:</b> V<br><b>Move:</b> WASD · <b>Zoom:</b> scroll · <b>Menu:</b> Esc</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
- controlsRevealTimer=setTimeout(()=>{let option=$('controllerOption');if(!choosing||!option)return;option.innerHTML='<details><summary style="cursor:pointer;font-weight:600">Controller controls (optional)</summary>'+controllerPlate()+'</details>';option.hidden=false},3000)
+ panel.innerHTML=`
+  <small>Verdant Reach &nbsp; / &nbsp; Day 1</small>
+  <h1>A new valley</h1>
+  <p>Start with the highlighted parcel. Choose <b>Enrich the barren soil</b> to prepare it for your first grove.</p>
+  <div class="startingStock"><span>8 seeds</span><span>8 wood</span><span>Map ${valleySeed}</span></div>
+  <button class="main" id="begin">Begin civilization →</button>
+  <button id="reroll">Generate another map</button>
+  ${localStorage.recent?'<p><a href="/">Return to saved world</a></p>':''}
+  <details id="launchControls"><summary>Controls</summary>
+   <p>Use the next-step button or tap RT to develop. On touch screens, tap the guide.</p>
+   <p>WASD to move · Scroll to zoom · V to switch tools · Hold right click to harvest · Q / E for life · Esc for menu</p>
+   ${controllerPlate()}
+  </details>`
  $('reroll').onclick=previewValley
  $('begin').onclick=()=>{
  if(!slots().includes(null)){enterAfterJoin=false;tell('All three slots are full. Open the menu to free one.');escapeMenu();return}

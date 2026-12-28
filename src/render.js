@@ -104,8 +104,8 @@ function ground(g){
  let corners=[grid[j],grid[j+stride],grid[j+stride+1],grid[j+1]]
  let points=[screen[j],screen[j+stride],screen[j+stride+1],screen[j+1]]
  let y=groundY(x+(u+.5)/a,z+(v+.5)/a,k),shade=R(u*5+v)*4+sin(x+u/a+z+v/a)*4+clamp((groundY(x+u/a+.12,z+v/a+.12,k)-y)*42,-10,9)
- let col=y<0?'hsl('+(173-y*24)+' 38% '+(49+shade*.42+y*42)+'%)':y<.043?'#ccb584':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
- if(cover<1&&!overlay&&y>=.043&&y<2.5 ){
+ let col=y<0?'hsl('+(173-y*24)+' 38% '+(49+shade*.42+y*42)+'%)':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
+ if(cover<1&&!overlay&&y>=0&&y<2.5){
  let X=x+u/a,Z=z+v/a
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
  let dryHue=29+5*band,dryLight=46+band*5+shade+clamp(y*8,0,6)
@@ -133,10 +133,14 @@ function ground(g){
  let cut=shoreCut(v.map(j=>corners[j]),wet)
  if(cut.length<3)continue
  // Keep the exposed bank in the surrounding soil palette, with a narrow foam line.
- let fill=wet?'#579e94':y>.043?col:'#ccb584'
+ let fill=wet?'#579e94':y>=0?col:S.w?.aftermath?'#b4c1c6':cover>.5?'#8e9e61':'#b48d60'
  poly(g,cut.map(p=>project(...p)),fill,fill,.75)
  if(wet){let ends=cut.filter(p=>corners.every(q=>q[0]!==p[0]||q[2]!==p[2]))
- if(ends.length===2)poly(g,ends.map(p=>project(...p)),null,'#f4ffdfaa',1.4)}
+ if(ends.length===2){
+  const edge=ends.map(p=>project(...p))
+  poly(g,edge,null,'#f1cd8b99',map?clamp(s*.06,2,8):3)
+  poly(g,edge,null,'#f4ffdfbb',1.3)
+ }}
  }
  }else {
  poly(g,points,col,col,.7);
