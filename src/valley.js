@@ -576,7 +576,8 @@ function makeValley(){
  let next=[P.k,P.era,valleySeed,worldRevision,S.day,Math.floor(pos[0]/5),Math.floor(pos[2]/5)].join(':')
  if(next!==key){let start=performance.now();build();key=next;groundMs=performance.now()-start}
  let interval=time-lastFrame;lastFrame=time
- if(interval>0&&interval<2500){
+ if(graphicsMode!=="Auto"){resolution=1;samples=elapsed=0}
+ else if(interval>0&&interval<2500){
  elapsed+=Math.min(80,interval)
  if(++samples>=24){
  let mean=elapsed/samples

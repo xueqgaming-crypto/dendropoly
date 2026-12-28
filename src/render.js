@@ -3,8 +3,21 @@ canvas.before(cache);cache.style.pointerEvents='none'
 let angle=.68,mapTilt=Math.asin(.55),mapRoll=0,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
 const sin=Math.sin,cos=Math.cos,tau=2*Math.PI
 // Rendering only: keep world geometry, input, hit tests and server timers intact.
+const graphicsModes={Auto:1,Low:.62,Medium:.8,High:1,Ultra:1.15}
+let graphicsMode=localStorage.getItem('dendropoly-graphics')
+if(!Object.hasOwn(graphicsModes,graphicsMode))graphicsMode='Auto'
+quality=graphicsModes[graphicsMode]
+function cycleGraphics(){
+ const names=Object.keys(graphicsModes)
+ graphicsMode=names[(names.indexOf(graphicsMode)+1)%names.length]
+ localStorage.setItem('dendropoly-graphics',graphicsMode)
+ quality=graphicsModes[graphicsMode]
+ canvasSamples=canvasElapsed=canvasLast=0
+ canvasResolution=1
+ resize()
+}
 const SPATIAL_FX_SCALE=.5
-function fxCount(n){return n>0?Math.max(1,Math.floor(n*SPATIAL_FX_SCALE)):0}
+function fxCount(n){return n>0?Math.max(1,Math.floor(n*SPATIAL_FX_SCALE*Math.min(1,quality))):0}
 let canvasResolution=1,canvasSamples=0,canvasElapsed=0,canvasLast=0,canvasAdjustAt=0
 function resize(){let d=Math.min(devicePixelRatio,1.5,1920/Math.max(1,innerWidth))*quality*canvasResolution;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
 onresize=resize;resize()
@@ -79,12 +92,20 @@ function ground(g){
  if(shore&&map)a=Math.max(a,motion?2:5)
  let meadow=.55*sin(x*1.71+z*.83+valleySeed)+.45*cos(z*1.91-x*.72)
  let hue=[96,53,112,151][biome(i,k)]+(k%4)*6+meadow*13,L=40+sin(x*.81+z*.48)*5+R(1)*5+meadow*4
+ // Adjacent faces share elevation and projection samples within this parcel.
+ const stride=a+1,grid=[],screen=[]
+ for(let u=0;u<=a;u++)for(let v=0;v<=a;v++){
+  const X=x+u/a,Z=z+v/a,Y=groundY(X,Z,k)
+  grid.push([X,Y,Z])
+  screen.push(project(X,Math.max(0,Y),Z))
+ }
  for(let u=0;u<a;u++)for(let v=0;v<a;v++){
- let corners=[[0,0],[1,0],[1,1],[0,1]].map(([j,l])=>{let X=x+(u+j)/a,Z=z+(v+l)/a;return [X,groundY(X,Z,k),Z]})
- let points=corners.map(([X,Y,Z])=>project(X,Math.max(0,Y),Z))
+ let j=u*stride+v
+ let corners=[grid[j],grid[j+stride],grid[j+stride+1],grid[j+1]]
+ let points=[screen[j],screen[j+stride],screen[j+stride+1],screen[j+1]]
  let y=groundY(x+(u+.5)/a,z+(v+.5)/a,k),shade=R(u*5+v)*4+sin(x+u/a+z+v/a)*4+clamp((groundY(x+u/a+.12,z+v/a+.12,k)-y)*42,-10,9)
- let col=y<0?'hsl('+(174-y*20)+' 39% '+(38+shade+y*32)+'%)':y<.043?'#e6d6a8':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
- if(cover<1&&!overlay&&y>=.043&&y<2.5&&(!water||wetland)){
+ let col=y<0?'hsl('+(173-y*24)+' 38% '+(49+shade*.42+y*42)+'%)':y<.043?'#ccb584':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
+ if(cover<1&&!overlay&&y>=.043&&y<2.5 ){
  let X=x+u/a,Z=z+v/a
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
  let dryHue=29+5*band,dryLight=46+band*5+shade+clamp(y*8,0,6)
@@ -111,16 +132,17 @@ function ground(g){
  for(let v of [[0,1,2],[0,2,3]])for(let wet of [false,true]){
  let cut=shoreCut(v.map(j=>corners[j]),wet)
  if(cut.length<3)continue
- let fill=wet?'#519b91':'#d8bf89'
+ // Keep the exposed bank in the surrounding soil palette, with a narrow foam line.
+ let fill=wet?'#579e94':y>.043?col:'#ccb584'
  poly(g,cut.map(p=>project(...p)),fill,fill,.75)
  if(wet){let ends=cut.filter(p=>corners.every(q=>q[0]!==p[0]||q[2]!==p[2]))
- if(ends.length===2)poly(g,ends.map(p=>project(...p)),null,'#d9f3d566',1)}
+ if(ends.length===2)poly(g,ends.map(p=>project(...p)),null,'#f4ffdfaa',1.4)}
  }
  }else {
  poly(g,points,col,col,.7);
  // Stable world-space flecks, only on the cached terrain and at useful zoom.
  if(!motion&&!overlay&&!S.w?.aftermath&&y>.045&&y<2.5&&!water&&a>=2&&(!map||zoom>.85)&&canvasResolution>.68){
- let seed=u*41+v*79+180,amount=canvasResolution<.85?1:2;
+ let seed=u*41+v*79+180,amount=canvasResolution*quality<.85?1:2;
  for(let j=0;j<amount;j++){
  let X=x+(u+.16+.68*R(seed+j*7))/a,Z=z+(v+.16+.68*R(seed+j*7+1))/a;
  let q=project(X,groundY(X,Z,k)+.003,Z);if(!q)continue;
@@ -254,7 +276,7 @@ function draw(now){
  }
  let sampled=performance.now()
  let frameGap=now-canvasLast;canvasLast=now;
- if(frameGap>0&&frameGap<150){canvasElapsed+=frameGap;canvasSamples++}
+ if(graphicsMode==="Auto"&&frameGap>0&&frameGap<2500){canvasElapsed+=Math.min(80,frameGap);canvasSamples++}
  if(canvasSamples>=90&&now-canvasAdjustAt>3000){let mean=canvasElapsed/canvasSamples,next=clamp(canvasResolution+(mean>26?-.12:mean<18?.06:0),.58,1);canvasSamples=canvasElapsed=0;canvasAdjustAt=now;if(Math.abs(next-canvasResolution)>.01){canvasResolution=next;resize()}}
  let dt=Math.min(.1,(now-last)/1000);last=now;if(now-period>1000){fps=Math.round(1000*frames/(now-period));frames=0;period=now;let meter=document.getElementById('meter');if(meter)meter.textContent=metrics()}
  let map=P.mode==='map'
@@ -264,7 +286,7 @@ function draw(now){
  torch(!!(P&&!travel&&!wide&&!buildMode&&!P.weapon&&!choosing&&!frontierDialog&&lift<=.05&&stewardshipBeam?.kind==="harvest"&&stewardshipBeam.point&&now-stewardshipBeam.at<150))
  if(drawTundraTransition(now)||drawRebirth(now))return;
  let gravity=singularityProximity();singularityRumble(now,gravity);
- let interval=gravity>.25&&canvasResolution<.8?32:0;
+ let interval=gravity>.25&&canvasResolution*quality<.8?32:0;
  if(interval&&now-lastGravityPaint<interval)return;lastGravityPaint=now;frames++;
  let surface=P.mode==='surface'
  if(map&&wide>.3){
@@ -316,7 +338,7 @@ function draw(now){
  if(surface){
  if(!cleanHud){highlightParcel();gridOverlay(ctx)}
  if(breeze>.05){
- for(let j=0;j<fxCount(canvasResolution<.8?6:15);j++){
+ for(let j=0;j<fxCount(canvasResolution*quality<.8?6:15);j++){
  let u=(now*.00055+rand(j))%1,X=W*(cos(breezeAngle)>0?u:1-u),Y=H*(.12+.82*rand(95+j))+.045*H*sin(u*5+j)
  ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
  }}
@@ -446,7 +468,7 @@ function blackHoleHeight(a,x,z){
 // Use intact silhouettes, then non-graphic glowing particles and dust.
 function drawGravityAnimals(g,a,day,e){
  const map=P.mode==='map',time=Date.now()+offset
- const budget=fxCount(canvasResolution<.8?32:60)
+ const budget=fxCount(canvasResolution*quality<.8?32:60)
  for(const b of (a.animalInfall||[]).slice(-budget)){
   const t=clamp((day-b.day+.12)/1.9,0,1);if(t>=1||!b.type)continue
   const dx=b.x-e.x,dz=b.z-e.z,d=Math.hypot(dx,dz),q=Math.atan2(dz,dx)+t*t*5.4
@@ -485,7 +507,7 @@ function drawGravityAnimals(g,a,day,e){
 function drawGravityParcels(g,a,day,e){
  if(reduce)return
  const map=P.mode==='map',cx0=Math.floor(e.x),cz0=Math.floor(e.z),range=Math.min(42,Math.ceil(e.radius+2.1))
- const ox=map?cx:pos[0],oz=map?cz:pos[2],limit=fxCount(canvasResolution<.8?56:100)
+ const ox=map?cx:pos[0],oz=map?cz:pos[2],limit=fxCount(canvasResolution*quality<.8?56:100)
  let drawn=0
  for(let Z=Math.max(cz0-range,Math.floor(oz-12));Z<=Math.min(cz0+range,Math.ceil(oz+12))&&drawn<limit;Z++)for(let X=Math.max(cx0-range,Math.floor(ox-12));X<=Math.min(cx0+range,Math.ceil(ox+12))&&drawn<limit;X++){
   if(!inBounds(X,Z))continue
@@ -513,7 +535,7 @@ function drawGravityParcels(g,a,day,e){
 function drawInfall(g,X,Y,r,age,clock,a,day){
  const map=P.mode==='map',roll=map?mapRoll:0
  const flatten=Math.max(.12,Math.abs(sin(map?mapTilt:pitch)))
- const low=canvasResolution<.8
+ const low=canvasResolution*quality<.8
  g.save();g.translate(X,Y);g.rotate(roll)
  const shade=g.createRadialGradient(0,0,r*.7,0,0,r*4.8)
  shade.addColorStop(0,'#100822bd');shade.addColorStop(.52,'#160d2366');shade.addColorStop(1,'#10072000')
@@ -584,7 +606,7 @@ function drawDiskFront(g,X,Y,r,clock){
   g.lineWidth=r*(i===2?.085:.053)
   g.beginPath();g.arc(0,0,r*d,0,Math.PI);g.stroke()
  }
- for(let i=0;i<fxCount(canvasResolution<.8?24:52);i++){
+ for(let i=0;i<fxCount(canvasResolution*quality<.8?24:52);i++){
   const d=1.04+rand(i+72)*1.45,phase=(clock*(1.85/d**1.5)+i*2.4)%tau
   if(phase>Math.PI)continue
   g.globalAlpha=(.16+.6*rand(i+55))*sin(phase)
@@ -715,7 +737,7 @@ function drawHorizonDistortion(g,now,target,gpu){
  const c=horizonCopy.getContext('2d');c.clearRect(0,0,w,h)
  try{c.drawImage(source,0,0,w,h);c.drawImage(canvas,0,0,w,h)}catch{return}
  const p=singularityHit||{x:W*.5,y:H*.5,r:Math.min(W,H)*.13}
- const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=fxCount(canvasResolution<.8?16:28)
+ const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=fxCount(canvasResolution*quality<.8?16:28)
  g.save();g.beginPath();g.arc(p.x,p.y,reach,0,tau);g.clip();g.globalAlpha=.68*strength
  for(let j=0;j<bands;j++){
   const y=j*H/bands,bh=H/bands+1,dy=y+bh*.5-p.y

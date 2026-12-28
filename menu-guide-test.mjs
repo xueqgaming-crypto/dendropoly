@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync('src/'+f,'utf8')
 const ui=read('ui.js'),progress=read('progress.js'),pause=read('menu.js')
 const panel={innerHTML:'',scrollTop:0,querySelector:()=>null}
 const nav={innerHTML:''},stats={textContent:''}
-const mock={console,S:null,P:null,panel,nav,tab:'Land',lifeGroup:-1,showControlDetails:false,selected:133,cinema:false,labels:false,terrainTool:'harvest',reduce:false,quality:1,sensitivity:.004,from:'wood',into:'ore',
+const mock={console,S:null,P:null,panel,nav,tab:'Land',lifeGroup:-1,showControlDetails:false,selected:133,cinema:false,labels:false,terrainTool:'harvest',reduce:false,quality:1,graphicsMode:"Auto",sensitivity:.004,from:'wood',into:'ore',
  guide:true,interiorRoom:false,buildMode:false,trackCat:false,
  localStorage:{},pos:[7,0,7],focusPad:()=>{},$:()=>stats,sector:i=>'P'+i,enterableBuilding:()=>false,guardianMenu:()=>'<h1>Yuzu</h1>',harvestButton:()=>'<button>Harvest</button>',mappingUI:()=>'<button>Remap controller</button>',metrics:()=>'',crewCards:()=>'',fieldSelect:()=>'<select>Parcel</select>',buildingMenu:()=>'',myPlot:()=>null,options:(a)=>a.join(' '),surfaceY:()=>0,
  milestones:()=>[['oak',true,'Stock willow oak'],['pool',false,'Reed wetland']],

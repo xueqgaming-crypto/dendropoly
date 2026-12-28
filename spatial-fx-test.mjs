@@ -18,7 +18,7 @@ let reduce=false,wide=0,buildMode=false,travel=false,choosing=false,frontierDial
   failedGL=false,cleanHud=true,padActive=false,mapPointerX=640,mapPointerY=420,code='fx-test',
   P={k:0,mode:'map'},menu={open:false},rtPulse=null,stewardshipBeam=null,
   demolition=null,cutAnchor={x:2,y:0,z:2},lastCutParticle=0,cutParticles=[],beamBursts=[],
-  canvasResolution=1,mapRoll=.23,mapTilt=.58,pitch=.4,singularityHit={x:640,y:360,r:90}
+  quality=1,canvasResolution=1,mapRoll=.23,mapTilt=.58,pitch=.4,singularityHit={x:640,y:360,r:90}
 const counts={},contexts=[],gradient={addColorStop(){}}
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
 const rand=x=>(Math.sin(x*12.9898)*43758.5453%1+1)%1
