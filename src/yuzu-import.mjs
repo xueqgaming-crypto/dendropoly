@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL='/yuzu.glb'
+const MODEL_URL=localStorage.getItem('guardianDetail')==='ultra'?'/yuzu-ultra.glb?v=tabby1':'/yuzu.glb?v=tabby1'
 let source,loading,retryAt=0
 let furDetailMap
 const referenceFur=Uint8Array.from(atob('cXWKgXh3amZqfn6XrpyAZW5mZmhdbI6rlYykjGFWYXN8aGiKh3dsd3N3g4GXrqCBaGpudXFhbIeilYCgnHdfcaWSYWaFgHFleHx8kpCQpaV6VGFxfm5jeJCkinicqXdfiZyHWGF1bGVhg353pKmZqXxTXGFleHh6k6KigW6JjmybkJJ3WmVsamNvnod3raeXpGxLX2ZsjIyZoKKOZWiJh7CckpNuVGxzd3eJq5B+p4dzjmVRbHiDmYeTspxvU26Krq11dY5uWHp+h4OcqZKFknVxkG9fgIOJnnWTtIVhWHeTtpxlWnpoaH6JiXyenpeMhW93hWNoiYqZnmiQmXFsb1yem4lYVHFld4mOfH6rpZmbgF91fl+AkqKcg12Oh3F+Y3GckHxWZWFujJOKeoW0oomOblNzc3eKlaSMcWyQb4elY4ebhW9fbmaBnqSXfomckmqKZVhzboWVpJyAZXxsh7abXImAelxmfG6Qq7CThX6QZmV8XW9qdaWiopVjb2xxiqV8U19sY1aBinqbsLCOioFoTWZsZnVxnKuJpH5jbm+TgJ5jSlxmY3ickI6QsKJ8gGVaXWxmaHyTqYyFk2Vqd7KiipdRWF9vb5OinoOApJd8d2NvY3NmgJmlk2iHZmp4ererm3NGVGhzd5mcpXiHp5d+bGxmb3pskqmgbGpvZnx1ermlilRGVm+Bg5Wwnnp3k5J+bHFqinF4nJmAXGpqioWQgaCnfk1KY5KVgK62imNNjKJuc2WBiX6TeodaYWqZeJ6gWJWpZk9ciquTkLmXd1FjkHhmZXOXjJdvfGhdaqBWjp5vQZmJXFR4nqeBoK18WmF1b2FzbJCKl4Bud1x1mVhomYNKXI54VmqOqZJ4rYdcYXVzZnx8h4yKjF13ZomTjFiJomNTc4dzaH6irmiFjFhaeHVveIWZlYeJU2x1kJOrcWytfkpmeI5zfJO5iV+HX1x1c293haCriYdNaIeMl6KVZpWgTVxzgYl3g6uiWndlXHFqc3iHkquQfFRxl4eJkK1vc6JdRmqBiYpvjKtmbmZhZWZ3kIWJl5JvX36cgXh4rpthkHxGXYeHmYFvonFfY3FjaHqijo6FkGFjk5yAbmqZonNxlUtaiZOZm2+TgVZlfHFfeKCXm4eHXWygk3Vdc4mrZmOgX1iAm46nfH6KWGyBemZ6mZOcinhodaSHamWHfraDVpN4WHGbjpyJZX5hdYF6bIGciZeJb3V+nHhxfpeBpZVTdY5daoeblZVmb2+Ah3pxgJyFm4pogIWVg3x6gJKXoGNlk29zfJ6eoHhofIqbfnyApImbinOQg4Obd4BhlZewemqZg4GDoK2liW+QkqeJhYGnkpyJeqKHfpOFkg=='),c=>c.charCodeAt(0))
@@ -31,77 +31,8 @@ function makeFurDetail(){
  furDetailMap=new THREE.CanvasTexture(c);furDetailMap.colorSpace=THREE.NoColorSpace;furDetailMap.wrapS=furDetailMap.wrapT=THREE.RepeatWrapping;furDetailMap.anisotropy=8
  return furDetailMap
 }
-// One pigment function for overhead and first-person; black pupils and
-// neutral specular glints are excluded from the amber iris transform.
-// Iris detection uses the original green pigment in the source image, before
-// the amber finish. Keep the source texture immutable and cache the UV bounds.
-const irisCache=new WeakMap()
 const emptyIris=[0,0,0,0]
-function pupilOpenness(seconds){
- const cycle=((seconds%67)+67)%67
- // Brief alert/focus episodes with soft transitions. Mostly wide pupils.
- return 1-faceSmooth(59,60.2,cycle)*(1-faceSmooth(62.2,63.6,cycle))
-}
 const pupilState={value:1}
-function detectIrisRegions(pixels,w,h,flipY=false){
- const mask=new Uint8Array(w*h),seen=new Uint8Array(w*h),queue=new Int32Array(w*h),regions=[]
- for(let i=0;i<w*h;i++){
-  const j=i*4,r=pixels[j],g=pixels[j+1],b=pixels[j+2]
-  if(pixels[j+3]>100&&g>49&&g-r>9&&g-b>17&&g>r*1.06)mask[i]=1
- }
- for(let i=0;i<mask.length;i++){
-  if(!mask[i]||seen[i])continue
-  let head=0,tail=1,x0=w,y0=h,x1=0,y1=0
-  queue[0]=i;seen[i]=1
-  while(head<tail){
-   const p=queue[head++],x=p%w,y=Math.floor(p/w)
-   x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)
-   for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
-    const X=x+dx,Y=y+dy,j=Y*w+X
-    if(X>=0&&X<w&&Y>=0&&Y<h&&mask[j]&&!seen[j]){seen[j]=1;queue[tail++]=j}
-   }
-  }
-  if(tail>=9)regions.push({x0,y0,x1,y1,n:tail})
- }
- // The original black slit may split an iris into two green components.
- // Join only neighboring halves that overlap vertically.
- let changed=true
- while(changed){
-  changed=false
-  outer:for(let i=0;i<regions.length;i++)for(let j=i+1;j<regions.length;j++){
-   const a=regions[i],b=regions[j],ha=a.y1-a.y0+1,hb=b.y1-b.y0+1
-   const overlap=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)+1,gap=Math.max(0,Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1)-1)
-   const width=Math.max(a.x1,b.x1)-Math.min(a.x0,b.x0)+1,height=Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+1
-   if(overlap<.48*Math.min(ha,hb)||gap>Math.max(2,.24*Math.min(ha,hb))||width>1.65*height)continue
-   regions[i]={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1),n:a.n+b.n};regions.splice(j,1);changed=true;break outer
-  }
- }
- return regions.filter(a=>{
-  const W=a.x1-a.x0+1,H=a.y1-a.y0+1
-  return W>=5&&H>=5&&W/H>=.44&&W/H<=1.65&&a.n/(W*H)>.25
- }).sort((a,b)=>b.n-a.n).slice(0,2).map(a=>{
-  const x=(a.x0+a.x1+1)/(2*w),y=(a.y0+a.y1+1)/(2*h)
-  return [x,flipY?1-y:y,(a.x1-a.x0+1)/(2*w),(a.y1-a.y0+1)/(2*h)]
- })
-}
-function irisRegions(map){
- if(!map?.image)return []
- if(irisCache.has(map))return irisCache.get(map)
- let result=[]
- try{
-  const image=map.image,w0=image.width||image.naturalWidth,h0=image.height||image.naturalHeight
-  if(w0&&h0){
-   const c=document.createElement('canvas'),scale=Math.min(1,512/Math.max(w0,h0))
-   c.width=Math.max(1,Math.round(w0*scale));c.height=Math.max(1,Math.round(h0*scale))
-   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0,c.width,c.height)
-   result=detectIrisRegions(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,!!map.flipY)
-  }
- }catch(e){console.warn('Yuzu pupil texture:',e.message)}
- irisCache.set(map,result);return result
-}
-// Reconstruct the dark original slit from the adjacent iris pigment, then
-// shade a new round-to-slit pupil inside the measured iris. Reflections
-// and the outer limbal ring remain the original artwork.
 const pupilGLSL=`
 vec3 pupilRegion(sampler2D tex,vec2 uv,vec3 original,vec4 eye,float openness,float linearMap){
  if(eye.z<=0.||eye.w<=0.)return original;
@@ -172,25 +103,6 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
 }
 `;
 
-function installGuardianFinish(m){
- const isFur=m.userData?.yuzuRole==='fur',isEye=m.userData?.yuzuRole==='eye'
- const irises=m.userData?.yuzuIrises||[],hasPupils=irises.length>0&&!!m.map
- m.onBeforeCompile=shader=>{
-  shader.uniforms.guardianPupil=pupilState
-  shader.uniforms.guardianIrisA={value:new THREE.Vector4(...(irises[0]||emptyIris))}
-  shader.uniforms.guardianIrisB={value:new THREE.Vector4(...(irises[1]||emptyIris))}
-  shader.uniforms.guardianFurMap={value:makeFurDetail()}
-  shader.vertexShader='varying vec2 guardianUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nguardianUV=uv;')
-  shader.fragmentShader='uniform sampler2D guardianFurMap; uniform float guardianPupil; uniform vec4 guardianIrisA,guardianIrisB; varying vec2 guardianUV;\n'+pupilGLSL+guardianPigmentGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   vec3 gp=pow(max(diffuseColor.rgb,vec3(0.)),vec3(1./2.2));
-   ${hasPupils?'gp=pupilRegion(map,vMapUv,gp,guardianIrisA,guardianPupil,1.);gp=pupilRegion(map,vMapUv,gp,guardianIrisB,guardianPupil,1.);':''}
-   gp=guardianPigment(gp,texture2D(guardianFurMap,guardianUV*vec2(4.,3.)).r,${isFur?'1.':'0.'},${isEye?'1.':isFur?'.70':'0.'});
-   diffuseColor.rgb=pow(gp,vec3(2.2));
-  `)
- }
- m.customProgramCacheKey=()=> 'guardian-finish-v6-'+isFur+'-'+isEye+'-'+hasPupils
- m.needsUpdate=true
-}
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
@@ -201,316 +113,11 @@ function requestModel(){
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
-// Keep the artist-authored GLB texture and alpha data intact.
-// Do not redraw or substitute the original fur image.
-const weaveRef=Uint8Array.from(atob('YomMboBxyGh9X4aVZU1ujGh0mIZ9dMJxa4ySj4xZWXp6ZYx9mGjCpHqVkomYgFZihmV0dIZ9rZVlp4mVjJtfYoxxYoB0boyzboawj3d9dFNxdF93dICPpF9rZY+wm5JNknRfaINfj7x3aKGJeneGa5iMcWJxcVzaX3qSpImGpGuYhoBrVn10y5hlgH2wnnGAm4yAfVlxXLOzd1lxen2PfXeSnn1fX2WVzph9WapxcZuGjIODcVZlerCMiWhxqnR3g4OGg4ZiX3e8eoZ0X2uhp3SYiYl6cWJonpJ3koyDiXF3j4x9dHRiXKqqaG5ljKF9Yn2Sg4yDcVaGsGVrfWhroQ=='),c=>c.charCodeAt(0))
-function yuzuRole(m,o){
- const n=(m.name+' '+o.name).toLowerCase()
- return /pupil|cornea|iris|eye|ocul/.test(n)?'eye':/nose|mouth|tongue|teeth|tooth|gum|claw|pawpad|whisker|innerear/.test(n)?'feature':'fur'
-}
-function materialize(model){
- model.traverse(o=>{
-  if(!o.isMesh)return
-  o.frustumCulled=false
-  const change=original=>{
-   const m=original.clone(),role=yuzuRole(m,o)
-   m.userData={...m.userData,yuzuRole:role}
-   m.map=original.map
-   m.normalMap=original.normalMap
-   // Eye maps can be separate materials or embedded in a fur atlas.
-   if(m.map&&(role==='eye'||role==='fur'))m.userData.yuzuIrises=irisRegions(m.map)
-   if(m.map)m.map.anisotropy=8
-   // Preserve original alpha cutoff for authored fur cards.
-   const card=role==='fur'&&!!m.map&&(m.transparent||m.alphaTest>.02)
-   m.userData.yuzuSoftCard=card
-   if(card){m.alphaTest=Math.max(.12,Math.min(.40,m.alphaTest||.28));m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.alphaToCoverage=true}
-   if(role==='fur'&&m.roughness!==undefined){m.roughness=.82;m.metalness=0}
-   if(role==='fur'&&m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(card ? .12 : .27)
-   if(/whisker/i.test(m.name+' '+o.name)&&m.color)m.color.multiplyScalar(.70)
-   if(/nose/i.test(m.name+' '+o.name)&&m.roughness!==undefined){m.roughness=.57;m.metalness=0}
-   if(role==='eye'&&m.roughness!==undefined){m.roughness=.17;m.metalness=0}
-   installGuardianFinish(m)
-   return m
-  }
-  o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)
- })
-}
-const scarfMaps={}
-function scarfTexture(embroider=false){
- if(scarfMaps[embroider])return scarfMaps[embroider]
- const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512
- const ctx=canvas.getContext('2d'),im=ctx.createImageData(256,512)
- for(let y=0;y<512;y++)for(let x=0;x<256;x++){
-  const i=(y*256+x)*4,q=(weaveRef[(y&15)*16+(x&15)]-128)*.22
-  const fold=8*Math.sin(x*.095+Math.sin(y*.018)*.7)+4*Math.cos(y*.043+x*.016)
-  im.data[i]=96+q+fold;im.data[i+1]=33+q*.55+fold*.5;im.data[i+2]=44+q*.65+fold*.6;im.data[i+3]=255
- }
- ctx.putImageData(im,0,0);ctx.strokeStyle='#bd9360';ctx.lineWidth=2
- for(const x of [15,241]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke()}
- if(embroider){
-  ctx.save();ctx.translate(128,330);ctx.lineCap='round';ctx.lineWidth=3;ctx.strokeStyle='#d5ae70';ctx.fillStyle='#d5ae70'
-  ctx.beginPath();ctx.moveTo(0,66);ctx.quadraticCurveTo(-5,12,0,-62);ctx.stroke()
-  for(let j=0;j<5;j++)for(const side of [-1,1]){
-   const y=45-j*23,x=side*(31-j*3)
-   ctx.beginPath();ctx.moveTo(0,y+8);ctx.quadraticCurveTo(x*.45,y-10,x,y-14);ctx.stroke()
-   ctx.beginPath();ctx.moveTo(x,y-14);ctx.quadraticCurveTo(x+side*17,y-35,x+side*5,y-38);ctx.quadraticCurveTo(x-side*10,y-26,x,y-14);ctx.fill()
-  }
-  ctx.restore()
- }
- const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8
- scarfMaps[embroider]=tex;return tex
-}
-// Determine the imported asset's forward axis from its authored skeleton.
-// glTF does not prescribe a forward direction for a quadruped.
-function nativeForward(model,box){
- const bones=[];model.traverse(o=>{if(o.isBone)bones.push(o)})
- const name=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'')
- const find=(regex)=>bones.find(b=>regex.test(name(b))&&!/end|tip|nub|helper/.test(name(b)))
- const head=find(/head|skull/)||find(/neck/)
- const rear=find(/hips|pelvis|hipcenter|tail0|tail1|tailbase|tailroot/)||find(/tail/)
- if(!head)return 0
- const p=head.getWorldPosition(new THREE.Vector3()),q=rear?rear.getWorldPosition(new THREE.Vector3()):box.getCenter(new THREE.Vector3())
- const dx=p.x-q.x,dz=p.z-q.z
- return Math.hypot(dx,dz)>1e-5?Math.atan2(dx,dz):0
-}
-// Fit the approved reference face to the existing head in its bind pose.
-// Existing eyes, nose, muzzle, UVs and skeletal animation remain intact.
 function faceSmooth(a,b,v){let t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
-// Rest-pose proportional correction. The same continuous deformation is
-// applied to the coat, muzzle, eyes and accessories before skinning, so the
-// original animation weights, UVs and all face parts stay aligned.
-function yuzuHeadShape(x,y,z,H){
- const side=Math.abs(x)/H,up=y/H,forward=z/H
- const cheek=Math.exp(-Math.pow((up+.035)/.095,2))*Math.exp(-Math.pow((forward-.105)/.12,2))
- const forehead=Math.exp(-Math.pow((up-.085)/.12,2))*Math.exp(-Math.pow((forward-.025)/.16,2))
- const nose=faceSmooth(.04,.20,forward)*Math.exp(-Math.pow((up+.045)/.14,2))
- const ear=faceSmooth(.12,.29,up)*(1-faceSmooth(.04,.15,forward))
- const central=Math.exp(-Math.pow(side/.17,2))
- return [x*(1-.045*cheek-.018*forehead-.025*ear),y+H*(.008*forehead-.004*nose*central+.006*ear),z-H*.009*nose+.003*H*cheek]
-}
-function sculptGuardianHead(model,box,forward){
- const H=box.max.y-box.min.y
- if(!Number.isFinite(H)||H<=0)return
- const F=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward)),R=new THREE.Vector3(F.z,0,-F.x)
- let head;model.traverse(o=>{if(!head&&o.isBone&&/head|skull/i.test(o.name)&&!/tip|end|nub/i.test(o.name))head=o})
- if(!head)return
- const origin=head.getWorldPosition(new THREE.Vector3()),v=new THREE.Vector3(),local=new THREE.Vector3()
- const belongs=b=>{for(let p=b;p;p=p.parent)if(p===head)return true;return false}
- const component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
- model.traverse(o=>{
-  if(!o.isMesh||!o.geometry?.attributes.position)return
-  const old=o.geometry,ps=old.attributes.position,si=old.attributes.skinIndex,sw=old.attributes.skinWeight
-  const rigid=belongs(o),selected=o.isSkinnedMesh?o.skeleton.bones.map(belongs):null
-  if(!rigid&&!selected?.some(Boolean))return
-  const g=old.clone(),p=g.attributes.position,n=g.attributes.normal,inv=o.matrixWorld.clone().invert()
-  const toWorldNormal=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),toLocalNormal=new THREE.Matrix3().getNormalMatrix(inv)
-  const normal=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),N=new THREE.Vector3()
-  const q=(x,y,z,w)=>{
-   const t=yuzuHeadShape(x,y,z,H)
-   return [x+(t[0]-x)*w,y+(t[1]-y)*w,z+(t[2]-z)*w]
-  }
-  for(let i=0;i<p.count;i++){
-   let weight=rigid?1:0
-   if(!rigid&&si&&sw)for(let k=0;k<4;k++)if(selected[component(si,i,k)])weight+=component(sw,i,k)
-   if(weight<.01)continue
-   v.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld).sub(origin)
-   const x=v.dot(R),y=v.y,z=v.dot(F)
-   if(Math.abs(x)>H*.42||Math.abs(y)>H*.50||Math.abs(z)>H*.46)continue
-   const w=faceSmooth(.05,.85,weight),t=q(x,y,z,w)
-   local.copy(origin).addScaledVector(R,t[0]).addScaledVector(F,t[2]);local.y+=t[1];local.applyMatrix4(inv)
-   p.setXYZ(i,local.x,local.y,local.z)
-   // Transform the authored smooth normal using the local deformation
-   // Jacobian. Do not regenerate split normals at UV seams.
-   if(n){
-    const step=H*.0007,tx=q(x+step,y,z,w),ty=q(x,y+step,z,w),tz=q(x,y,z+step,w)
-    a.set((tx[0]-t[0])/step,(tx[1]-t[1])/step,(tx[2]-t[2])/step)
-    b.set((ty[0]-t[0])/step,(ty[1]-t[1])/step,(ty[2]-t[2])/step)
-    c.set((tz[0]-t[0])/step,(tz[1]-t[1])/step,(tz[2]-t[2])/step)
-    normal.fromBufferAttribute(old.attributes.normal,i).applyMatrix3(toWorldNormal).normalize()
-    const nx=normal.dot(R),ny=normal.y,nz=normal.dot(F)
-    N.crossVectors(b,c).multiplyScalar(nx).addScaledVector(new THREE.Vector3().crossVectors(c,a),ny).addScaledVector(new THREE.Vector3().crossVectors(a,b),nz).normalize()
-    normal.copy(R).multiplyScalar(N.x).addScaledVector(F,N.z);normal.y=N.y;normal.applyMatrix3(toLocalNormal).normalize()
-    n.setXYZ(i,normal.x,normal.y,normal.z)
-   }
-  }
-  p.needsUpdate=true;if(n)n.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g
- })
-}
-
-function addScarf(model,box,forward){
- let neck
- model.traverse(o=>{if(o.isBone&&/^(neck1|neck_01|neck)$/i.test(o.name))neck=o})
- if(!neck)model.traverse(o=>{if(!neck&&o.isBone&&/neck/i.test(o.name))neck=o})
- if(!neck)return
- model.updateMatrixWorld(true)
- const width=Math.min(box.max.x-box.min.x,box.max.z-box.min.z),r=width*.225,center=neck.getWorldPosition(new THREE.Vector3())
- const group=new THREE.Group()
- group.position.copy(model.worldToLocal(center.clone()));group.position.y-=r*.28;group.rotation.y=forward
- const neckAxis=new THREE.Vector3(0,.75,.66).normalize()
- let head;model.traverse(o=>{if(!head&&o.isBone&&/head|skull/i.test(o.name)&&!/tip|end|nub/i.test(o.name))head=o})
- if(head){const d=head.getWorldPosition(new THREE.Vector3()).sub(center);d.applyAxisAngle(new THREE.Vector3(0,1,0),-forward);if(d.lengthSq()>1e-8&&d.y>0)neckAxis.copy(d.normalize())}
- const cloth=new THREE.MeshStandardMaterial({map:scarfTexture(),color:0xffffff,roughness:.96,side:THREE.DoubleSide})
- const embroidered=cloth.clone();embroidered.map=scarfTexture(true)
- const gold=new THREE.MeshStandardMaterial({color:0xdca43b,metalness:.75,roughness:.35})
- const ring=new THREE.Mesh(new THREE.TorusGeometry(r,r*.14,16,64),cloth)
- ring.scale.set(1,.84,1.12);ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),neckAxis);group.add(ring)
- const fold=new THREE.Mesh(new THREE.TorusGeometry(r*.96,r*.085,10,48),cloth);fold.position.copy(neckAxis).multiplyScalar(r*.13);fold.quaternion.copy(ring.quaternion);group.add(fold)
- const knot=new THREE.Mesh(new THREE.SphereGeometry(r*.38,16,12),cloth)
- knot.scale.set(.80,.50,.45);knot.position.set(0,-r*.40,r*.89);group.add(knot)
- for(const side of [-1,1]){
-  const geo=new THREE.PlaneGeometry(r*.51,r*1.16,10,20),p=geo.attributes.position
-  for(let i=0;i<p.count;i++){
-   const u=p.getX(i)/(r*.56)+.5,v=.5-p.getY(i)/(r*1.16)
-   p.setXYZ(i,side*r*.34*v+(u-.5)*r*(.44+.15*v),-v*r*1.16,r*(.06*Math.sin(u*6.28+v*2.2)+.17*v*v))
-  }
-  geo.computeVertexNormals()
-  const tie=new THREE.Mesh(geo,side===1?embroidered:cloth)
-  tie.position.set(side*r*.07,-r*.39,r*.92);group.add(tie)
- }
- const bell=new THREE.Mesh(new THREE.SphereGeometry(r*.115,20,16),gold)
- bell.position.set(0,-r*.73,r*1.03);group.add(bell)
- model.add(group);model.updateMatrixWorld(true);neck.attach(group)
-}
-// Bounded rest-pose surface smoothing. UV seam duplicates share the same
-// spatial node only if their skin influences agree. Open fur strips and
-// material boundaries are pinned, preserving the silhouette and all UVs.
-function polishSurfaceData(pos,norm,index,skinKeys,epsilon,extent,relax){
- const count=pos.length/3,lookup=new Map(),nodes=[],ids=new Int32Array(count)
- for(let i=0;i<count;i++){
-  const k=i*3,key=Math.round(pos[k]/epsilon)+','+Math.round(pos[k+1]/epsilon)+','+Math.round(pos[k+2]/epsilon)+'/'+skinKeys[i]
-  let id=lookup.get(key)
-  if(id===undefined){id=nodes.length;lookup.set(key,id);nodes.push({p:[pos[k],pos[k+1],pos[k+2]],members:[],edges:new Map(),pin:false})}
-  ids[i]=id;nodes[id].members.push(i)
- }
- const edge=(a,b)=>{if(a===b)return;const e=nodes[a].edges;e.set(b,(e.get(b)||0)+1)}
- for(let i=0;i<index.length;i+=3){
-  const a=ids[index[i]],b=ids[index[i+1]],c=ids[index[i+2]]
-  if(a===b||b===c||c===a)continue
-  edge(a,b);edge(b,a);edge(b,c);edge(c,b);edge(c,a);edge(a,c)
- }
- for(const node of nodes)node.pin=node.edges.size<3||[...node.edges.values()].some(n=>n!==2)
- const p=nodes.map(n=>n.p.slice()),cap=extent*.0032
- // Taubin pair removes small tessellation kinks without shrinking the head.
- for(const step of relax?[.33,-.30,.27,-.24,.20,-.18]:[]){
-  const next=p.map((a,i)=>{
-   const n=nodes[i];if(n.pin)return a
-   let x=0,y=0,z=0;for(const j of n.edges.keys()){x+=p[j][0];y+=p[j][1];z+=p[j][2]}
-   const d=n.edges.size
-   let q=[a[0]+step*(x/d-a[0]),a[1]+step*(y/d-a[1]),a[2]+step*(z/d-a[2])]
-   const delta=q.map((v,k)=>v-n.p[k]),l=Math.hypot(...delta)
-   if(l>cap)q=n.p.map((v,k)=>v+delta[k]*cap/l)
-   return q
-  })
-  for(let i=0;i<p.length;i++)p[i]=next[i]
- }
- const out=new Float32Array(pos),nn=new Float32Array(norm)
- for(let i=0;i<count;i++){
-  const k=i*3,node=nodes[ids[i]]
-  out.set(p[ids[i]],k)
-  const x=norm[k],y=norm[k+1],z=norm[k+2];let a=x,b=y,c=z,weight=1
-  // Average compatible authored normals across UV duplicates, never across
-  // opposing sides of a hair card or deliberately hard creases.
-  for(const j of node.members){
-   if(j===i)continue;const q=j*3,d=x*norm[q]+y*norm[q+1]+z*norm[q+2]
-   if(d<.72)continue;const w=.65*d;a+=norm[q]*w;b+=norm[q+1]*w;c+=norm[q+2]*w;weight+=w
-  }
-  const l=Math.hypot(a,b,c);if(l>1e-8)nn.set([a/l,b/l,c/l],k)
- }
- return {positions:out,normals:nn}
-}
-function polishGuardianSurface(model){
- model.traverse(o=>{
-  if(!o.isMesh)return
-  const mats=Array.isArray(o.material)?o.material:[o.material]
-  if(!mats.every(m=>m.userData?.yuzuRole==='fur'||/nose|muzzle/i.test(m.name+' '+o.name)))return
-  const g=o.geometry,p=g.attributes.position,n=g.attributes.normal
-  if(!p||!n||p.count>240000||p.count<3||g.morphAttributes.position?.length)return
-  g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z)
-  if(!Number.isFinite(extent)||extent<1e-8)return
-  const pos=new Float32Array(p.count*3),normal=new Float32Array(p.count*3),skinKeys=[]
-  const si=g.attributes.skinIndex,sw=g.attributes.skinWeight,component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
-  for(let i=0;i<p.count;i++){
-   pos.set([p.getX(i),p.getY(i),p.getZ(i)],i*3);normal.set([n.getX(i),n.getY(i),n.getZ(i)],i*3)
-   let keys=[];if(si&&sw)for(let k=0;k<4;k++){const w=Math.round(component(sw,i,k)*1000);if(w)keys.push(component(si,i,k)+':'+w)}
-   skinKeys.push(keys.sort().join(','))
-  }
-  const index=g.index?g.index.array:Uint32Array.from({length:p.count},(_,i)=>i)
-  if(index.length%3)return
-  const relax=mats.every(m=>!m.userData?.yuzuSoftCard)&&mats.length===1
-  const result=polishSurfaceData(pos,normal,index,skinKeys,extent*.000025,extent,relax)
-  const copy=g.clone();copy.setAttribute('position',new THREE.Float32BufferAttribute(result.positions,3));copy.setAttribute('normal',new THREE.Float32BufferAttribute(result.normals,3))
-  copy.computeBoundingBox();copy.computeBoundingSphere();o.geometry=copy
- })
-}
-
-// Choose authored motion clips, never relabel an idle as a missing animation.
-const guardianMotionAliases={
- walk:['walk'],trot:['trot','walk'],run:['run','gallop','trot','walk'],sprint:['sprint','run','gallop','walk'],
- stalk:['stalk','crouchwalk','walk'],crouch:['crouch','sit','idle'],jump:['jump','leap'],land:['land','idle'],
- climb:['climb'],rest:['sit','rest','idle'],sleep:['sleep','liedown','lying','rest','sit','idle'],
- groom:['groom','lick','sit','idle'],roll:['roll'],stretch:['stretch','idle'],scratch:['scratch','idle'],pounce:['pounce','jump'],
- turn:['turn','walk'],watch:['look','alert','idle'],investigate:['sniff','look','idle'],alert:['alert','look','idle'],
- play:['play','idle'],socialize:['meow','idle'],eat:['eat','drink','meow','idle'],idle:['idle','stand','sit']
-}
-const motionName=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'')
-function selectGuardianClip(names,mode){
- for(const word of guardianMotionAliases[mode]||guardianMotionAliases.idle){
-  const exact=names.find(n=>motionName(n)===word)
-  if(exact)return exact
-  const fuzzy=names.find(n=>motionName(n).includes(word)&&!/transition|start|end/.test(motionName(n)))
-  if(fuzzy)return fuzzy
- }
- return names.find(n=>motionName(n).includes('idle'))||names[0]
-}
 function guardianAnimationHz(distance,inspection=false){return inspection||distance<3.2?60:distance<7?30:15}
 function guardianBlink(seconds){
  const phase=((seconds%7.13)+7.13)%7.13
  return Math.max(0,1-Math.abs(phase-6.7)/.12)
-}
-function createSecondaryRig(model){
- const bones=[],blink=[],offsets=new Map()
- model.traverse(o=>{
-  if(o.isBone)bones.push(o)
-  if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences){
-   for(const [name,i] of Object.entries(o.morphTargetDictionary)){
-    if(/^(blink|eyeblink|eyelidclose)(left|right|l|r)?$/i.test(motionName(name)))blink.push([o,i])
-   }
-  }
- })
- const safe=(pattern)=>bones.filter(b=>pattern.test(motionName(b.name))&&!/end|tip|nub|helper|ik|target/.test(motionName(b.name)))
- const head=safe(/^(head|skull|head01|head1)$/)[0]
- const ears=safe(/ear/).filter(b=>!bones.some(q=>q===b.parent&&/ear/.test(motionName(q.name)))).slice(0,2)
- const tail=safe(/tail/).slice(0,6)
- const chest=safe(/^(chest|spine2|spine02|spine3|spine03)$/)[0]
- let lastYaw=0,tailLag=0
- const apply=(bone,axis,angle)=>{
-  if(!bone||!Number.isFinite(angle))return
-  const q=new THREE.Quaternion().setFromAxisAngle(axis,angle)
-  bone.quaternion.multiply(q);offsets.set(bone,{q})
- }
- const X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0),Z=new THREE.Vector3(0,0,1)
- function clear(){
-  for(const [bone,o] of offsets){if(o.q)bone.quaternion.multiply(o.q.clone().invert());if(o.scale)bone.scale.copy(o.scale)}
-  offsets.clear()
- }
- function step(seconds,mode,dt,options){
-  const resting=/sleep|rest|idle|watch|groom|investigate/.test(mode),distance=options.distance??0,detail=distance<7
-  const delta=Math.atan2(Math.sin((options.heading??lastYaw)-lastYaw),Math.cos((options.heading??lastYaw)-lastYaw))
-  tailLag+=(Math.max(-.35,Math.min(.35,delta*2))-tailLag)*(1-Math.exp(-dt*5));lastYaw=options.heading??lastYaw
-  if(chest&&detail){
-   offsets.set(chest,{scale:chest.scale.clone()})
-   const b=.009*Math.sin(seconds*(resting?2.5:4.5))
-   chest.scale.multiply(new THREE.Vector3(1+b,1+b*.45,1+b))
-  }
-  if(head&&resting&&detail){
-   const look=Number.isFinite(options.lookYaw)?Math.atan2(Math.sin(options.lookYaw),Math.cos(options.lookYaw)):Math.sin(seconds*.72)*.25
-   apply(head,Y,Math.max(-.19,Math.min(.19,look*.25))+.025*Math.sin(seconds*.9))
-  }
-  if(detail)for(let i=0;i<ears.length;i++)apply(ears[i],Z,.045*Math.sin(seconds*1.7+i*2.4)+.035*Math.sin(seconds*3.1+i))
-  if(tail.length)for(let i=0;i<tail.length;i++)apply(tail[i],Y,tailLag*(.09+.025*i)+.035*Math.sin(seconds*1.8-i*.54))
-  for(const [mesh,i] of blink)mesh.morphTargetInfluences[i]=guardianBlink(seconds)
- }
- return {clear,step,capabilities:{head:!!head,ears:ears.length,tail:tail.length,chest:!!chest,blink:blink.length}}
 }
 const guardianTelemetry={asset:null,pose:null,surfaceMs:0,previewMs:0,surfaceDraws:0}
 export function diagnostics(){
@@ -530,52 +137,94 @@ function auditGuardianAsset(model,clips,secondary){
 }
 
 function makeActor(renderer){
- const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
- materialize(model)
- model.updateMatrixWorld(true)
- const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3())
- if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid guardian model bounds')
- const forward=nativeForward(model,box)
- try{sculptGuardianHead(model,box,forward)}catch(e){console.warn('Yuzu anatomical fit:',e.message)}
- try{polishGuardianSurface(model)}catch(e){console.warn('Yuzu surface polish:',e.message)}
- // Keep the authored face UVs and colors. Painted front/side images do not
- // represent a physically consistent three-dimensional albedo.
- addScarf(model,box,forward)
- const factor=.96/size.y,center=box.getCenter(new THREE.Vector3())
- model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z))
- const normalized=new THREE.Group();normalized.scale.setScalar(factor);normalized.add(model);root.add(normalized);scene.add(root)
- scene.add(new THREE.HemisphereLight(0xe6efff,0x8c796b,1.32))
- const key=new THREE.DirectionalLight(0xffebd4,2.15);key.position.set(-3,5,4);scene.add(key)
- const rim=new THREE.DirectionalLight(0xcddfff,.56);rim.position.set(3,2,-4);scene.add(rim)
- const mixer=new THREE.AnimationMixer(model),actions=new Map(),secondary=createSecondaryRig(model)
- for(const clip of source.animations)actions.set(clip.name,mixer.clipAction(clip))
- const names=[...actions.keys()]
- guardianTelemetry.asset=auditGuardianAsset(model,source.animations,secondary.capabilities)
- let action,last=0,accumulator=0,rate=1,activeMode='',lastName=''
- function animate(mode,time,options={}){
-  const now=performance.now(),dt=last?Math.min(.25,Math.max(0,(now-last)/1000)):0;last=now
-  const name=selectGuardianClip(names,mode),next=actions.get(name)
-  if(!next)return
-  const changed=next!==action||mode!==activeMode,seconds=(Number.isFinite(time)?time:Date.now())*.001
-  accumulator+=dt
-  const hz=guardianAnimationHz(options.distance??0,!!options.inspection)
-  pupilState.value=pupilOpenness(seconds)*(1-.13*Math.max(0,Math.min(1,options.light??.55)))
-  if(!changed&&accumulator<1/hz)return
-  secondary.clear()
-  if(changed){
-   if(next!==action){next.reset();next.setLoop(mode==='jump'||mode==='pounce'?THREE.LoopOnce:THREE.LoopRepeat,mode==='jump'||mode==='pounce'?1:Infinity);next.clampWhenFinished=mode==='jump'||mode==='pounce';next.play();if(action)action.crossFadeTo(next,.24,false);action=next}
-   activeMode=mode;lastName=name
+ const model=clone(source.scene),root=new THREE.Group(),scene=new THREE.Scene(),bones={},layers=[]
+ root.add(model);scene.add(root)
+ const mixer=new THREE.AnimationMixer(model)
+ mixer.clipAction(source.animations[0]).play()
+ model.traverse(o=>{
+  if(o.isBone)bones[o.name]=o
+  if(!o.isMesh)return
+  const n=o.material.name
+  o.material.userData.yuzuRole=n==='Amber'?'eye':/Tabby|Silk/.test(n)?'fur':'detail'
+  if(n.startsWith('Silk'))layers.push(o)
+ })
+ const key=new THREE.DirectionalLight(0xffecd5,1.93)
+ key.position.set(3,6,4)
+ scene.add(key,new THREE.HemisphereLight(0xfff9f1,0xe1c8bf,1.86))
+ guardianTelemetry.asset=auditGuardianAsset(model,source.animations,true)
+ let last,phase=0,travel=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0
+ function animate(mode,time,o){
+  const t=time*.001,dt=Math.min(.1,Math.max(0,t-(last??t)))
+  const distance=o.distance||0
+  const level=({low:0,medium:1,high:2,ultra:3})[o.detail]??(distance>6?0:distance>3?1:3)
+  layers.forEach((item,i)=>item.visible=i<level)
+  if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
+  const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
+  const moving=['walk','trot','run'].includes(mode)
+  travel=ease(travel,moving)
+  sleep=ease(sleep,mode==='sleep',3)
+  rest=ease(rest,['rest','groom','watch'].includes(mode),4)
+  feed=ease(feed,mode==='eat'||mode==='investigate')
+  clean=ease(clean,mode==='groom')
+  stretch=ease(stretch,mode==='play'||mode==='stretch'||(mode==='idle'&&Math.sin(t*.19)>.966),3)
+  stomp=ease(stomp,mode==='jump',12)
+  const delta=(o.heading||0)-(heading??o.heading??0)
+  turn=ease(turn,Math.max(-.18,Math.min(.18,Math.atan2(Math.sin(delta),Math.cos(delta))*2)))
+  heading=o.heading||0
+  last=t
+  mixer.setTime(t)
+  const {sin,cos,PI}=Math,B=bones,run=mode==='run'
+  phase+=dt*Math.min(3.7,Math.max(.48,(o.speed||.4)/(run?.64:.46)))*PI*2
+  const nod=sin(t*1.5),lick=sin(9*t),stride=sin(phase)*travel
+  B.Pelvis.position.y=131/314+(.006*cos(phase*2)*travel-.017*travel-.177*rest-.23*sleep-.009)
+  B.Pelvis.rotation.set(.02*stride,turn*.3,.32*rest+.027*stride)
+  B.Lumbar.rotation.set(0,.055*stride,.14*rest+(run?.09: .022)*stride)
+  B.Chest.rotation.set(0,-.07*stride,-.34*rest-.08*feed-.26*stretch+.12*stomp)
+  B.Neck.rotation.set(0,turn,-.44*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
+  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,-.12*rest-.4*feed-.34*clean+.12*lick*clean+.028*nod)
+  B.Jaw.rotation.z=-.12*(feed+clean)*(.5+.5*lick)
+  B.Bell.rotation.x=.14*stride+.03*nod
+  // Solve shoulder and elbow in the sagittal plane with a flexed hock.
+  // The target follows the local ground under each paw.
+  root.updateMatrixWorld(true)
+  const inv=new THREE.Matrix4().copy(root.matrixWorld).invert()
+  for(const side of ['L','R']){
+   const sign=side==='L'?1:-1
+   B['Ear'+side].rotation.x=sign*(.04*nod+.31*Math.pow(Math.max(0,sin(3*t+sign)),18)+.3*sleep)
+   const eye=B['Eye'+side]
+   eye.scale.y=1-.98*Math.max(sleep,guardianBlink(t))
+   eye.rotation.y=.043*sin(1.23*t)
+   for(const front of [false,true]){
+    const id=(front?'F':'B')+side
+    const a=phase+(sign<0?(run?.7:PI):0)+(front?(run?PI:mode==='trot'?PI:1.84):0)
+    const reach=(run?.59:.36)*cos(a)*travel,lift=Math.max(0,sin(a))*travel
+    const curl=front&&sign===1?clean:0
+    const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
+    const joint=arm.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
+    const parent=new THREE.Matrix4().multiplyMatrices(inv,arm.parent.matrixWorld).elements
+    const base=Math.atan2(parent[1],parent[0])
+    const ankle=(front?-.46:.64)*lift+(front?.04:1.32)*rest+1.28*sleep
+    const lower=paw.position.clone().applyAxisAngle(new THREE.Vector3(0,0,1),ankle).add(hock.position)
+    const l1=shin.position.length(),l2=lower.length()
+    const targetX=(front?.22:-.255)+reach*.29+(front?.21:.19)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
+    const ground=o.ground?.(targetX,sign*.076)||0
+    const dx=targetX-joint.x,dy=.047+ground+.087*lift+.34*curl+.065*stomp-joint.y
+    const reach2=dx*dx+dy*dy
+    const bend=(front?1:-1)*Math.acos(THREE.MathUtils.clamp((reach2-l1*l1-l2*l2)/(2*l1*l2),-.994,.9999))
+    const upper=Math.atan2(dy,dx)-Math.atan2(l2*sin(bend),l1+l2*cos(bend))
+    arm.rotation.z=upper-base-Math.atan2(shin.position.y,shin.position.x)
+    shin.rotation.z=bend+Math.atan2(shin.position.y,shin.position.x)-Math.atan2(lower.y,lower.x)
+    hock.rotation.z=ankle
+    paw.rotation.z=-base-arm.rotation.z-shin.rotation.z-ankle-.24*lift
+   }
   }
-  const walking=/^(walk|trot|run|sprint|stalk)$/.test(mode),speed=options.speed??.36
-  const target=walking?Math.max(.55,Math.min(1.65,speed/(mode==='run'?.85:mode==='trot'?.58:.36))):1
-  rate+=(target-rate)*(1-Math.exp(-accumulator*7))
-  action.setEffectiveTimeScale(rate)
-  const step=Math.min(.25,accumulator);mixer.update(step);accumulator=0
-  secondary.step(seconds,mode,step,options)
-  guardianTelemetry.pose={requested:mode,clip:lastName,hz,rate,openness:pupilState.value}
+  for(let i=0;i<9;i++){
+   B['Fan'+i].rotation.y=.105*sin(t*1.52-i*.42)+.04*stride+.17*rest+.14*sleep
+   B['Fan'+i].rotation.z=.032*sin(t*2-i*.45)+.07*sleep
+  }
+  guardianTelemetry.pose=mode
  }
-
- return {renderer,scene,root,animate,forward}
+ return {root,scene,renderer,animate,forward:Math.PI/2}
 }
 // Direct valley pass: the existing WebGL 1 terrain renderer owns the context.
 // Three only loads/poses the rig; it never mutates the valley's GL state.
@@ -635,7 +284,7 @@ function nativeSurface(gl){
   }else if(c.a<cutoff)discard;
   c.rgb=pupilRegion(coat,t,c.rgb,irisA,pupilOpen,0.);c.rgb=pupilRegion(coat,t,c.rgb,irisB,pupilOpen,0.);
   c.rgb=guardianPigment(c.rgb,texture2D(detailMap,t*vec2(4.,3.)).r,furFinish,max(eyeDetail,furFinish*.70));
-  vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
+  vec3 n=normalize(N);if(dot(n,V)>0.)n=-n;
   vec3 hair=vec3(0.,1.,0.);
   ${derivatives?`{
    vec2 nt=(normalUV*vec3(nuv,1.)).xy;
@@ -712,7 +361,7 @@ function nativeSurface(gl){
  return o=>{
   const started=performance.now();frameSerial++
   actor.root.position.set(o.dx,o.dy,-o.dz);actor.root.rotation.y=Math.PI/2+o.heading-actor.forward;actor.root.scale.setScalar(o.size)
-  actor.animate(o.mode,o.time,{distance:Math.hypot(o.dx,o.dz),heading:o.heading,lookYaw:o.lookYaw,light:o.light,speed:o.speed});actor.root.updateMatrixWorld(true)
+  actor.animate(o.mode,o.time,{distance:Math.hypot(o.dx,o.dz),heading:o.heading,lookYaw:o.lookYaw,light:o.light,speed:o.speed,detail:o.detail,ground:o.ground});actor.root.updateMatrixWorld(true)
   // Do not inherit attribute divisors or alpha/depth state from wildlife.
   vao?.bindVertexArrayOES(null)
   for(let i=0;i<maxAttrs;i++){gl.disableVertexAttribArray(i);instancing?.vertexAttribDivisorANGLE(i,0)}
@@ -806,10 +455,10 @@ export function preview(mode,heading,tilt,roll,time,options={}){
    previewActor.camera=new THREE.OrthographicCamera(-1/1.37,1/1.37,1/1.37,-1/1.37,.01,10)
   }
   const {renderer,scene,root,camera}=previewActor
-  const now=performance.now(),resolution=options.inspection?896:512,key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
+  const now=performance.now(),resolution=options.inspection?896:({low:192,medium:320,high:512,ultra:768}[options.detail]||384),key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
   if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
   if(key===previewKey&&now-previewAt<(options.inspection?16:66))return renderer.domElement
-  root.position.set(0,-.45,0);root.rotation.y=Math.PI/2-heading-previewActor.forward
+  root.rotation.y=heading;root.position.set(0,-.45,0)
   camera.rotation.set(-tilt,0,roll,'XYZ');camera.position.set(0,0,3).applyQuaternion(camera.quaternion);camera.updateMatrixWorld(true)
   previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key;previewAt=now
   guardianTelemetry.previewMs=guardianTelemetry.previewMs*.9+(performance.now()-now)*.1

@@ -15,13 +15,16 @@ assert(w.tiles[152].ash);assert(!w.tiles[1].ash);assert.equal(state.players[0].p
 state.day=6;api.stepSingularity(state,w,1)
 assert.equal(state.players[0].pop,7);assert.equal(w.life.deer,2);assert.equal(w.erased[153],1)
 assert(w.singularity.radius>1);assert(!w.singularity.done)
-const shape=new Function(extract(model,'function faceSmooth','function sculptGuardianHead')+'\nreturn yuzuHeadShape')()
-for(const y of [-.2,0,.2])for(const z of [-.1,.1,.2]){
- const a=shape(.1,y,z,1),b=shape(-.1,y,z,1)
- assert(a.every(Number.isFinite));assert(Math.abs(a[0]+b[0])<1e-9);assert(Math.abs(a[1]-b[1])<1e-9)
+import {gunzipSync} from 'node:zlib'
+const glb=gunzipSync(readFileSync(new URL('./src/models/yuzu.glb.gz',import.meta.url)))
+const rig=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString())
+for(const feature of ['Eye','Ear']){
+ const [a,b]=['L','R'].map(side=>rig.nodes.find(n=>n.name===feature+side).translation)
+ assert(a.every(Number.isFinite))
+ assert.deepEqual(a,[b[0],b[1],-b[2]])
 }
 const gravity=new Function('S','clamp','easeTravel','gravityEnvelope','cos','sin',extract(wildlife,'function wildlifeGravity','function fauna')+'\nreturn wildlifeGravity')({day:5,tick:0,w:{singularity:{duration:72,start:0,x:8.5,z:8.5,radius:.6,consumed:0}}},(x,a,b)=>Math.max(a,Math.min(b,x)),x=>x*x*(3-2*x),api.gravityEnvelope,Math.cos,Math.sin)
 assert.equal(gravity(18,18,0,1),null)
 const pulled=gravity(9.5,8.5,0,2);assert(pulled&&pulled.scale<1);assert(Math.hypot(pulled.x-8.5,pulled.z-8.5)<1)
 assert(!render.includes('if(gravity<.85)fauna'));assert(render.includes('horizonStrength+=(target-horizonStrength)'))
-console.log('Local wildlife capture, parcel erasure, repeated home protection, suction, reversible distortion and symmetric head deformation checks passed.')
+console.log('Local wildlife capture, parcel erasure, repeated home protection, suction, reversible distortion and symmetric face rig checks passed.')

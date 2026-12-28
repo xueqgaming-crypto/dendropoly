@@ -133,7 +133,10 @@ function guardianView(g,time,map){
  g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
  }
  for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- const tile=yuzuSkin(frame)
+ if(map)loadGuardian()
+ const view=map&&guardianEngine?.preview(mode,Math.atan2(dz,dx)+angle,mapTilt,mapRoll,time,{speed:state.speed,detail:coatDetail})
+ if(view)g.drawImage(view,-r*.68,-r*1.04-jump,r*1.36,r*1.36)
+ const tile=!view&&yuzuSkin(frame)
  if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing>0)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
@@ -149,7 +152,7 @@ function guardianMenu(){
  let log=m.history.map(h=>'<p>Day '+h.day+' · '+sector(h.i)+' · '+gifts[h.effect]+(h.storm?' · Storm shield':'')+'</p>').join('')
  let intent=m.mind?.intent||'rest',drives=m.mind?.needs;let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Behavior: '+intent+(drives?' · Energy '+Math.round((1-drives.fatigue)*100)+'%':'')+'</p><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
  let visitor=residents.find(a=>a.wild&&a.type!=='bird'&&!m.away?.[a.seed])
- return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
+ return intro+btn('Coat detail · '+coatDetail,'coatDetail')+(coatDetail==='ultra'?'<small>Reload to load the master mesh</small>':'')+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
 }
 
 function yuzuPoseState(state,frame,time){
@@ -161,8 +164,14 @@ function yuzuPoseState(state,frame,time){
  const mode=({sleep:'sleep',groom:'groom',watch:'watch',investigate:'investigate',alert:'alert',play:'play',socialize:'socialize',rest:'rest'})[intent]||'idle'
  return [mode,0]
 }
-let drawGiant
-// Restore the original upright, world-space anime sprite. It shares terrain
+let drawGiant,guardianEngine,guardianPending
+let coatDetail=localStorage.getItem('guardianDetail')||'auto'
+function loadGuardian(){
+ if(!guardianPending)guardianPending=import('/yuzu-engine.js').then(engine=>{
+  guardianEngine=engine;engine.preload()
+ }).catch(e=>console.warn('Guardian artwork fallback',e))
+}
+// Keep the world-space sprite available during streaming. It shares terrain
 // depth, so hills and previously rendered objects can occlude it.
 function giantPass(gl,program){
  const pr=program(`attribute vec3 position;attribute vec2 coord;
@@ -184,6 +193,14 @@ function giantPass(gl,program){
   if(dist>12.4||dist<.035)return false
   const f=x*sin(yaw)+z*cos(yaw),depth=f*cos(pitch)+(m.y-cameraY+size*.45)*sin(pitch)
   if(depth<-.8*size)return true
+ loadGuardian()
+ const heading=Math.atan2(m.dz,m.dx)
+ const ground=(u,v)=>{
+  const k=size*.92,X=m.x+k*(u*cos(heading)+v*sin(heading)),Z=m.z+k*(u*sin(heading)-v*cos(heading))
+  return clamp((Math.max(0,surfaceY(X,Z,P.k))-m.y)/k,-.08,.08)
+ }
+ if(guardianEngine?.surface(gl,{ground,dx:x,dy:m.y-cameraY+jump*size,dz:z,size:size*.92,heading,
+  yaw,pitch,aspect:W/H,storm:front,mode:yuzuPoseState(m,frame,time)[0],time,speed:m.speed,detail:coatDetail}))return true
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex)
   if(!ready){
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)

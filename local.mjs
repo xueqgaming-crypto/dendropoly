@@ -1,4 +1,4 @@
-import {createReadStream,existsSync} from 'node:fs'
+import {createReadStream} from 'node:fs'
 import {gzipSync,gzip} from 'node:zlib'
 import {promisify} from 'node:util'
 const compress=promisify(gzip)
@@ -11,11 +11,19 @@ const worker=(await import('./worker/index.js')).default
 // Build both representations once per process. Never cache player data.
 const pages=new Map()
 if(process.argv[1].endsWith('local.mjs'))http.createServer(async(req,res)=>{
- // A locally supplied licensed GLB takes precedence over the free model.
- const yuzu=new URL('./src/yuzu.glb',import.meta.url)
- if(req.url==='/yuzu.glb'&&req.method==='GET'&&existsSync(yuzu)){
-  res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-cache'})
-  createReadStream(yuzu).on('error',()=>res.end()).pipe(res);return
+ // The two archival chunks form a single gzip stream.
+ const modelPath=req.url.split('?')[0]
+ if(req.method==='GET'&&(modelPath==='/yuzu.glb'||modelPath==='/yuzu-ultra.glb')){
+  const names=modelPath==='/yuzu.glb'?['yuzu.glb.gz']:['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']
+  res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'public,max-age=86400'})
+  for(const name of names){
+   for await(const chunk of createReadStream(new URL('./src/models/'+name,import.meta.url))){
+    if(res.destroyed)return
+    if(!res.write(chunk))await new Promise(resolve=>{res.once('drain',done);res.once('close',done)
+     function done(){res.off('drain',done);res.off('close',done);resolve()}})
+   }
+  }
+  res.end();return
  }
  const asset=/^\/field\/(buck|doe|fawn|bear|cub|cougar|rabbit|heron|fish|bird|bee|worker|soldier|worm|flea)\.glb$/.exec(req.url)
  if(asset&&req.method==='GET'){

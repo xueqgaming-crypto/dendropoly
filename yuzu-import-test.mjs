@@ -11,14 +11,10 @@ assert(model.includes('mesh.bindMatrixInverse.elements'))
 assert(model.includes('gl.drawElements(gl.TRIANGLES'))
 assert(!model.includes('context:gl'))
 assert(model.includes('Math.PI/2+o.heading-actor.forward'))
-assert(model.includes('Math.PI/2-heading-previewActor.forward'))
-assert(guardian.includes('dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)'))
-assert(model.includes('neck.attach(group)'))
-assert(!guardian.includes('importedYuzu()?.surface'))
-assert(!guardian.includes('importedYuzu()?.preview'))
-assert(!guardian.includes("import('/yuzu-engine.js')"))
-assert(server.includes('0x46546c67'))
-assert(server.includes("path==='/yuzu.glb'"))
+assert(guardian.includes('guardianEngine?.surface'))
+assert(guardian.includes('guardianEngine?.preview'))
+assert(guardian.includes("import('/yuzu-engine.js')"))
+assert(!server.includes('maine-coon.glb'))
 assert(read('./bundle.mjs').includes("alias:{three:'three-yuzu'}"))
 assert.equal(JSON.parse(read('./package.json')).dependencies['three-yuzu'],'npm:three@0.160.1')
 const start=model.indexOf('export function valleyProject('),end=model.indexOf('const surfaces=',start)
@@ -29,20 +25,30 @@ for(const yaw of [-2,-.5,0,.5,2])for(const pitch of [-.8,0,.8])for(const h of [-
  const expected=[1.32*(x*Math.cos(yaw)-z*Math.sin(yaw)),1.32*aspect*(y*Math.cos(pitch)-f*Math.sin(pitch)),d*1.001-.012,d]
  const actual=project(x,y,z,yaw,pitch,aspect)
  actual.forEach((v,i)=>assert(Math.abs(v-expected[i])<1e-9))
- const modelYaw=Math.PI/2+h
- assert(Math.abs(Math.sin(modelYaw)-Math.cos(h))<1e-9)
- assert(Math.abs(-Math.cos(modelYaw)-Math.sin(h))<1e-9)
- const mapHeading=h+yaw,mapYaw=Math.PI/2-mapHeading
- assert(Math.abs(Math.sin(mapYaw)-Math.cos(h+yaw))<1e-9)
- assert(Math.abs(Math.cos(mapYaw)-Math.sin(h+yaw))<1e-9)
+;}
+import {gunzipSync} from 'node:zlib'
+import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
+import * as THREE from 'three-yuzu'
+import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
+const actorCode=model.slice(model.indexOf('function guardianAnimationHz'),model.indexOf('// Direct valley pass'))
+const actorFactory=new Function('THREE','clone','source',actorCode.replace('export ','')+'\nreturn makeActor(null)')
+for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
+ const data=gunzipSync(Buffer.concat(parts.map(p=>readFileSync('src/models/'+p))))
+ const gltf=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
+ const actor=actorFactory(THREE,clone,gltf)
+ let t=0
+ for(const mode of ['idle','walk','trot','run','watch','rest','sleep','groom','eat','jump','alert']){
+  for(let i=0;i<25;i++)actor.animate(mode,t+=50,{heading:.5,speed:.7,distance:2})
+  actor.root.updateMatrixWorld(true)
+  const body=actor.root.getObjectByName('Tabby')
+  assert(body.isSkinnedMesh)
+  body.skeleton.update()
+  assert.equal(body.skeleton.bones.length,36)
+  assert(body.skeleton.boneMatrices.every(Number.isFinite))
+  for(const name of ['FLPaw','FRPaw','BLPaw','BRPaw']){
+   const paw=actor.root.getObjectByName(name).getWorldPosition(new THREE.Vector3())
+   assert(paw.y>-.06 && paw.y<.6,mode+name+' '+paw.y)
+  }
+ }
 }
-console.log('Archived imported renderer checks passed; active guardian is original anime artwork.')
-
-
-// The imported coat is the source of truth; do not replace its texture image
-// or attach generated fur cards to the authored model.
-assert(model.includes('m.map=original.map'))
-assert(model.includes('m.normalMap=original.normalMap'))
-assert(!model.includes('addGuardianFur'))
-assert(!model.includes('coatTexture('))
-assert(model.includes('Imported texture upload failed'))
+console.log('Both guardian assets load, animate and project in valley space.')
