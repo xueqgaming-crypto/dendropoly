@@ -42,7 +42,7 @@ guardianInspector.onchange=e=>{e.stopPropagation();if(e.target.id==='guardianMot
 guardianInspector.onclick=e=>{
  e.stopPropagation();const v=e.target.dataset.view
  if(v){
-  const views={front:[-Math.PI/2,0],side:[0,0],rear:[Math.PI/2,0],top:[0,1.45],three:[-.75,.16]}
+  const views={front:[Math.PI/2,0],side:[0,0],rear:[-Math.PI/2,0],top:[0,1.45],three:[.75,.16]}
   ;[azimuth,altitude]=views[v];autorotate=false;document.getElementById('rotate').textContent='Rotate'
  }
  if(e.target.id==='saveGuardianView'&&inspectorTile){
