@@ -595,13 +595,30 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
 function beamWavePoint(sx,sy,X,Y,f,now,kind,strand=0,quiet=false){
  const dx=X-sx,dy=Y-sy,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len
  if(quiet||f<=0||f>=1)return [sx+dx*f,sy+dy*f]
- const style=({grow:[15,1],harvest:[9,1.35],excavate:[13,1.7],flora:[17,.85],fauna:[16,1.15]})[kind]||[12,1]
- const amp=Math.min(style[0],len*.11),phase=now*.008*style[1],cycles=Math.max(1.6,Math.min(8,len/92))
- const u=f*cycles*Math.PI*2-phase,edge=Math.sin(Math.PI*f),envelope=edge*(.76+.24*Math.sin(u*.5+phase*.22))
- const wave=Math.sin(u)*.83+Math.sin(u*2.37+phase*.38)*.17
- const braid=strand?Math.sin(u*1.3-phase*.24+strand*Math.PI*.67)*amp*.54:0
- const off=envelope*(wave*amp+braid)
+ const style=({grow:[3.4,1],harvest:[2.6,1.35],excavate:[3.1,1.7],flora:[3.8,.85],fauna:[3.5,1.15]})[kind]||[3,1]
+ const envelope=Math.min(1,f*10,(1-f)*10),spread=Math.min(style[0],len*.035)
+ const lane=strand===0?0:((strand%2?1:-1)*Math.ceil(strand/2))/4
+ const phase=now*.008*style[1],u=f*Math.min(24,Math.max(7,len/22))-phase+strand*1.71
+ const jitter=(Math.sin(u)*.64+Math.sin(u*2.7+strand)*.36)*Math.min(1.35,spread*.42)
+ const off=envelope*(lane*spread+jitter)
  return [sx+dx*f+nx*off,sy+dy*f+ny*off]
+}
+// Short, asynchronous plasma packets rather than a single continuous ribbon.
+function beamStreamSegments(length,now,kind,quiet=false){
+ const speed=({grow:.0016,harvest:.0022,excavate:.0028,flora:.0013,fauna:.0019})[kind]||.0018
+ const count=quiet?3:Math.max(4,Math.min(10,Math.ceil(length/65)))
+ const lanes=quiet?3:9,segments=[]
+ for(let lane=0;lane<lanes;lane++){
+  const offset=(lane*.61803398875)%1
+  for(let n=0;n<count;n++){
+   const head=((quiet?0:now*speed*(.84+(lane%4)*.085))+n/count+offset)%1
+   const span=Math.min(.24,(.38+((n*7+lane*11)%13)/30)/count)
+   const tail=head-span
+   if(tail<0)segments.push({lane,a:tail+1,b:1})
+   if(head>0)segments.push({lane,a:Math.max(0,tail),b:head})
+  }
+ }
+ return segments
 }
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
@@ -619,14 +636,30 @@ function drawStewardshipBeam(g,now){
  // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
  let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Math.max(28,Y-Math.max(85,Math.min(180,scale()*1.4))):H*.88,phase=now*.008
  g.globalCompositeOperation='screen'
- let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
- const steps=reduce?2:Math.max(32,Math.min(64,Math.ceil(length/9)))
- function trace(strand){g.beginPath();for(let n=0;n<=steps;n++){let p=beamWavePoint(sx,sy,X,Y,n/steps,now,b.kind,strand,reduce);if(n)g.lineTo(...p);else g.moveTo(...p)}g.stroke()}
- for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.075,.13,.29,.7,.96][j];g.lineWidth=(grow?[32,18,8,3,1.3]:[23,13,6,2.5,1.1])[j];trace(0)}
+ const length=Math.max(1,Math.hypot(X-sx,Y-sy))
+ const streams=beamStreamSegments(length,now,b.kind,reduce)
+ // Batch the short packets into three strokes; gaps and independent lanes
+ // remain visible instead of being filled by an opaque central beam.
+ function packetPath(lanes){
+  g.beginPath()
+  for(const q of streams){
+   if(lanes&&!lanes(q.lane))continue
+   const steps=reduce?1:Math.max(1,Math.min(5,Math.ceil((q.b-q.a)*length/12)))
+   for(let n=0;n<=steps;n++){
+    const f=q.a+(q.b-q.a)*n/steps,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,q.lane,reduce)
+    if(n)g.lineTo(...p);else g.moveTo(...p)
+   }
+  }
+ }
+ g.strokeStyle=color;g.globalAlpha=.12;g.lineWidth=5.8;packetPath();g.stroke()
+ g.globalAlpha=.58;g.lineWidth=1.65;packetPath();g.stroke()
+ g.strokeStyle=bright;g.globalAlpha=.84;g.lineWidth=.72;packetPath(lane=>lane%3!==2);g.stroke()
  if(!reduce){
-  for(let j=1;j<=2;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.45;g.lineWidth=j===1?.9:1.45;trace(j)}
-  // Luminous pulses travel down the actual curved beam, not a straight chord.
-  for(let j=0;j<9;j++){let f=(now*.0019+j/9)%1,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,0);g.globalAlpha=.34+.48*Math.sin(Math.PI*f);disk(g,p[0],p[1],1.2+(j%3)*.6,bright)}
+  g.globalAlpha=.62
+  for(let j=0;j<7;j++){
+   const f=(now*.0023+j/7)%1,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,(j*5)%9)
+   disk(g,p[0],p[1],.65+(j%3)*.28,bright)
+  }
  }
  drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
  if(b.point&&!grow&&b.kind!=='excavate')drawCutDebris(g,now,X,Y,bright,color)
