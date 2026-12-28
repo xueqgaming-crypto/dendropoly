@@ -95,7 +95,7 @@ function act(s,p,a,now){
  const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','part','renew'].includes(a.op)?1:0
  if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')
  if(a.beam==='grow'&&!a.quickGuide&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
- const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(!!a.animal||strain(w,a.i)<4||!!salvageSite(w,a.i,p.id))
+ const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(!!a.animal||harvestPlan(w,a.i,p.k).stress<4||!!salvageSite(w,a.i,p.id))
  actCore(s,p,a,now)
  if(cost)p.beamReserve=charge-cost
  if(a.op==='harvest'&&(p.harvest?.n||0)!==oldHarvest){let gain=Object.values(p.harvest.yieldBag||{}).reduce((n,v)=>n+Math.max(0,v),0);p.harvestPoints=(p.harvestPoints||0)+gain;}
@@ -242,7 +242,7 @@ function actCore(s,p,a,now){
  if(op==='harvest'){
  check(w&&(m==='map'||m==='surface')&&validPlot(i),'Select a patch of land')
  if(m==='surface'&&a.beam!=='harvest')check(Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6,'Walk a little closer')
- check(!t||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this patch')
+ check(!t||t.id==null||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this patch')
  if(a.animal){
  check(a.beam==='harvest','Use the harvest beam')
  let {type,ordinal,wildId}=a.animal,rewards={deer:4,bear:6,rabbit:2,fish:2,heron:2,cat:2,cougar:4,bird:1,bee:1,worm:1,flea:1}
@@ -317,6 +317,7 @@ function actCore(s,p,a,now){
  p.harvest={i,n:(p.harvest?.n||0)+1,yieldBag:gains,salvage:h?'Workshop cleared':'Site cleared'}
  return
  }
+ if(t&&(t.excavation>0||Object.keys(t.cuts||{}).length)&&harvestPlan(w,i,p.k).stress>=4)check(false,'Excavate fresh material or let this parcel recover')
  gather(s,w,p,i);if(a.beam==='harvest'&&lot(i,p.k).h>0&&t?.kind!=='pool')clearHarvestParcel(w,i);return
  }
  if(op==='claim'){
@@ -516,13 +517,14 @@ function combat(s,p,w,a,now){
  if(!raid.hp.some(Boolean)){delete w.raids[p.id];p.xp+=3;p.coins+=6;p.notice='Raid cleared • +6 credits';p.weapon=null}
 }
 function gather(s,w,p,i,r=null,cost=0){
- let {goods,animal,trees,stress}=harvestPlan(w,i,p.k),yieldBag={},cap=500+500*Number(p.parts.includes('Cargo'))
+ let {goods,animal,trees,stress,freshCut,excavatedDepth}=harvestPlan(w,i,p.k),yieldBag={},cap=500+500*Number(p.parts.includes('Cargo'))
  for(let [key,n] of Object.entries(goods)){
  let gain=Math.max(0,Math.min(n,cap-p.bag[key]))
  if(gain)yieldBag[key]=gain
  }
  if(!Object.keys(yieldBag).length){requireThat(cost>0,'Inventory full');return}
  for(let [key,n] of Object.entries(yieldBag))p.bag[key]+=n
+ if(freshCut&&yieldBag.ore&&w.tiles[i])w.tiles[i].harvestDepth=excavatedDepth
  if(!yieldBag.food)animal=null
  if(animal){w.life[animal]--;if(animal==='deer')w.herd=w.life.deer}
  let loss=stress>=3?trees:yieldBag.wood?Math.min(stress?2:3,trees):0

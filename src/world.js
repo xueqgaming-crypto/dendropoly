@@ -331,6 +331,16 @@ function harvestPlan(w,i,k){
  if(!animal||w.life[animal]<2)animal=null
  let goods=water?{water:4}:t?.kind==='bloom'?{seed:4,food:2}:{wood:trees?5:2,seed:1+Number(l.wet>65),ore:1+Number(l.ore>=4)}
  let stress=strain(w,i)
+ // Excavation exposes minerals independently of depleted surface vegetation.
+ const excavatedDepth=Math.max(0,t?.excavation||0)+Object.values(t?.cuts||{}).reduce((sum,d)=>sum+Math.max(0,d),0)
+ const freshCut=excavatedDepth>(t?.harvestDepth||0)+.00001
+ if(excavatedDepth>0){
+  const exposed=excavatedDepth-(t?.harvestDepth||0)
+  goods={ore:freshCut?Math.max(1,Math.min(4,Math.ceil(exposed*2))):1};animal=null;trees=0
+  if(t?.flooded||water)goods.water=1
+  if(freshCut)stress=Math.min(stress,3)
+  return {goods,animal,trees,stress,freshCut,excavatedDepth}
+ }
  if(stress){
  for(let key in goods)goods[key]=Math.max(1,Math.floor(goods[key]*(1-stress*.225)))
  if(stress>=2&&!water)goods=trees?{wood:2}:{ore:1}

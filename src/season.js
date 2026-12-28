@@ -99,12 +99,12 @@ function fieldEffects(g,map,time){
 }
 function harvestButton(i){
  let t=S.w.tiles[i],patch=S.w.picked?.[i]
- if(t&&t.id!==P.id&&!S.crew[t.id]?.shared)return ''
+ if(t?.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared)return ''
  let site=harvestTarget(i)
  if(site==='tree')return btn('Harvest tree · 3 seconds','harvest','','salvage')+'<p>+2 wood · Press again to cancel.</p>'
  if(site)return btn('Dismantle · 5 seconds','harvest','','salvage')+'<p>Clears the entire '+(site==='workshop'?'workshop':plans[site][0])+'. Recover half the materials. Press again to cancel.</p>'
- let {goods,animal,stress}=harvestPlan(S.w,i,P.k)
- let status=patch?'<p>'+['','Light use','Thinning','Nearly bare','Depleted'][stress]+' · full recovery on day '+patch.until+'</p><progress max="4" value="'+(4-stress)+'"></progress>':''
+ let {goods,animal,stress,freshCut}=harvestPlan(S.w,i,P.k)
+ let status=freshCut?'<p>Freshly exposed minerals · ready to harvest</p>':patch?'<p>'+['','Light use','Thinning','Nearly bare','Depleted'][stress]+' · full recovery on day '+patch.until+'</p><progress max="4" value="'+(4-stress)+'"></progress>':''
  return btn('Harvest · '+sector(i),'harvest','','main')+'<p>'+costText(goods)+(animal?' · takes 1 '+names[animal]:'')+' · −'+(1+stress)+' soil</p>'+status
 }
 function harvestTarget(i){

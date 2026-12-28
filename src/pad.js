@@ -172,8 +172,9 @@ function beamObjective(now){
  for(let x=Math.floor(origin[0])-5;x<=Math.floor(origin[0])+5;x++)for(let z=Math.floor(origin[1])-5;z<=Math.floor(origin[1])+5;z++){
  if(!inBounds(x,z))continue
  let i=indexAt(x,z),t=w.tiles[i]
- if(t&&!own.includes(i)||strain(w,i)>=4||salvageSite(w,i,P.id))continue
+ if(t?.id!=null&&!own.includes(i)||salvageSite(w,i,P.id))continue
  let plan=harvestPlan(w,i,P.k)
+ if(plan.stress>=4)continue
  if(resource&&!plan.goods[resource])continue
  let score=dist(i)+strain(w,i)*1.8+(t&&t.kind!=='plot'?4:0)-(resource?(plan.goods[resource]||0)*.35:0)
  sites.push({i,score})
@@ -350,7 +351,7 @@ function operateBeam(kind,now){
  if(!point){clearCut();return}
  if(!cutAnchor||cutAnchor.animalKey!==point.animalKey||!point.animal&&(cutTarget!==point.i||(point.slot!=null&&demolition?.site==='tree'&&demolition.slot!==point.slot)))beginCut(point,now)
  if(point.animal&&!cutPending)cutTarget=point.i
- let t=S.w.tiles[point.i];if(t&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
+ let t=S.w.tiles[point.i];if(t?.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared){clearCut();return}
  if(demolition?.site==='tree'&&P.bag.wood>=500+500*Number(P.parts.includes('Cargo'))){
  beamHint('Wood inventory full',now);clearCut();return
  }
@@ -368,7 +369,7 @@ function operateBeam(kind,now){
  if(!point){beamHint(P.mode==='map'?'Move the cursor over a land parcel':'Aim at visible land',now);return}
  const i=point.i,t=S.w.tiles[i],reserve=P.beamReserve??3,owned=t&&(t.id===P.id||S.crew[t.id]?.shared)
  if(kind==='harvest'){
- if(t&&!owned){beamHint('Another steward owns this parcel',now);return}
+ if(t?.id!=null&&!owned){beamHint('Another steward owns this parcel',now);return}
  let plan=harvestPlan(S.w,i,P.k),salvage=salvageSite(S.w,i,P.id)
  if(!point.animal&&plan.stress>=4&&!salvage&&!demolition){clearCut();return}
  let serial=cutSerial,impact={x:cutAnchor.x,y:cutAnchor.y,z:cutAnchor.z};cutPending=true;Promise.resolve(send('harvest',{i,salvage,beam:kind,impact,treeSlot:demolition?.slot,animal:cutAnchor.animal})).finally(()=>{if(cutSerial===serial){clearCut();dirty=true}});return
@@ -589,6 +590,19 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
  }else plasmaMotes=[]
  g.restore()
 }
+// Traveling plasma waves are presentation only: the endpoints stay fixed to
+// the emitter and the real hit location, regardless of the waveform phase.
+function beamWavePoint(sx,sy,X,Y,f,now,kind,strand=0,quiet=false){
+ const dx=X-sx,dy=Y-sy,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len
+ if(quiet||f<=0||f>=1)return [sx+dx*f,sy+dy*f]
+ const style=({grow:[15,1],harvest:[9,1.35],excavate:[13,1.7],flora:[17,.85],fauna:[16,1.15]})[kind]||[12,1]
+ const amp=Math.min(style[0],len*.11),phase=now*.008*style[1],cycles=Math.max(1.6,Math.min(8,len/92))
+ const u=f*cycles*Math.PI*2-phase,edge=Math.sin(Math.PI*f),envelope=edge*(.76+.24*Math.sin(u*.5+phase*.22))
+ const wave=Math.sin(u)*.83+Math.sin(u*2.37+phase*.38)*.17
+ const braid=strand?Math.sin(u*1.3-phase*.24+strand*Math.PI*.67)*amp*.54:0
+ const off=envelope*(wave*amp+braid)
+ return [sx+dx*f+nx*off,sy+dy*f+ny*off]
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const b=stewardshipBeam||(rtPulse&&now-rtPulse.at<450?rtPulse:null),active=b&&now-b.at<(b===rtPulse?450:150)
@@ -606,9 +620,14 @@ function drawStewardshipBeam(g,now){
  let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Math.max(28,Y-Math.max(85,Math.min(180,scale()*1.4))):H*.88,phase=now*.008
  g.globalCompositeOperation='screen'
  let dx=X-sx,dy=Y-sy,length=Math.max(1,Math.hypot(dx,dy)),nx=-dy/length,ny=dx/length
- function ribbon(f,j){let taper=Math.sin(Math.PI*f),wave=sin(f*19-phase*2+j*2.1)*11+sin(f*43+phase*3+j)*3.6,spiral=sin(f*34-phase*3+j*2.09)*5;let off=reduce||!grow?0:taper*(wave+spiral);return [sx+dx*f+nx*off,sy+dy*f+ny*off]}
- for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.09,.15,.32,.72,.96][j];g.lineWidth=(grow?[34,19,9,3.2,1.2]:[20,9,4,1.9,.95])[j];g.beginPath();for(let n=0;n<=48;n++){let p=ribbon(n/48,j<3?0:j-3);if(!n)g.moveTo(...p);else g.lineTo(...p)}g.stroke()}
- if(!reduce&&grow)for(let j=0;j<3;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.44;g.lineWidth=1.1;g.beginPath();for(let n=0;n<=40;n++){let f=n/40,p=ribbon(f,j+1),off=sin(f*29-phase*3+j*2.09)*10*sin(Math.PI*f);if(!n)g.moveTo(p[0]+nx*off,p[1]+ny*off);else g.lineTo(p[0]+nx*off,p[1]+ny*off)}g.stroke()}
+ const steps=reduce?2:Math.max(32,Math.min(64,Math.ceil(length/9)))
+ function trace(strand){g.beginPath();for(let n=0;n<=steps;n++){let p=beamWavePoint(sx,sy,X,Y,n/steps,now,b.kind,strand,reduce);if(n)g.lineTo(...p);else g.moveTo(...p)}g.stroke()}
+ for(let j=0;j<5;j++){g.strokeStyle=j===4?bright:color;g.globalAlpha=[.075,.13,.29,.7,.96][j];g.lineWidth=(grow?[32,18,8,3,1.3]:[23,13,6,2.5,1.1])[j];trace(0)}
+ if(!reduce){
+  for(let j=1;j<=2;j++){g.strokeStyle=j===1?bright:color;g.globalAlpha=.45;g.lineWidth=j===1?.9:1.45;trace(j)}
+  // Luminous pulses travel down the actual curved beam, not a straight chord.
+  for(let j=0;j<9;j++){let f=(now*.0019+j/9)%1,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,0);g.globalAlpha=.34+.48*Math.sin(Math.PI*f);disk(g,p[0],p[1],1.2+(j%3)*.6,bright)}
+ }
  drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
  if(b.point&&!grow&&b.kind!=='excavate')drawCutDebris(g,now,X,Y,bright,color)
  if(b.kind==='excavate')drawTerrainImpact(g,now,X,Y,b.point)
