@@ -13,8 +13,10 @@
     "node": ">=22.13.0 <23"
   },
   "dependencies": {
-    "three": "0.180.0",
     "esbuild": "0.25.10",
     "three-yuzu": "npm:three@0.160.1"
+  },
+  "devDependencies": {
+    "three": "0.180.0"
   }
 }
