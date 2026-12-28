@@ -56,3 +56,7 @@ The final simulated-clock progression test completed 347 requests in 565 ms with
 Run `NODE_ENV=production npm run build && npm run validate && npm test`. Railway uses the Dockerfile. The local managed network build used `docker build --secret id=build_ca,src=/etc/ssl/certs/ca-certificates.crt -t dendropoly:local-release .`. The optional proxy trust bundle is mounted during npm installation only. No TLS checks were disabled.
 
 Before publishing, confirm the existing Railway service has its original persistent volume and DATABASE_PATH, one replica and a current backup. Verify the running deployment revision. The cloud proxy denied access to the public Railway hostname. No deployment or migration was performed. Roll back a failed release by redeploying the previously healthy Railway image with the same volume and configuration. Verify the homepage and a test-world reconnect. The source baseline is 6f29f29. No schema change requires a data rollback.
+
+### Final Docker recheck
+
+A separate run of the updated harness against the final local Docker image at seed 244982 recorded a 1765 ms navigation load, 454 animation intervals averaging 17.69 ms, 33.3 ms p95, 7.06 s of main-thread task time, 14.26 MB sampled heap, 24 resource entries, 19 counted WebGL 1 calls and a 154 ms first draw for 32 worlds. Audio reached readyState 4. No page errors or HTTP failures were recorded. Different server and cache conditions limit direct comparison with the paired run.
