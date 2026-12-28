@@ -12,11 +12,11 @@ assert(model.includes('gl.drawElements(gl.TRIANGLES'))
 assert(!model.includes('context:gl'))
 assert(model.includes('Math.PI/2+o.heading-actor.forward'))
 assert(model.includes('Math.PI/2-heading-previewActor.forward'))
-assert(guardian.includes('Math.atan2(dz,dx)+(map?angle:yaw)'))
+assert(guardian.includes('dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw)'))
 assert(model.includes('neck.attach(group)'))
-assert(guardian.includes('importedYuzu()?.surface'))
-assert(guardian.includes('importedYuzu()?.preview'))
-assert(guardian.includes('CC BY 4.0'))
+assert(!guardian.includes('importedYuzu()?.surface'))
+assert(!guardian.includes('importedYuzu()?.preview'))
+assert(!guardian.includes("import('/yuzu-engine.js')"))
 assert(server.includes('0x46546c67'))
 assert(server.includes("path==='/yuzu.glb'"))
 assert(read('./bundle.mjs').includes("alias:{three:'three-yuzu'}"))
@@ -36,7 +36,7 @@ for(const yaw of [-2,-.5,0,.5,2])for(const pitch of [-.8,0,.8])for(const h of [-
  assert(Math.abs(Math.sin(mapYaw)-Math.cos(h+yaw))<1e-9)
  assert(Math.abs(Math.cos(mapYaw)-Math.sin(h+yaw))<1e-9)
 }
-console.log('Imported guardian integration: loader, animation, shared depth, credit, route and projection checks passed.')
+console.log('Archived imported renderer checks passed; active guardian is original anime artwork.')
 
 
 // The imported coat is the source of truth; do not replace its texture image
