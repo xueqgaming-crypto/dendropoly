@@ -108,6 +108,52 @@ function beamRay(longRange=false,hitTrees=!longRange){
  }
  return null
 }
+// Harvest uses the entire local world, starting at the camera rather than
+// skipping the near field. Keep other stewardship tools' ray behavior unchanged.
+function harvestSurfaceRay(){
+ const eye=pos[1]+bob+lift*lift*2.45+(typeof yuzuCameraPulse==='function'?yuzuCameraPulse(performance.now())*.035:0)
+ const dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
+ const limit=Math.hypot(MAX-MIN,MAX-MIN)+Math.abs(eye)+8,cache=new Map()
+ function parcel(i){
+  if(cache.has(i))return cache.get(i)
+  const t=terrainTiles[i],h=S.w.houses?.[i],kind=t?.kind,trees=[],R=j=>rand(i*100+P.k*99+j)
+  let bounds=null
+  if(!h&&kind&&!['plot','grove','bloom','pool'].includes(kind)){
+   const X=tx(i)+.5,Z=tz(i)+.5,Y=surfaceY(X,Z,P.k)
+   for(const [face] of lodge(kind,true)){
+    if(!keptFace(t,face))continue
+    for(const [u,v,w] of face){
+     const a=X+u,b=Y+v,c=Z+w
+     if(!bounds)bounds=[a,b,c,a,b,c]
+     else {bounds[0]=Math.min(bounds[0],a);bounds[1]=Math.min(bounds[1],b);bounds[2]=Math.min(bounds[2],c);bounds[3]=Math.max(bounds[3],a);bounds[4]=Math.max(bounds[4],b);bounds[5]=Math.max(bounds[5],c)}
+    }
+   }
+  }
+  const cover=groundCover(i,P.k,terrainTiles,succession(S.w)),stress=strain(S.w,i)
+  for(const slot of treeSlots(S.w,i,P.k,terrainTiles)){
+   const x=tx(i)+.08+R(10+slot)*.84,z=tz(i)+.08+R(45+slot)*.84,y=surfaceY(x,z,P.k)
+   if(y<.025)continue
+   const height=(.59+R(slot+34)*.78)*(.58+.42*cover)*(1-.25*stress)*canopyProfile(t,slot,stress,R).factor
+   trees.push({x,y,z,height,slot})
+  }
+  const data={bounds,h,trees};cache.set(i,data);return data
+ }
+ for(let d=.002;d<=limit;){
+  const x=pos[0]+dx*d,y=eye+dy*d,z=pos[2]+dz*d
+  if(!inBounds(x,z))break
+  const i=indexAt(x,z),q=parcel(i),ground=Math.max(0,surfaceY(x,z,P.k)),b=q.bounds
+  if(q.h&&blockAt(q.h,x,y,z)||b&&x>=b[0]&&x<=b[3]&&y>=b[1]&&y<=b[4]&&z>=b[2]&&z<=b[5])return {i,x,y,z,depth:d}
+  for(const t of q.trees){
+   const f=(y-t.y)/Math.max(.001,t.height)
+   if(f>=0&&f<=1&&Math.hypot(x-t.x,z-t.z)<=Math.max(.035,t.height*.25*Math.sin(Math.PI*f)))return {i,x,y,z,slot:t.slot,depth:d}
+  }
+  if(y<=ground)return {i,x,y:ground+.008,z,depth:d}
+  // Fine samples at arm's length and around structures/vegetation; coarser
+  // steps only in open terrain, so long-range aiming remains inexpensive.
+  d+=d<.35?.008:q.h?.cells||q.bounds||q.trees.length?.02:.065
+ }
+ return null
+}
 function beamHint(msg,now){if(msg!==beamNotice||now-beamNoticeAt>2500){beamNotice=msg;beamNoticeAt=now;tell(msg)}}
 // The same campaign council drives the map and first-person objective.
 let objectiveCache=null,objectiveKey='',objectiveAt=0
@@ -269,9 +315,12 @@ function animalBeamPoint(ground){
  for(let b of beamAnimals){
  let a=b.a;if(!a||!validPlot(indexAt(b.x,b.z))||!a.wild&&(!Number.isInteger(a.ordinal)||a.ordinal>=Math.floor(S.w.life[a.type]||0)))continue
  let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal,original=b.r/Math.max(.035,animalCutScale(a,performance.now())),centerY=b.Y-(original-b.r)*.45
- let d=Math.min(Math.hypot(X-b.X,Y-b.Y),key===cutAnchor?.animalKey?Math.hypot(X-b.X,Y-centerY):Infinity),radius=clamp(original*.68,4,32)
- if(d>radius||d>=best)continue
- hit=b;best=d
+ let d=Math.min(Math.hypot(X-b.X,Y-b.Y),key===cutAnchor?.animalKey?Math.hypot(X-b.X,Y-centerY):Infinity),radius=Math.max(4,original*.85)
+ if(d>radius)continue
+ if(P.mode==='surface'&&ground?.depth!=null&&b.depth>ground.depth+Math.max(.08,b.size||0))continue
+ let score=P.mode==='surface'?b.depth+Math.min(1,d/radius)*.025:d
+ if(score>=best)continue
+ hit=b;best=score
  }
  if(!hit)return null
  let a=hit.a,i=indexAt(hit.x,hit.z)
@@ -284,15 +333,15 @@ function animalCutScale(a,now){
 function operateBeam(kind,now){
  if(kind==='harvest'&&terrainTool==='excavate'){operateTerrainBeam(now);return}
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
- let point=P.mode==='map'?mapBeamPoint():beamRay(true,kind==='harvest')
+ let point=P.mode==='map'?mapBeamPoint():kind==='harvest'?harvestSurfaceRay():beamRay(true,false)
  if(kind==='harvest'){
   let target=P.mode==='map'?(mapPointerMode&&mapPointer&&!mapPointer.hidden&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas?termiteHit(mapPointerX,mapPointerY):null):termiteHit(W/2,H/2);
   if(target){clearCut();stewardshipBeam={kind,point:target,at:now};if(!busy&&now>=beamNext){beamNext=now+500;send('termiteLaser',{i:target.j,owner:target.owner,swarm:target.swarm,beam:'harvest'})}return}
  }
  if(queuedDemolition)return
- if(kind==='harvest'&&P.mode==='map'&&point){
- let tree=treeHits.findLast(t=>Math.abs(mapPointerX-t.A)<t.Ht*.24&&mapPointerY<t.B&&mapPointerY>t.B-t.Ht*.94)
- if(tree)point={...point,i:tree.i,slot:tree.slot,x:tree.X,z:tree.Z}
+ if(kind==='harvest'&&P.mode==='map'&&mapPointerMode&&mapPointer&&!mapPointer.hidden&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas){
+ let tree=treeHits.findLast(t=>Math.abs(mapPointerX-t.A)<t.Ht*.24&&mapPointerY<=t.B&&mapPointerY>=t.B-t.Ht)
+ if(tree){let y=surfaceY(tree.X,tree.Z,P.k)+(tree.B-mapPointerY)/Math.max(.001,scale()*cos(mapTilt));point={i:tree.i,slot:tree.slot,x:tree.X,y,z:tree.Z}}
  }
  if(kind==='harvest'&&!(demolition&&point?.i===demolition.i))point=animalBeamPoint(point)||point
  stewardshipBeam={kind,point,at:now}

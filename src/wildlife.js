@@ -331,7 +331,7 @@ function fauna(g,time,map){
  if(suction){x=suction.x;z=suction.z;h=surfaceY(x,z,P.k);y+=suction.lift;activity='Caught in gravity'}
 
  let p=project(x,Math.max(0,h)+y,z)
- if(!p||p[2]<.25||p[0]<-60||p[0]>W+60||p[1]<-100||p[1]>H+160)continue
+ if(!p||p[0]<-Math.max(60,W*.12)||p[0]>W+Math.max(60,W*.12)||p[1]<-Math.max(100,H*.2)||p[1]>H+Math.max(160,H*.25))continue
  if(!map&&!canSee(x,Math.max(0,h)+y+.08,z))continue
  let factor=type==='worm'||type==='flea'?.017:type==='bear'?.15:type==='bee'?.048:type==='bird'?.067:type==='rabbit'?.087:type==='fish'?.059:.116
  if(a.born&&time<a.born)continue
