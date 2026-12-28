@@ -80,6 +80,32 @@ $('sound').onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem('dendrop
 // A short, damped impact with a rounded attack. Cache the mono sample
 // so repeated laser cycles only allocate a one-shot playback node.
 let thunkBuffer
+// Reuse short, gently filtered contact sounds. A step ends before the next stride.
+const stepSounds=new Map()
+function playFootfall(surface,beat){
+ const audio=rewardAudio
+ if(!soundEnabled||menu.open||document.hidden||audio?.state!=='running')return
+ const water=surface==='water',wood=surface==='building'
+ if(!stepSounds.has(surface)){
+  const rate=audio.sampleRate,sample=audio.createBuffer(1,Math.ceil(rate*.16),rate)
+  const out=sample.getChannelData(0)
+  let low=0
+  for(let j=0;j<out.length;j++){
+   const t=j/rate
+   low+=(rand(j+155)-.5-low)*(water?.46:.18)
+   const tap=sin(tau*t*(wood?154:92))*Math.exp(-48*t)
+   const rustle=low*Math.exp(-(water?23:34)*t)
+   out[j]=(1-Math.exp(-520*t))*(.022*tap+(wood?.04:.12)*rustle)
+  }
+  stepSounds.set(surface,sample)
+ }
+ const step=audio.createBufferSource()
+ step.buffer=stepSounds.get(surface)
+ step.playbackRate.value=.94+.12*rand(beat)
+ step.connect(audio.destination)
+ step.onended=()=>step.disconnect()
+ step.start()
+}
 function harvestThunk(a){
  if(!thunkBuffer){
  const rate=a.sampleRate

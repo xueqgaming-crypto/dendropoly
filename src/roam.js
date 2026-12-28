@@ -64,24 +64,25 @@ document.onpointerlockchange=()=>{
 document.onpointerlockerror=()=>tell('Move the mouse to look • arrow keys also turn')
 canvas.oncontextmenu=e=>e.preventDefault()
 // Match the standing tree slots and seeded trunk coordinates used by the renderer.
-function treeTrunkCollision(x,y,z,fromX=x,fromZ=z){
- const feet=y-EYE,playerRadius=.018;
- for(let X=Math.floor(x-.12);X<=Math.floor(x+.12);X++)for(let Z=Math.floor(z-.12);Z<=Math.floor(z+.12);Z++){
-  if(!inBounds(X+.5,Z+.5))continue;
-  const i=indexAt(X+.5,Z+.5),k=P.k,R=j=>rand(i*100+k*99+j);
-  for(const j of treeSlots(S.w,i,k,terrainTiles)){
-   const tx0=tx(i)+.08+R(10+j)*.84,tz0=tz(i)+.08+R(45+j)*.84;
-   const radius=playerRadius+.025+R(j+34)*.018;
-   const d=(x-tx0)**2+(z-tz0)**2;
-   if(d>=radius*radius)continue;
-   // If a tree grows around the player, allow movement away from its center.
-   if(d>(fromX-tx0)**2+(fromZ-tz0)**2)continue;
-   const base=surfaceY(tx0,tz0,k);
-   if(base<.025||y<base||feet>base+.35)continue;
-   return true;
-  }
+function treeTrunkCollision(x,y,z,fromX=x,fromZ=z,cache={}){
+ // Every trunk is inset by at least .08 and its combined collision
+ // radius is at most .061. Adjacent parcels cannot overlap this point.
+ const i=indexAt(x,z),k=P.k
+ if(cache.i!==i){
+  cache.i=i
+  cache.slots=treeSlots(S.w,i,k,terrainTiles)
  }
- return false;
+ for(const j of cache.slots){
+  const seed=i*100+k*99+j
+  const X=tx(i)+.08+rand(seed+10)*.84,Z=tz(i)+.08+rand(seed+45)*.84
+  const radius=.043+rand(seed+34)*.018
+  const d=(x-X)**2+(z-Z)**2
+  // Allow escape if a tree grows around the player.
+  if(d>=radius*radius||d>(fromX-X)**2+(fromZ-Z)**2)continue
+  const base=surfaceY(X,Z,k)
+  if(base>=.025&&y>=base&&y-EYE<=base+.35)return true
+ }
+ return false
 }
 function collides(x,y,z){
  let h=homeAt(S.w,x,z)
@@ -120,33 +121,38 @@ function move(dt){
  let vz=(f*cos(yaw)-r*sin(yaw))*speed+drift*cos(breezeAngle)
  if(input.Space&&!jumpHeld)jumpBuffer=.16
  jumpHeld=!!input.Space
+ const trunks={},gravity=planet(P.k).g
  let steps=Math.max(1,Math.ceil(dt*100)),delta=dt/steps
  for(let j=0;j<steps;j++){
  let feet=floorAt(pos[0],pos[2],pos[1])+EYE,grounded=pos[1]<feet+.004&&vy<=0
  coyote=grounded?.11:Math.max(0,coyote-delta)
  let weight=1-Math.exp(-delta*(grounded?15:5))
  velocityX+=(vx-velocityX)*weight;velocityZ+=(vz-velocityZ)*weight
- if(jumpBuffer>0&&coyote>0){vy=.44*Math.sqrt(planet(P.k).g);jumpBuffer=coyote=0}
+ if(jumpBuffer>0&&coyote>0){vy=.44*Math.sqrt(gravity);jumpBuffer=coyote=0}
  jumpBuffer-=delta
  for(let dim of [0,2]){
  let old=pos[dim]
  pos[dim]=clamp(old+delta*(dim?velocityZ:velocityX),MIN+.04,MAX-.04)
  let floor=floorAt(pos[0],pos[2],pos[1])+EYE
- if(treeTrunkCollision(pos[0],pos[1],pos[2],dim===0?old:pos[0],dim===2?old:pos[2])){pos[dim]=old;if(dim===0)velocityX=0;else velocityZ=0;continue}
+ if(treeTrunkCollision(pos[0],pos[1],pos[2],dim===0?old:pos[0],dim===2?old:pos[2],trunks)){pos[dim]=old;if(dim===0)velocityX=0;else velocityZ=0;continue}
  if(collides(pos[0],pos[1],pos[2])){
  let base=homeAt(S.w,pos[0],pos[2])?.base
  if(grounded&&base!=null&&Math.abs(pos[1]-EYE-base)<.008&&!collides(pos[0],base+EYE+BLOCK,pos[2]))pos[1]=base+EYE+BLOCK
  else pos[dim]=old
  }else if(floor>pos[1]+.04)pos[dim]=old
  }
- vy-=1.18*planet(P.k).g*delta
+ vy-=1.18*gravity*delta
  let next=pos[1]+vy*delta,base=floorAt(pos[0],pos[2],pos[1])+EYE
  if(vy>0&&collides(pos[0],next,pos[2])){vy=0;next=pos[1]}
  if(next<=base){next=base;vy=0}
  pos[1]=next
  }
  let rate=Math.hypot(velocityX,velocityZ)
+ const beat=Math.floor(stepPhase/Math.PI)
  stepPhase+=dt*rate*41
+ if(vy===0&&rate>.06&&Math.floor(stepPhase/Math.PI)!==beat&&typeof playFootfall==='function'){
+  playFootfall(surfaceClass(pos[0],pos[2],P.k,terrainTiles),beat)
+ }
  stride+=(clamp(rate*4,0,1)*(vy===0?1:0)-stride)*(1-Math.exp(-dt*10))
  bob=reduce?0:.00165*sin(stepPhase)*stride+.0011*breeze*sin(performance.now()*.005)
 }
