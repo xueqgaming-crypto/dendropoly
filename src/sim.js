@@ -695,12 +695,16 @@ function clearHarvestParcel(w,i){
  let t=w.tiles[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}
 }
 
+const DEMATERIALIZER_OVERHEAT=50,DEMATERIALIZER_WARNING_MS=3000
 function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.singularity)return;
  let a=w.compression;
  if(!a||a.owner!==p.id||Math.hypot(x-a.x,z-a.z)>.65||now-a.last>3000)a=w.compression={owner:p.id,center:i,x,z,mass:0,last:now};
  a.last=now;a.mass=Math.min(100,a.mass+10);
- if(a.mass>=60){
+ // Require sustained overheating before allowing a singularity.
+ if(a.mass>=DEMATERIALIZER_OVERHEAT)a.overheatAt??=now;
+ else delete a.overheatAt;
+ if(a.mass>=60&&a.overheatAt!=null){
  let radius=.45+(a.mass-60)*.02;
  for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
  let X=tx(a.center)+dx,Z=tz(a.center)+dz;if(!inBounds(X,Z)||Math.hypot(X+.5-a.x,Z+.5-a.z)>radius)continue;
@@ -710,5 +714,5 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
  }
  }
- if(a.mass>=100){w.singularity={duration:72,owner:p.id,source:'dematerializer',automatic:true,choice:'observe',x:a.x,z:a.z,center:a.center,start:s.day,radius:.35,mass:100,consumed:0};delete w.compression}
+ if(a.mass>=100&&a.overheatAt!=null&&now-a.overheatAt>=DEMATERIALIZER_WARNING_MS){w.singularity={duration:72,owner:p.id,source:'dematerializer',automatic:true,choice:'observe',x:a.x,z:a.z,center:a.center,start:s.day,radius:.35,mass:100,consumed:0};delete w.compression}
 }

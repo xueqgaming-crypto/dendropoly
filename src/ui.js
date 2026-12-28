@@ -725,8 +725,8 @@ let compressionTimer;
 function updateCompressionWarning(){
  let a=S?.w?.compression,el=document.getElementById('compressionWarning');
  clearTimeout(compressionTimer)
- if(!a||a.mass<50||S.w.singularity||Date.now()+offset-a.last>3000){el?.remove();return}
+ if(!a||a.mass<DEMATERIALIZER_OVERHEAT||a.overheatAt==null||S.w.singularity||Date.now()+offset-a.last>3000){el?.remove();return}
  if(!el){el=document.createElement('div');el.id='compressionWarning';el.style.cssText='position:fixed;z-index:9501;top:12%;left:50%;transform:translateX(-50%);width:min(420px,90vw);padding:13px;background:#301c20ef;color:#ffe2bd;border:1px solid #ec8058;border-radius:9px;pointer-events:none';document.body.append(el)}
  compressionTimer=setTimeout(()=>el.remove(),Math.max(0,a.last+3000-Date.now()-offset))
- el.innerHTML='<strong>Dematerializer mass reaching critical weight</strong><p>Local gravitational compression · '+Math.round(a.mass)+'% critical mass. Stop for 3 seconds to cool down. Keep firing here to trigger a black hole and the Age of Ash and Ice.</p><progress max="100" value="'+a.mass+'" style="width:100%"></progress>';
+ el.innerHTML='<strong>Dematerializer overheating</strong><p>Mass reaching critical weight · '+Math.round(a.mass)+'% critical mass. Stop for 3 seconds to cool down. Keep firing here to trigger a black hole and the Age of Ash and Ice.</p><progress max="100" value="'+a.mass+'" style="width:100%"></progress>';
 }
