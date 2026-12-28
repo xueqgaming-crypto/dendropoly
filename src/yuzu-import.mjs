@@ -6,17 +6,8 @@ import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
 const MODEL_URL='/yuzu.glb'
 let source,loading,retryAt=0
-const referenceFace64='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'
-let referenceFace,referenceLoading,referenceSide,furDetailMap
-const referenceSide64='UklGRsQFAABXRUJQVlA4WAoAAAAQAAAATwAAOwAAQUxQSGcBAAARJ6CobSM2VVrr1u8iIsD7goNIsuqIc8DGARsHPBwc/k2x70MURPTfYNI2aUe37pOWCADavToC/a5Aot9dS9VTXtwMRpLlZqaZmVtqJQCSNK/3LKk1KbuTW57YOsOz995LF3Hc6cjx3ypZcmunsb1MHFddE4MM2UvsI0gA4AzOLeUbV5IPAAyGeGslaHbgnLHiquv9a62DM2OZaSQ0jATxK+F50IpsF7e4+AIfLal7gSAi0BrAHIkMAIP2L7DOKQzlZIltL+UBOEgr3OEJgA9AVnOv4AFAppTBw5uk1VIeSuuCFdOjAgark9E/o2Gw+k/puGAZn99X4APk/ogVf1ofNzAEY9oH9x1mfGI4rfwnwg84K580FSuQp+f+7w67/zsqsfJsDYOWhXZJKjOxdlnqSUtd6ISCzd68E4/M5jIXEsuUMvU6U8tTqUU3k9gNWkmB59nOlDMweTtqCLgbZwAyt3K0D1RsAQBWUDggNgQAAJAVAJ0BKlAAPAA+3V6kTKilIyIs2/1REBuJaAC9jL6RJat2092q7w1aBub3hH5Zwdx0d5KGT3qahPSuELhfLdS2w5xHpI+zy2MQYFf3xZkPjW9UL63kU8HHJhgjwpnXlTvEdn1rS7T8uWLl0nRHMWIOFNl2HDjjvWyDlCVgwUGzd2ZiaUHH4HgubYK9N6EisoHmJEXDFX37A863BOi5HUT3qGrkBsHNc6HchxGtnrjy2zonpgAA/ETxtKYHfFvh6N8+1Z2fkYKDFAWh9LibLCR78MkqgbENG9KegCXKXNuuDdfuXUjQxeKdFTP5EPQ2N3ANTADEPSwmtZglTgjgCbp2B38fICfGVYCadbntK6U7AJN1DJCX+pJVK2lDPpvcFQKqyznGy1dffGVAatz6H69mkgpkUywTB3sN29TjnzEq4dx59sT1IUBCdYnwNkdMs5MgoIaBqyIGAwyRJxwmNRCHfDVpmG56CS0gSf9r+vmeCY1KqyBU7Bny07S1ksfHElDaMlH10D7BuoAGrGj1lfG2XRifsMbRGuOrK6uvk5SP9vw0qBz4wDXxbfIz33hxaDMfw8TUf6vkFboMC6V3TD3rkodYInCT6vV6/LVvG+zFJV6np9Y5Htz+s20BK+qMA/W0sJfeXmBFo00i9qTT0mSeCB+z9/hGxMXwfgE5wq2h36J4+/fx3fePNIRN7WRsjNXyHrdlt7H3wzyWoagAwPxtCNOEEYYYj89shWTS24VoLyCuoF1X+03UM/9SkjAdKI3IqeM2HBY6/MnStGjBtcq+1zpukcWkETrPPMUU5036SfmEpl80gZfjg3LCgxX0Hn9y/tPe60EXfAnEfSFbss1LgwO0nRHsr/HRo/lx/+m/ge1tcYtBVR8fpCpRkOVhfMfLZN90ZMwJyC3b0aOYGqaos3ePynHvFVbkwZePvBivw6+2rKjmK7j+tiZ+6ugpixWgzM4EFgErP7fHd9xithhufvWpbEhPLItNEUJaXYTCA5/0iOqpA8ovyMtluHuGL5oUs+tUPwdN/wEfPVyHA5OOb7CiI3TmmGsgRxfVssyk85yLXDM6XP2C4RKfUJjiOwKAWH+S01/ergtqyALLNkUl/2ZAjhK++trIKQybb8KS5xdKB0j9FEDPJEQAnx+w/OuMiDDq3NeE1MPYyedfHEiB59ISKxbiGNHNcL6sb91+/YVpMtbjMDC64yLaDYWHA9j0zjdOdImt1JFcG6YhLe+Yzld08WFpVzPgu5iNQpEcCzi8CUwcqRBKffe0yaYzxp/CRje5pul7vlUJpTh6ptvZ70CVpaYQwyXXsCCYwv0mcG4PsRgJnlDTURJmXvgBN0/sFx/Zpnxu4U3nKXNI+GcvwuIFPfvjhtTqpm0EjpfEKug37Mef2k0PhdDljFH7PoLyS4IM29K6rNI8KRsBsG7fl/gAAAA='
+let furDetailMap
 const referenceFur=Uint8Array.from(atob('cXWKgXh3amZqfn6XrpyAZW5mZmhdbI6rlYykjGFWYXN8aGiKh3dsd3N3g4GXrqCBaGpudXFhbIeilYCgnHdfcaWSYWaFgHFleHx8kpCQpaV6VGFxfm5jeJCkinicqXdfiZyHWGF1bGVhg353pKmZqXxTXGFleHh6k6KigW6JjmybkJJ3WmVsamNvnod3raeXpGxLX2ZsjIyZoKKOZWiJh7CckpNuVGxzd3eJq5B+p4dzjmVRbHiDmYeTspxvU26Krq11dY5uWHp+h4OcqZKFknVxkG9fgIOJnnWTtIVhWHeTtpxlWnpoaH6JiXyenpeMhW93hWNoiYqZnmiQmXFsb1yem4lYVHFld4mOfH6rpZmbgF91fl+AkqKcg12Oh3F+Y3GckHxWZWFujJOKeoW0oomOblNzc3eKlaSMcWyQb4elY4ebhW9fbmaBnqSXfomckmqKZVhzboWVpJyAZXxsh7abXImAelxmfG6Qq7CThX6QZmV8XW9qdaWiopVjb2xxiqV8U19sY1aBinqbsLCOioFoTWZsZnVxnKuJpH5jbm+TgJ5jSlxmY3ickI6QsKJ8gGVaXWxmaHyTqYyFk2Vqd7KiipdRWF9vb5OinoOApJd8d2NvY3NmgJmlk2iHZmp4ererm3NGVGhzd5mcpXiHp5d+bGxmb3pskqmgbGpvZnx1ermlilRGVm+Bg5Wwnnp3k5J+bHFqinF4nJmAXGpqioWQgaCnfk1KY5KVgK62imNNjKJuc2WBiX6TeodaYWqZeJ6gWJWpZk9ciquTkLmXd1FjkHhmZXOXjJdvfGhdaqBWjp5vQZmJXFR4nqeBoK18WmF1b2FzbJCKl4Bud1x1mVhomYNKXI54VmqOqZJ4rYdcYXVzZnx8h4yKjF13ZomTjFiJomNTc4dzaH6irmiFjFhaeHVveIWZlYeJU2x1kJOrcWytfkpmeI5zfJO5iV+HX1x1c293haCriYdNaIeMl6KVZpWgTVxzgYl3g6uiWndlXHFqc3iHkquQfFRxl4eJkK1vc6JdRmqBiYpvjKtmbmZhZWZ3kIWJl5JvX36cgXh4rpthkHxGXYeHmYFvonFfY3FjaHqijo6FkGFjk5yAbmqZonNxlUtaiZOZm2+TgVZlfHFfeKCXm4eHXWygk3Vdc4mrZmOgX1iAm46nfH6KWGyBemZ6mZOcinhodaSHamWHfraDVpN4WHGbjpyJZX5hdYF6bIGciZeJb3V+nHhxfpeBpZVTdY5daoeblZVmb2+Ah3pxgJyFm4pogIWVg3x6gJKXoGNlk29zfJ6eoHhofIqbfnyApImbinOQg4Obd4BhlZewemqZg4GDoK2liW+QkqeJhYGnkpyJeqKHfpOFkg=='),c=>c.charCodeAt(0))
-function loadReferenceSide(){
- return new Promise(resolve=>{
-  const im=new Image();im.onload=()=>{
-   referenceSide=new THREE.Texture(im);referenceSide.flipY=false;referenceSide.colorSpace=THREE.NoColorSpace;referenceSide.minFilter=THREE.LinearFilter;referenceSide.magFilter=THREE.LinearFilter;referenceSide.generateMipmaps=false;referenceSide.needsUpdate=true;resolve()
-  };im.onerror=()=>resolve();im.src='data:image/webp;base64,'+referenceSide64
- })
-}
 // Mipmapped microcoat from the actual reference's high-frequency fur crop.
 // Multiple fine strands are represented per texel, not as added geometry.
 function makeFurDetail(){
@@ -182,46 +173,32 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
 `;
 
 function installGuardianFinish(m){
- const isFur=m.userData?.yuzuRole==='fur',isEye=m.userData?.yuzuRole==='eye',ref=false
+ const isFur=m.userData?.yuzuRole==='fur',isEye=m.userData?.yuzuRole==='eye'
  const irises=m.userData?.yuzuIrises||[],hasPupils=irises.length>0&&!!m.map
  m.onBeforeCompile=shader=>{
   shader.uniforms.guardianPupil=pupilState
   shader.uniforms.guardianIrisA={value:new THREE.Vector4(...(irises[0]||emptyIris))}
   shader.uniforms.guardianIrisB={value:new THREE.Vector4(...(irises[1]||emptyIris))}
   shader.uniforms.guardianFurMap={value:makeFurDetail()}
-  shader.uniforms.guardianFront={value:referenceFace||makeFurDetail()}
-  shader.uniforms.guardianSide={value:referenceSide||referenceFace||makeFurDetail()}
-  shader.vertexShader=(ref?'attribute vec4 referenceCoord;\n':'')+'varying vec2 guardianUV; varying vec4 guardianFace;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nguardianUV=uv; guardianFace='+(ref?'referenceCoord':'vec4(0.)')+';')
-  shader.fragmentShader='uniform sampler2D guardianFurMap,guardianFront,guardianSide; uniform float guardianPupil; uniform vec4 guardianIrisA,guardianIrisB; varying vec2 guardianUV; varying vec4 guardianFace;\n'+pupilGLSL+guardianPigmentGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.vertexShader='varying vec2 guardianUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nguardianUV=uv;')
+  shader.fragmentShader='uniform sampler2D guardianFurMap; uniform float guardianPupil; uniform vec4 guardianIrisA,guardianIrisB; varying vec2 guardianUV;\n'+pupilGLSL+guardianPigmentGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec3 gp=pow(max(diffuseColor.rgb,vec3(0.)),vec3(1./2.2));
    ${hasPupils?'gp=pupilRegion(map,vMapUv,gp,guardianIrisA,guardianPupil,1.);gp=pupilRegion(map,vMapUv,gp,guardianIrisB,guardianPupil,1.);':''}
-   vec4 frontRef=texture2D(guardianFront,guardianFace.xy),sideRef=texture2D(guardianSide,vec2(guardianFace.z,guardianFace.y));
-   float sw=smoothstep(.18,.45,abs(guardianFace.x-.5))*${referenceSide?'1.':'0.'};
-   vec4 painted=mix(frontRef,sideRef,sw);
-   gp=pow(mix(pow(gp,vec3(2.2)),pow(painted.rgb,vec3(2.2)),painted.a*guardianFace.w*${ref?'1.':'0.'}),vec3(1./2.2));
    gp=guardianPigment(gp,texture2D(guardianFurMap,guardianUV*vec2(4.,3.)).r,${isFur?'1.':'0.'},${isEye?'1.':isFur?'.70':'0.'});
    diffuseColor.rgb=pow(gp,vec3(2.2));
   `)
  }
- m.customProgramCacheKey=()=> 'guardian-finish-v5-'+isFur+'-'+isEye+'-'+ref+'-'+hasPupils
+ m.customProgramCacheKey=()=> 'guardian-finish-v6-'+isFur+'-'+isEye+'-'+hasPupils
  m.needsUpdate=true
-}
-function loadReferenceFace(){
- if(!referenceLoading)referenceLoading=new Promise(resolve=>{
-  const im=new Image();im.onload=()=>{
-   referenceFace=new THREE.Texture(im);referenceFace.flipY=false;referenceFace.colorSpace=THREE.NoColorSpace;referenceFace.minFilter=THREE.LinearFilter;referenceFace.magFilter=THREE.LinearFilter;referenceFace.generateMipmaps=false;referenceFace.needsUpdate=true;resolve()
-  };im.onerror=()=>resolve();im.src='data:image/webp;base64,'+referenceFace64
- })
- return referenceLoading
 }
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
- loading=new GLTFLoader().loadAsync(MODEL_URL).then(async gltf=>{
+ loading=new GLTFLoader().loadAsync(MODEL_URL).then(gltf=>{
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  await Promise.all([loadReferenceFace(),loadReferenceSide()]);source=gltf
+  source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
 // Keep the artist-authored GLB texture and alpha data intact.
@@ -299,12 +276,6 @@ function nativeForward(model,box){
 // Fit the approved reference face to the existing head in its bind pose.
 // Existing eyes, nose, muzzle, UVs and skeletal animation remain intact.
 function faceSmooth(a,b,v){let t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
-function faceCoordinates(x,y,z,n,b){
- const u=(x-b[0])/(b[1]-b[0]),v=(b[3]-y)/(b[3]-b[2]),d=(z-b[4])/(b[5]-b[4])
- const edge=faceSmooth(0,.08,u)*faceSmooth(0,.08,1-u)*faceSmooth(0,.08,v)*faceSmooth(0,.08,1-v)
- const profile=faceSmooth(.18,.45,Math.abs(u-.5)),w=.72*edge*faceSmooth(-.22,.48,n+profile*.40)*faceSmooth(-.13,.45,d+profile*.30)
- return [Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)),Math.max(0,Math.min(1,1-d)),w]
-}
 // Rest-pose proportional correction. The same continuous deformation is
 // applied to the coat, muzzle, eyes and accessories before skinning, so the
 // original animation weights, UVs and all face parts stay aligned.
@@ -364,50 +335,6 @@ function sculptGuardianHead(model,box,forward){
   }
   p.needsUpdate=true;if(n)n.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g
  })
-}
-
-function referenceFaceFit(model,box,forward){
- if(!referenceFace)return
- const H=box.max.y-box.min.y,F=new THREE.Vector3(Math.sin(forward),0,Math.cos(forward)),R=new THREE.Vector3(F.z,0,-F.x)
- let head;model.traverse(o=>{if(!head&&o.isBone&&/head|skull/i.test(o.name)&&!/tip|end|nub/i.test(o.name))head=o})
- if(!head||!H)return
- const origin=head.getWorldPosition(new THREE.Vector3()),p=new THREE.Vector3(),n=new THREE.Vector3(),records=[],samples=[]
- const bounds=(a)=>{a.sort((x,y)=>x-y);return [a[Math.floor((a.length-1)*.04)],a[Math.floor((a.length-1)*.96)]]}
- const component=(a,i,k)=>[a.getX,a.getY,a.getZ,a.getW][k].call(a,i)
- const role=o=>(Array.isArray(o.material)?o.material:[o.material]).some(m=>m.userData?.yuzuRole==='fur')
- model.traverse(o=>{
-  if(!o.isSkinnedMesh||!role(o))return
-  const g=o.geometry,ps=g.attributes.position,ns=g.attributes.normal,si=g.attributes.skinIndex,sw=g.attributes.skinWeight
-  if(!ps||!ns||!si||!sw)return
-  const selected=o.skeleton.bones.map(b=>{for(let q=b;q;q=q.parent){if(q===head)return true;if(/ear|jaw|tongue|eye/i.test(q.name))return false}return false})
-  if(!selected.some(Boolean))return
-  const norm=new THREE.Matrix3().getNormalMatrix(o.matrixWorld),data=new Float32Array(ps.count*5)
-  for(let i=0;i<ps.count;i++){
-   let weight=0;for(let k=0;k<4;k++)if(selected[component(si,i,k)])weight+=component(sw,i,k)
-   if(weight<.25)continue
-   p.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld).sub(origin);n.fromBufferAttribute(ns,i).applyMatrix3(norm).normalize()
-   const x=p.dot(R),y=p.y,z=p.dot(F),f=n.dot(F)
-   data.set([x,y,z,f,weight],i*5)
-   if(weight>.65&&f>.12&&Math.abs(x)<H*.36&&Math.abs(y)<H*.40&&Math.abs(z)<H*.38)samples.push([x,y,z])
-  }
-  records.push({o,data})
- })
- if(samples.length<40)return
- const b=[...bounds(samples.map(a=>a[0])),...bounds(samples.map(a=>a[1])),...bounds(samples.map(a=>a[2]))]
- if(b[1]-b[0]<H*.07||b[3]-b[2]<H*.07||b[5]-b[4]<H*.015)return
- for(const {o,data} of records){
-  const g=o.geometry.clone(),coord=new Float32Array(g.attributes.position.count*4)
-  for(let i=0;i<coord.length/4;i++){
-   const j=i*5;if(data[j+4]<.25)continue
-   const c=faceCoordinates(data[j],data[j+1],data[j+2],data[j+3],b);c[3]*=faceSmooth(.25,.85,data[j+4]);coord.set(c,i*4)
-  }
-  g.setAttribute('referenceCoord',new THREE.Float32BufferAttribute(coord,4));o.geometry=g
-  for(const m of (Array.isArray(o.material)?o.material:[o.material])){
-   if(m.userData?.yuzuRole!=='fur')continue
-   m.userData.yuzuReference=true
-   installGuardianFinish(m)
-  }
- }
 }
 
 function addScarf(model,box,forward){
@@ -671,15 +598,15 @@ function nativeSurface(gl){
   gl.attachShader(pr,shader);gl.deleteShader(shader)
  }
  compile(gl.VERTEX_SHADER,`precision highp float;
- attribute vec3 point,normal;attribute vec4 referenceCoord;attribute vec2 coord,normalCoord;attribute vec4 joints,weights,vertexPigment;
+ attribute vec3 point,normal;attribute vec2 coord,normalCoord;attribute vec4 joints,weights,vertexPigment;
  uniform mat4 world,bind,unbind;uniform sampler2D bones;
  uniform float boneCount,skinned;uniform vec4 view;uniform float aspect,hasVertexPigment;
- varying mediump vec3 N,V;varying mediump vec4 yuzuRef;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
+ varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  mat4 bone(float j){float y=(j+.5)/boneCount;return mat4(texture2D(bones,vec2(.125,y)),texture2D(bones,vec2(.375,y)),texture2D(bones,vec2(.625,y)),texture2D(bones,vec2(.875,y)));}
  void main(){
   vec4 p=vec4(point,1.),n=vec4(normal,0.);
   if(skinned>.5){mat4 s=unbind*(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*bind;p=s*p;n=s*n;}
-  vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;nuv=normalCoord;pigment=mix(vec4(1.),vertexPigment,hasVertexPigment);yuzuRef=referenceCoord;
+  vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;nuv=normalCoord;pigment=mix(vec4(1.),vertexPigment,hasVertexPigment);
   v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
   v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
   depth=v.z;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
@@ -687,7 +614,7 @@ function nativeSurface(gl){
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap,aoMap,roughMap,detailMap;uniform float hasAO,hasRough,aoStrength,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV,aoUV,roughUV;uniform vec4 tint;
  uniform float cutoff,hasNormal,storm,roughness,eyeDetail,pupilOpen;uniform vec2 normalScale;uniform vec4 irisA,irisB;
- varying mediump vec3 N,V;varying mediump vec4 yuzuRef;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
+ varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  ${pupilGLSL}
  ${guardianPigmentGLSL}
  ${guardianLightingGLSL}
@@ -730,7 +657,7 @@ function nativeSurface(gl){
   float haze=.91*(1.-exp(-(.013+storm*.013)*depth*depth));
   gl_FragColor=vec4(mix(rgb,vec3(.62,.70,.65),haze),coverageAlpha);
  }`)
- const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord','referenceCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
+ const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
  const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','aoMap','hasAO','aoStrength','aoUV','roughMap','hasRough','roughUV','detailMap','furFinish','softCard','coverageEnabled','pupilOpen','irisA','irisB'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
@@ -769,7 +696,7 @@ function nativeSurface(gl){
   if(!g.attributes.normal)g.computeVertexNormals()
   const uv0=buffer(g.attributes.uv,2,n,[0,0]);
   const uvChannels=[uv0];for(let j=1;j<4;j++)uvChannels[j]=g.attributes['uv'+j]?buffer(g.attributes['uv'+j],2,n,[0,0]):uv0;
-  const list=[buffer(g.attributes.position,3,n,[0,0,0]),buffer(g.attributes.normal,3,n,[0,1,0]),uv0,buffer(g.attributes.skinIndex,4,n,[0,0,0,0]),buffer(g.attributes.skinWeight,4,n,[1,0,0,0]),buffer(g.attributes.color,4,n,[1,1,1,1]),uv0,buffer(g.attributes.referenceCoord,4,n,[0,0,0,0])]
+  const list=[buffer(g.attributes.position,3,n,[0,0,0]),buffer(g.attributes.normal,3,n,[0,1,0]),uv0,buffer(g.attributes.skinIndex,4,n,[0,0,0,0]),buffer(g.attributes.skinWeight,4,n,[1,0,0,0]),buffer(g.attributes.color,4,n,[1,1,1,1]),uv0]
   let index=null,type=gl.UNSIGNED_SHORT,stride=2,count=n
   if(g.index){
    const wide=g.index.array instanceof Uint32Array
@@ -817,7 +744,7 @@ function nativeSurface(gl){
      gl.bindTexture(gl.TEXTURE_2D,white);gl.uniform1f(loc.skinned,0);gl.uniform1f(loc.boneCount,1)
      gl.uniformMatrix4fv(loc.bind,false,identity.elements);gl.uniformMatrix4fv(loc.unbind,false,identity.elements)
     }
-    for(let i=0;i<8;i++){gl.bindBuffer(gl.ARRAY_BUFFER,g.list[i]);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,[3,3,2,4,4,4,2,4][i],gl.FLOAT,false,0,0)}
+    for(let i=0;i<7;i++){gl.bindBuffer(gl.ARRAY_BUFFER,g.list[i]);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,[3,3,2,4,4,4,2][i],gl.FLOAT,false,0,0)}
     if(g.index)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.index)
     const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material],groups=mesh.geometry.groups.length?mesh.geometry.groups:[{start:0,count:g.count,materialIndex:0}]
     for(const group of groups){
