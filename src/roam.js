@@ -63,6 +63,26 @@ document.onpointerlockchange=()=>{
 }
 document.onpointerlockerror=()=>tell('Move the mouse to look • arrow keys also turn')
 canvas.oncontextmenu=e=>e.preventDefault()
+// Match the standing tree slots and seeded trunk coordinates used by the renderer.
+function treeTrunkCollision(x,y,z,fromX=x,fromZ=z){
+ const feet=y-EYE,playerRadius=.018;
+ for(let X=Math.floor(x-.12);X<=Math.floor(x+.12);X++)for(let Z=Math.floor(z-.12);Z<=Math.floor(z+.12);Z++){
+  if(!inBounds(X+.5,Z+.5))continue;
+  const i=indexAt(X+.5,Z+.5),k=P.k,R=j=>rand(i*100+k*99+j);
+  for(const j of treeSlots(S.w,i,k,terrainTiles)){
+   const tx0=tx(i)+.08+R(10+j)*.84,tz0=tz(i)+.08+R(45+j)*.84;
+   const radius=playerRadius+.025+R(j+34)*.018;
+   const d=(x-tx0)**2+(z-tz0)**2;
+   if(d>=radius*radius)continue;
+   // If a tree grows around the player, allow movement away from its center.
+   if(d>(fromX-tx0)**2+(fromZ-tz0)**2)continue;
+   const base=surfaceY(tx0,tz0,k);
+   if(base<.025||y<base||feet>base+.35)continue;
+   return true;
+  }
+ }
+ return false;
+}
 function collides(x,y,z){
  let h=homeAt(S.w,x,z)
  if(!h)return false
@@ -112,6 +132,7 @@ function move(dt){
  let old=pos[dim]
  pos[dim]=clamp(old+delta*(dim?velocityZ:velocityX),MIN+.04,MAX-.04)
  let floor=floorAt(pos[0],pos[2],pos[1])+EYE
+ if(treeTrunkCollision(pos[0],pos[1],pos[2],dim===0?old:pos[0],dim===2?old:pos[2])){pos[dim]=old;if(dim===0)velocityX=0;else velocityZ=0;continue}
  if(collides(pos[0],pos[1],pos[2])){
  let base=homeAt(S.w,pos[0],pos[2])?.base
  if(grounded&&base!=null&&Math.abs(pos[1]-EYE-base)<.008&&!collides(pos[0],base+EYE+BLOCK,pos[2]))pos[1]=base+EYE+BLOCK
