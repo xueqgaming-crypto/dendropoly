@@ -27,25 +27,51 @@ let bookPainter,bookIndex=new URLSearchParams(location.search).has("miso")?recor
 const plate=fieldGuide.querySelector('canvas')
 const portrait=document.createElement('canvas')
 portrait.width=850;portrait.height=490;portrait.hidden=true
-portrait.setAttribute('aria-label','Yuzu, the illustrated valley guardian')
+portrait.setAttribute('aria-label','Yuzu animated 3D character inspection')
 plate.after(portrait)
-function misoPortrait(t){
- let g=portrait.getContext('2d'),beat=t%6000,mode=beat<3000?'walk':beat<4700?'idle':beat<5600?'rest':'idle',step=mode==='walk'?Math.floor(t*.012)%16:0
- g.clearRect(0,0,850,490)
- disk(g,425,425,190,'#26361f55',35)
- g.strokeStyle='#ffe897';g.lineWidth=4
- for(let j=0;j<2;j++){
- g.beginPath();g.ellipse(425,425,207+j*21+6*sin(t*.003),47+j*7,0,0,tau);g.stroke()
+// Inspect the exact animated GLB, never a fallback illustration. Capture
+// named views at high resolution and report actual clips and mesh counts.
+let inspectMode='idle',lastInspectorUpdate=0,inspectorTile=null
+const guardianInspector=document.createElement('div')
+guardianInspector.hidden=true
+guardianInspector.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"><button type="button" data-view="front">Front</button><button type="button" data-view="side">Side</button><button type="button" data-view="rear">Rear</button><button type="button" data-view="top">Overhead</button><button type="button" data-view="three">Three-quarter</button><button type="button" id="saveGuardianView">Save PNG</button></div><label>Motion <select id="guardianMotion"></select></label><p id="guardianMetrics" style="font-size:12px"></p>'
+fieldGuide.querySelector('#notes').after(guardianInspector)
+const motions=['idle','walk','trot','run','sprint','stalk','crouch','jump','land','climb','rest','sleep','roll','stretch','groom','turn','scratch','pounce','investigate','watch','alert','play','socialize','eat']
+guardianInspector.querySelector('#guardianMotion').innerHTML=motions.map(m=>'<option value="'+m+'">'+m+'</option>').join('')
+guardianInspector.onchange=e=>{e.stopPropagation();if(e.target.id==='guardianMotion')inspectMode=e.target.value}
+guardianInspector.onclick=e=>{
+ e.stopPropagation();const v=e.target.dataset.view
+ if(v){
+  const views={front:[-Math.PI/2,0],side:[0,0],rear:[Math.PI/2,0],top:[0,1.45],three:[-.75,.16]}
+  ;[azimuth,altitude]=views[v];autorotate=false;document.getElementById('rotate').textContent='Rotate'
  }
- let tile=yuzuModelTile(mode,step,azimuth,clamp(altitude,-.65,.85))
- if(tile)g.drawImage(tile,198,12,454,454)
- else if(catImage.naturalWidth)g.drawImage(yuzuSkin(12),198,12,454,454)
+ if(e.target.id==='saveGuardianView'&&inspectorTile){
+  inspectorTile.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='yuzu-'+inspectMode+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},'image/png')
+ }
+}
+function misoPortrait(t){
+ const g=portrait.getContext('2d'),engine=importedYuzu()
+ g.clearRect(0,0,850,490)
+ const tile=engine?.preview(inspectMode,azimuth,altitude,0,Date.now()+offset,{inspection:true,speed:inspectMode==='run'?.85:.36,light:.55})
+ inspectorTile=tile||null
+ if(tile){
+  disk(g,425,425,174,'#26361f40',27)
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tile,190,4,470,470)
+ }else{g.fillStyle='#e8dcc4';g.textAlign='center';g.font='16px system-ui';g.fillText('Loading imported 3D guardian…',425,245)}
+ if(t-lastInspectorUpdate>450||!tile){
+  lastInspectorUpdate=t
+  const d=engine?.diagnostics?.(),a=d?.asset,pose=d?.pose
+  const text=a?('Mesh: '+a.triangles.toLocaleString()+' triangles · '+a.bones+' bones · '+a.textures+' textures. Requested '+(pose?.requested||inspectMode)+' → authored clip '+(pose?.clip||'loading')+'. Preview CPU: '+(d.previewMs||0).toFixed(1)+' ms; last world CPU: '+(d.surfaceMs||0).toFixed(1)+' ms. Clips: '+a.clips.join(', ')+'.'):'Waiting for the actual rigged asset.'
+  guardianInspector.querySelector('#guardianMetrics').textContent=text
+ }
 }
 function showSpecimen(i){
  bookIndex=(i+records.length)%records.length
  let [type,name,habitat,behavior]=records[bookIndex]
  document.getElementById('specimen').value=bookIndex
  let guardian=type==='miso'
+ guardianInspector.hidden=!guardian
+ inspectorTile=null
  portrait.hidden=true;plate.hidden=false
  document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
@@ -83,7 +109,7 @@ function openFieldGuide(){
  bookFrame=requestAnimationFrame(loop)
 }
 fieldGuide.onclose=()=>{cancelAnimationFrame(bookFrame);manualTurn=null}
-fieldGuide.onchange=e=>{e.stopPropagation();showSpecimen(+e.target.value)}
+fieldGuide.onchange=e=>{e.stopPropagation();if(e.target.id==='specimen')showSpecimen(+e.target.value)}
 fieldGuide.onclick=e=>{
  e.stopPropagation()
  let id=e.target.id
@@ -96,5 +122,5 @@ plate.onpointermove=e=>{if(manualTurn){azimuth+=(e.clientX-manualTurn[0])*.012;a
 plate.onpointerup=plate.onpointercancel=()=>manualTurn=null
 
 portrait.onpointerdown=e=>{manualTurn=[e.clientX,e.clientY];portrait.setPointerCapture(e.pointerId)}
-portrait.onpointermove=e=>{if(manualTurn){azimuth+=(e.clientX-manualTurn[0])*.012;altitude=clamp(altitude+(e.clientY-manualTurn[1])*.009,-.65,.85);manualTurn=[e.clientX,e.clientY]}}
+portrait.onpointermove=e=>{if(manualTurn){azimuth+=(e.clientX-manualTurn[0])*.012;altitude=clamp(altitude+(e.clientY-manualTurn[1])*.009,-1.5,1.5);manualTurn=[e.clientX,e.clientY]}}
 portrait.onpointerup=portrait.onpointercancel=()=>manualTurn=null
