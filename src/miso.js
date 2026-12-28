@@ -194,25 +194,57 @@ function giantPass(gl,program){
  v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
  uv=coord;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
  }`,`varying vec2 uv;uniform sampler2D skin;
- void main(){vec4 c=texture2D(skin,uv);if(c.a<.12)discard;gl_FragColor=c;}`)
+ void main(){vec4 c=texture2D(skin,uv);if(c.a<.12||dot(c.rgb,vec3(1.))<.004)discard;gl_FragColor=c;}`)
  const slot=gl.getAttribLocation(pr,'coord'),buf=gl.createBuffer(),tex=gl.createTexture()
  const view=gl.getUniformLocation(pr,'view'),aspect=gl.getUniformLocation(pr,'aspect'),skin=gl.getUniformLocation(pr,'skin')
  const inst=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
- let ready=false
+ let ready=false,textureFailed=false,atlasSize=1024
+ function uploadAtlas(){
+  // A fully decoded power-of-two RGBA image avoids the WebGL 1 incomplete
+  // texture path (which samples opaque black). Fail closed to the 2D renderer.
+  const atlas=document.createElement('canvas')
+  atlasSize=Math.min(1024,gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  atlas.width=atlas.height=atlasSize
+  const c=atlas.getContext('2d',{willReadFrequently:true})
+  c.clearRect(0,0,atlasSize,atlasSize);c.drawImage(catImage,0,0,atlasSize,atlasSize)
+  const pixels=c.getImageData(0,0,atlasSize,atlasSize).data
+  const data=new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength)
+  let sample=-1
+  for(let i=0;i<data.length;i+=4)if(data[i+3]===255&&data[i]+data[i+1]+data[i+2]>200){sample=i/4;break}
+  if(sample<0)throw Error('Yuzu atlas has no opaque painted pixels')
+  for(let i=0;i<16&&gl.getError()!==gl.NO_ERROR;i++){}
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,atlasSize,atlasSize,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
+  if(gl.getError()!==gl.NO_ERROR)throw Error('Yuzu atlas upload failed')
+  // Check that the GPU actually has a painted pixel before drawing a quad.
+  // Restore the terrain framebuffer immediately after the one-time read.
+  const prior=gl.getParameter(gl.FRAMEBUFFER_BINDING),fb=gl.createFramebuffer(),actual=new Uint8Array(4)
+  try{
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0)
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Yuzu atlas incomplete')
+   gl.readPixels(sample%atlasSize,Math.floor(sample/atlasSize),1,1,gl.RGBA,gl.UNSIGNED_BYTE,actual)
+   if(gl.getError()!==gl.NO_ERROR||actual[3]<230||Math.abs(actual[0]-data[sample*4])>8)throw Error('Yuzu atlas GPU sample mismatch')
+  }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,prior);gl.deleteFramebuffer(fb)}
+  ready=true
+ }
  return (m,frame,flip,size,jump,time)=>{
-  if(!catImage.naturalWidth)return false
+  if(textureFailed||!catImage.complete||!catImage.naturalWidth)return false
   const x=m.x-pos[0],z=m.z-pos[2],dist=Math.hypot(x,z)
   if(dist>12.4||dist<.035)return false
   const f=x*sin(yaw)+z*cos(yaw),depth=f*cos(pitch)+(m.y-cameraY+size*.45)*sin(pitch)
   if(depth<-.8*size)return true
-  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex)
+  gl.activeTexture(gl.TEXTURE2);const previousTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);gl.bindTexture(gl.TEXTURE_2D,tex)
   if(!ready){
-   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,catImage)
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);ready=true
+   try{uploadAtlas()}catch(e){
+    textureFailed=true;console.warn('Yuzu texture; drawing illustrated canvas fallback:',e.message)
+    gl.bindTexture(gl.TEXTURE_2D,previousTexture);gl.activeTexture(gl.TEXTURE0);return false
+   }
   }
-  const verts=[],foot=catFootLine(frame),ix=2/catImage.naturalWidth,iy=2/catImage.naturalHeight
+  const verts=[],foot=catFootLine(frame),ix=1/atlasSize,iy=1/atlasSize
   for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
    const w=size*(u-.5)
    verts.push(x+w*z/dist,m.y-cameraY+size*(foot-v+jump),z-w*x/dist,frame%4/4+ix+(flip?1-u:u)*(.25-2*ix),Math.floor(frame/4)/4+iy+v*(.25-2*iy))
@@ -224,7 +256,7 @@ function giantPass(gl,program){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,2,gl.FLOAT,false,20,12)
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
   gl.drawArrays(gl.TRIANGLES,0,6)
-  gl.disable(gl.BLEND);gl.depthFunc(gl.LESS);if(slot!==0)gl.disableVertexAttribArray(slot);gl.activeTexture(gl.TEXTURE0)
+  gl.disable(gl.BLEND);gl.depthFunc(gl.LESS);if(slot!==0)gl.disableVertexAttribArray(slot);gl.bindTexture(gl.TEXTURE_2D,previousTexture);gl.activeTexture(gl.TEXTURE0)
   return true
  }
 }
