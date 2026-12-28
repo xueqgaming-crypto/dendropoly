@@ -1,6 +1,5 @@
 const catImage=new Image()
 catImage.src='/miso'
-catImage.addEventListener('load',()=>{for(const f of [8,9,0,13,6,14,1,5])yuzuMesh(f)})
 // Original anime atlas: retain the painted pixels and alpha without filters.
 const yuzuSkins=[]
 function yuzuSkin(frame){
@@ -56,9 +55,8 @@ function catLocation(){
  let m=S.w?.miso
  if(!m)return null
  let day=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1.3),f=clamp((day-m.start)/(m.arrive-m.start),0,1)
- const at=guardianAt(m,P.k,day),prev=guardianAt(m,P.k,day-.01),next=guardianAt(m,P.k,day+.01)
- let {x,z,u,dx,dz,travel}=at,moving=at.moving,speed=Math.hypot(next.x-prev.x,next.z-prev.z)/.10
- if(Math.hypot(next.x-prev.x,next.z-prev.z)>.00001){dx=next.x-prev.x;dz=next.z-prev.z}
+ // The path already supplies its tangent and speed in world units per second.
+ let {x,z,u,dx,dz,travel,moving,speed}=guardianAt(m,P.k,day)
  let t=S.w.twister
  if(t){
   const end=t.end??day,blend=clamp((day-end)/Math.max(.5,t.start+5-end),0,1)
@@ -86,12 +84,12 @@ function updatePaws(time){
  }
  }
  lastBeat=beatKey
- prints=prints.filter(p=>time-p.at<12500).slice(0,10)
+ while(prints.length>10||prints.length&&time-prints.at(-1).at>=12500)prints.pop()
  pawUniforms.fill(0)
  prints.forEach((p,i)=>{
  p.age=(time-p.at)/1000
  p.force=Math.min(1,(12.5-p.age)/3)
- pawUniforms.set([p.x,p.z,p.force,0],i*4)
+ pawUniforms[i*4]=p.x;pawUniforms[i*4+1]=p.z;pawUniforms[i*4+2]=p.force
  })
 }
 function pawDust(g,map){

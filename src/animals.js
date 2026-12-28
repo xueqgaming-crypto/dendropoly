@@ -476,8 +476,9 @@ function animalLayer(canvas){
 }
 function wildModels(g,list,time,map){
  if(!map&&!surfaceZoo)return false
- let models=list.slice()
  let raid=S.w?.raids[P.id]
+ if(!raid&&!list.length)return true
+ let models=raid?list.slice():list
  if(raid)raid.hp.forEach((hp,j)=>{
  if(!hp)return
  let [x,y,z]=beast(raid,j,time,S.w.tiles)
@@ -488,7 +489,7 @@ function wildModels(g,list,time,map){
  if(!map){surfaceZoo(models,time);return true}
  if(mapZoo===false)return false
  mapZoo??=animalLayer(animalCanvas)
- let ratio=Math.min(1.5,devicePixelRatio)*quality
+ let ratio=Math.min(1.5,devicePixelRatio,1920/W)*quality*canvasResolution
  if(animalCanvas.width!==Math.floor(W*ratio)||animalCanvas.height!==Math.floor(H*ratio)){animalCanvas.width=W*ratio;animalCanvas.height=H*ratio}
  mapZoo(models,time,1);g.drawImage(animalCanvas,0,0,W,H)
  return true
