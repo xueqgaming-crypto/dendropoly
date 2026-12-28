@@ -1,4 +1,5 @@
 // Standard browser Gamepad layout. Poll once per rendered frame.
+let padSprint=false;
 let padDown=[],padRepeat=0,padIndex=0,padArea='panel',padActive=false,padCursor=0,padLast=0,padKeys={}
 let mapPointer=null,mapPointerX=0,mapPointerY=0,mapPointerMode=true,mapPointerMoved=false,mapHoveredControl=null
 function pointerControl(){return document.elementFromPoint(mapPointerX,mapPointerY)?.closest('button,a,select')||null}
@@ -820,6 +821,7 @@ function gamepad(dt,now,device){
  if(pad)pad=normalizedPad(pad)
  }
  if(!pad){
+ padSprint=false;
  rtPressedAt=null;rtQueue=0;rtPulse=null;stewardshipBeam=null;clearExpansionAssist();hideMapPointer();
  if(padActive){padActive=false;focusPad();$('pad').hidden=true}
  padDown=[];padKeys={};return
@@ -849,7 +851,7 @@ function gamepad(dt,now,device){
  return
  }
  if(typeof choosing!=='undefined'&&(choosing||travel)){padDown=buttons;return}
- if(P.mode!=='surface')padWalk=false
+ if(P.mode!=='surface'){padWalk=false;padSprint=false}
  if(P.mode==='surface'&&press(1)){
  padWalk=!padWalk
  if(!padWalk)padMenu('Explore')
@@ -896,7 +898,8 @@ function gamepad(dt,now,device){
  if((buttons[6]||rtHeld)&&!wide){if(!mapPointerMode){mapPointerMode=true;updateMapPointer(0,0,dt)}if(rtOnly)guideExpansion(dt,now,manual,true);operateBeam(buttons[6]?'harvest':'grow',now);if(stewardshipBeam)beamRumble(now)}else if(lifeShoulders&&(buttons[4]||buttons[5])){introduceAtBeam(buttons[4]?'flora':'fauna',now);if(stewardshipBeam)beamRumble(now)}else stopBeam()
  }else{
  yaw+=u*dt*2.3*sensitivity/.004;pitch=clamp(pitch-v*dt*1.7*sensitivity/.004,-1.566,1.566)
- padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:buttons[10]||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
+ if(P.mode==='surface'&&!buildMode&&press(10))padSprint=!padSprint;
+ padKeys={KeyW:Math.max(0,-z),KeyS:Math.max(0,z),KeyA:Math.max(0,-x),KeyD:Math.max(0,x),ShiftLeft:(P.mode==='surface'?padSprint:buttons[10])||((P.mode!=='surface'||P.weapon)&&buttons[6]),Space:buttons[2]}
  if(typeof buildMode!=='undefined'&&buildMode){
  if(press(7))editBlock(false)
  if(press(6))editBlock(true)
@@ -909,11 +912,11 @@ function gamepad(dt,now,device){
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
  const toolHint=terrainTool==='excavate'?'LT dematerialize · Y harvest':'LT harvest · Y dematerialize'
- let hint=padWalk?'RT tap guide / hold beam · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 sprint · Start map · B menus':P.mode==='surface'?'RT develop · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · '+toolHint+' · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
+ let hint=padWalk?'RT tap guide / hold beam · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · Start map · B menus':P.mode==='surface'?'RT develop · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · '+toolHint+' · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
  if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
-document.addEventListener('pointerdown',()=>{hideMapPointer();mapPointerMoved=false;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
+document.addEventListener('pointerdown',()=>{padSprint=false;hideMapPointer();mapPointerMoved=false;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
 
 // Raw mapping is local to the browser and the controller's reported model.
 let attached=null,padError='',custom=null,learning=-1,neutral=[],released=false,bindings=[],padWalk=false
@@ -921,7 +924,7 @@ const actions=['Confirm / A','Back / B','Jump / X','Harvest ↔ Dematerialize / 
 function connection(pad){
  if(pad===attached||pad&&attached&&pad.index===attached.index&&pad.id===attached.id)return
  if(attached&&!pad)tell('Controller disconnected • keyboard and mouse active')
- startAt=null
+ startAt=null;padSprint=false
  if(!pad)$('pad').hidden=true;attached=pad;custom=null;padWalk=false;learning=-1;padDown=[];padKeys={};padActive=false
  if(pad){
  try{custom=JSON.parse(localStorage['layout:'+pad.id]||'null')}catch{}
@@ -976,6 +979,7 @@ function padMenu(name){
 let startAt=null,travel=null,returnZoom=.89,enterAfterJoin=false
 function startView(){
  if(cinema||changingView||travel)return
+ padSprint=false
  if(choosing){enterAfterJoin=true;$('begin')?.click();return}
  if(P.mode==='flight'){padMenu('Settings');return}
  if(P.ride!=null)return tell('Pilot controls the view')
