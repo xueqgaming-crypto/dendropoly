@@ -40,10 +40,15 @@ export default {async fetch(req,env){
  if(steps>0){let count=Math.min(steps,4);advance(s,count);s.time=now-(now-s.time)%5000;changed=true}
  // Upgrade pending five-second beam transitions without changing completed
  // worlds or a manually selected Unity ending.
- for(let w of Object.values(s.worlds)){
+ for(let [k,w] of Object.entries(s.worlds)){
   let event=w.singularity
-  if(event?.automatic&&!event.done&&event.choice==='tundra'){
+  if(event?.automatic&&!event.done&&event.choice==='tundra'&&!event.accelerated){
    event.choice='observe';delete event.tundraAt;changed=true
+  }
+  // Finish an explicitly chosen transition on the authoritative clock even
+  // if the initiating browser reloads or a co-op friend is the next to sync.
+  if(!s.paused&&event&&!event.done&&event.choice==='tundra'&&event.accelerated&&now>=event.tundraAt){
+   if(finishTundra(s,w,+k))changed=true
   }
  }
  let error

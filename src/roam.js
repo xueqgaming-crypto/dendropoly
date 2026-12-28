@@ -270,7 +270,7 @@ function moveWorldCamera(dt){
  let active=document.activeElement;if(active?.matches('input,textarea,select,[contenteditable=true]'))return;
  let x=(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),y=(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
  if(!padActive&&worldMouse?.over&&document.elementFromPoint(worldMouse.x,worldMouse.y)===canvas){
- let edge=36,rect=canvas.getBoundingClientRect(),right=W>740&&!document.getElementById('panel')?.hidden?Math.min(rect.right,W-245):rect.right;
+ let edge=36,rect=canvas.getBoundingClientRect(),right=!cleanHud&&W>740&&!document.getElementById('panel')?.hidden?Math.min(rect.right,W-245):rect.right;
  if(worldMouse.x<rect.left+edge)x-=clamp((rect.left+edge-worldMouse.x)/edge,0,1);
  if(worldMouse.x>right-edge&&worldMouse.x<=right+2)x+=clamp((worldMouse.x-right+edge)/edge,0,1);
  if(worldMouse.y<rect.top+edge)y-=clamp((rect.top+edge-worldMouse.y)/edge,0,1);

@@ -1,5 +1,23 @@
 // Standard browser Gamepad layout. Poll once per rendered frame.
 let padSprint=false;
+// Select is a persistent render-only toggle, not a camera or game-state action.
+let cleanHud=false
+function toggleCleanHud(){
+ cleanHud=!cleanHud;document.body.classList?.toggle('clean-hud',cleanHud);dirty=true
+ document.querySelectorAll('.gamefocus').forEach(el=>el.classList.remove('gamefocus'))
+ if(!cleanHud)focusPad()
+ return cleanHud
+}
+function singularityPadChoice(press){
+ const dialog=document.getElementById?.('singularityPrompt');if(!dialog)return false
+ const choices=[...dialog.querySelectorAll('button')];if(!choices.length)return true
+ let index=Number(dialog.dataset.padIndex)||0
+ if(press(1)){dialog.remove();return true}
+ if(press(12)||press(14)||press(13)||press(15)){
+  index=(index+((press(13)||press(15))?1:-1)+choices.length)%choices.length;dialog.dataset.padIndex=String(index);choices[index].focus()
+ }else if(press(0)&&!choices[index].disabled)choices[index].click()
+ return true
+}
 let padDown=[],padRepeat=0,padIndex=0,padArea='panel',padActive=false,padCursor=0,padLast=0,padKeys={}
 let mapPointer=null,mapPointerX=0,mapPointerY=0,mapPointerMode=true,mapPointerMoved=false,mapHoveredControl=null
 function pointerControl(){return document.elementFromPoint(mapPointerX,mapPointerY)?.closest('button,a,select')||null}
@@ -7,7 +25,7 @@ function updatePointerHover(){let el=mapPointerMode&&mapPointer&&!mapPointer.hid
 function hideMapPointer(){if(mapPointer)mapPointer.hidden=true;mapHoveredControl?.classList.remove('gamefocus');mapHoveredControl=null}
 function updateMapPointer(x,z,dt){
  if(!mapPointer){
- mapPointer=document.createElement('div');mapPointer.setAttribute('aria-hidden','true')
+ mapPointer=document.createElement('div');mapPointer.id='controllerPointer';mapPointer.setAttribute('aria-hidden','true')
  mapPointer.style.cssText='position:fixed;z-index:2147483647;width:24px;height:24px;border:2px solid #f4f4cf;border-radius:50%;box-shadow:0 0 0 2px #173c35,0 0 12px #d8f99a;pointer-events:none;transform:translate(-50%,-50%);background:radial-gradient(circle,#e8ffb0 0 2px,transparent 3px);'
  document.body.append(mapPointer);mapPointerX=W*.45;mapPointerY=H*.45
  }
@@ -22,6 +40,7 @@ function clickMapPointer(){
  let el=document.elementFromPoint(mapPointerX,mapPointerY),control=pointerControl()
  if(control){if(control.disabled)return;if(control.tagName==='SELECT'){control.selectedIndex=(control.selectedIndex+1)%control.options.length;control.dispatchEvent(new Event('change',{bubbles:true}))}else control.click();return}
  if(el!==canvas)return
+ if(!wide&&!interiorRoom&&typeof singularityClick==='function'&&singularityClick({clientX:mapPointerX,clientY:mapPointerY}))return
  if(wide>0){selectStar({clientX:mapPointerX,clientY:mapPointerY});return}
  if(interiorRoom&&!cabinGlass(mapPointerX,mapPointerY))return
  if(greetAt(mapPointerX,mapPointerY)||interiorRoom)return
@@ -30,7 +49,7 @@ function clickMapPointer(){
 const dead=x=>Math.abs(x||0)<.18?0:x
 function focusPad(){
  document.querySelectorAll('.gamefocus').forEach(el=>el.classList.remove('gamefocus'))
- if(!padActive)return
+ if(!padActive||cleanHud)return
  if(P?.mode==='map'&&mapPointerMode&&mapPointer&&!mapPointer.hidden){updatePointerHover();return mapHoveredControl}
  let group=padArea==='panel'?panel:padArea==='header'?document.querySelector('header'):nav
  let els=[...group.querySelectorAll('button,select,a')]
@@ -535,7 +554,7 @@ function drawCutDebris(g,now,X,Y,bright,color){
  g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6*visual,xx+cos(a)*4*visual,yy-(12+rand(j+9)*11)*visual);g.stroke();
  }
  g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,Math.max(5,9*visual),-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore();
- if(cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText(percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
+ if(!cleanHud&&cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText(percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
 }
 function drawCutParticles(g,now){
  cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life);if(reduce)return;
@@ -706,7 +725,7 @@ function drawStewardshipBeam(g,now){
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
  drawFormation(g,now)
- if(padActive&&stewardshipBeam?.kind!=='harvest')drawBalanceSense(g,now)
+ if(!cleanHud&&padActive&&stewardshipBeam?.kind!=='harvest')drawBalanceSense(g,now)
 
  if(!active||!b.point){plasmaMotes=[];plasmaOrigin=null}
  if(active&&b.point){
@@ -828,6 +847,11 @@ function gamepad(dt,now,device){
  }
  let buttons=pad.buttons.map(x=>x.pressed||x.value>.55),press=i=>buttons[i]&&!padDown[i]
  let [x=0,z=0,u=0,v=0]=pad.axes.map(dead),map=P.mode==='map'
+ if(press(8)&&!choosing){toggleCleanHud();padDown=buttons;return}
+ if(typeof document.getElementById==='function'&&singularityPadChoice(press)){padDown=buttons;padKeys={};stopBeam();return}
+ // A targets the actual rendered horizon when aiming in first person, before
+ // falling back to the ordinary menu action. A second press confirms the choice.
+ if(press(0)&&!map&&!travel&&!choosing&&!menu.open&&!frontierDialog&&typeof singularityAtScreen==='function'&&singularityAtScreen(W/2,H/2)){padDown=buttons;padKeys={};stopBeam();return}
  if(interiorRoom){if(press(1))closeInterior();else if(press(3))recenterInterior();else{updateMapPointer(x,z,dt);if(press(0))clickMapPointer();if(u){angle+=u*dt;dirty=true}}padDown=buttons;stopBeam();return}
  let rtOnly=buttons[7]&&!buttons[6]&&!buttons[4]&&!buttons[5],manual=!!(x||z||u||v||buttons[9]||buttons[10]||buttons[2]);if(!rtOnly||manual)clearExpansionAssist()
  let quickEligible=['surface','map'].includes(P.mode)&&!buildMode&&!P.weapon&&!wide&&!travel&&!choosing&&!menu.open&&!frontierDialog
@@ -858,7 +882,7 @@ function gamepad(dt,now,device){
  padDown=buttons;return
  }
  let lifeShoulders=(P.mode==='surface'||map&&!wide&&!!mapBeamPoint())&&!buildMode&&!P.weapon
- if(padWalk&&(press(8)||!lifeShoulders&&(press(4)||press(5))))padWalk=false
+ if(padWalk&&!lifeShoulders&&(press(4)||press(5)))padWalk=false
  if(padWalk){
  if(press(12))padMenu('Life')
  if(press(13))padMenu('Land')
@@ -866,7 +890,6 @@ function gamepad(dt,now,device){
  if(press(15))trackCat=!trackCat
  if(press(0))padMenu('Explore')
  }else{
- if(press(8)){mapPointerMode=false;hideMapPointer();padArea=padArea==='header'?'panel':'header';padIndex=0;focusPad()}
  if(!lifeShoulders&&(press(4)||press(5))){
  mapPointerMode=false;hideMapPointer();
  let tabs=[...nav.querySelectorAll('button')],j=tabs.findIndex(a=>a.dataset.v===tab)
@@ -913,14 +936,14 @@ function gamepad(dt,now,device){
  }
  const toolHint=terrainTool==='excavate'?'LT dematerialize · Y harvest':'LT harvest · Y dematerialize'
  let hint=padWalk?'RT tap guide / hold beam · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · Start map · B menus':P.mode==='surface'?'RT develop · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · '+toolHint+' · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
- if($('pad').textContent!==hint)$('pad').textContent=hint
+ hint+=' · Select hide/show HUD';if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
 document.addEventListener('pointerdown',()=>{padSprint=false;hideMapPointer();mapPointerMoved=false;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
 
 // Raw mapping is local to the browser and the controller's reported model.
 let attached=null,padError='',custom=null,learning=-1,neutral=[],released=false,bindings=[],padWalk=false
-const actions=['Confirm / A','Back / B','Jump / X','Harvest ↔ Dematerialize / Y','Previous tab / LB','Next tab / RB','Remove / LT','Place / RT','View','Menu','Left stick press','Right stick press','D-pad up','D-pad down','D-pad left','D-pad right','Left stick right','Left stick down','Right stick right','Right stick down']
+const actions=['Confirm / A','Back / B','Jump / X','Harvest ↔ Dematerialize / Y','Previous tab / LB','Next tab / RB','Remove / LT','Place / RT','Select / Toggle HUD','Menu','Left stick press','Right stick press','D-pad up','D-pad down','D-pad left','D-pad right','Left stick right','Left stick down','Right stick right','Right stick down']
 function connection(pad){
  if(pad===attached||pad&&attached&&pad.index===attached.index&&pad.id===attached.id)return
  if(attached&&!pad)tell('Controller disconnected • keyboard and mouse active')

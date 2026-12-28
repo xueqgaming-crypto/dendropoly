@@ -17,14 +17,28 @@ assert.equal(residentCount(w,p),2)
 for(let i=0;i<6;i++)play('excavate',{i:133})
 assert.equal(w.compression.mass,60)
 assert(!w.singularity)
-for(let i=0;i<4;i++)play('excavate',{i:133})
+for(let i=0;i<5;i++)play('excavate',{i:133})
 assert.equal(w.singularity.source,'dematerializer')
 assert.equal(residentCount(w,p),0)
 const backup=structuredClone(s)
 assert.equal(w.singularity.choice,'observe')
 assert(w.singularity.automatic)
-assert.throws(()=>play('singularityTundra'),/already/)
 assert.throws(()=>play('completeTundra'),/progress/)
+// The automatic black hole is slow by default but the initiator may explicitly accelerate.
+const accelerated=structuredClone(s),aw=accelerated.worlds[0],ap=accelerated.players[0]
+const other=player(1,'guest');accelerated.players.push(other)
+assert.throws(()=>act(accelerated,other,{op:'singularityTundra'},now),/No active/)
+act(accelerated,ap,{op:'singularityTundra'},now)
+assert.equal(aw.singularity.choice,'tundra');assert(aw.singularity.accelerated)
+const deadline=aw.singularity.tundraAt
+act(accelerated,ap,{op:'singularityTundra'},now+500)
+assert.equal(aw.singularity.tundraAt,deadline,'repeat selection cannot extend transition')
+assert.throws(()=>act(accelerated,ap,{op:'completeTundra'},deadline-1),/progress/)
+act(accelerated,ap,{op:'completeTundra'},deadline)
+assert(aw.singularity.done&&aw.aftermath)
+assert.equal(ap.era,5);assert(ap.bag.wood>=12&&ap.bag.seed>=8)
+act(accelerated,ap,{op:'completeTundra'},deadline+10)
+assert(aw.aftermath,'completion is idempotent')
 w.tiles[135]={kind:'tower',id:0}
 w.tiles[141]={kind:'tower',id:0}
 function days(n){for(let i=0;i<n;i++){s.day++;stepSingularity(s,w,0)}}
@@ -100,6 +114,22 @@ try{
  assert(current.w.singularity.done&&current.w.aftermath)
  assert.equal(current.w.tiles[133].id,0)
  await play('sync')
+ assert(current.w.aftermath)
+ // Independent second save: explicitly accelerate and verify the server
+ // commits the selected ending after reconnect without a client-only timer.
+ current=undefined
+ await play('join',{seed:43});await play('soilStart')
+ for(let i=0;i<12&&!current.w.singularity;i++)await beam()
+ assert(current.w.singularity?.automatic&&!current.w.aftermath)
+ await play('singularityTundra')
+ const end=current.w.singularity.tundraAt
+ assert(current.w.singularity.accelerated&&current.w.singularity.choice==='tundra')
+ clock+=4000;await play('join')
+ assert.equal(current.w.singularity.tundraAt,end)
+ assert(!current.w.aftermath)
+ clock=end;await play('sync')
+ assert(current.w.aftermath&&current.w.singularity.done)
+ await play('completeTundra')
  assert(current.w.aftermath)
 }finally{Date.now=realNow}
 console.log('Beam cooldown, ten-hit collapse and 72-day observation and automatic aftermath passed')

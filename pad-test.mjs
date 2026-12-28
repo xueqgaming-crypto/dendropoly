@@ -10,6 +10,30 @@ vm.runInContext(fs.readFileSync('src/pad.js','utf8'),mock)
 let time=0
 function step(btn,axes=[0,0,0,0]){mock.gamepad(.05,time+=250,{buttons:Array.from({length:17},(_,i)=>({pressed:btn===i})),axes})}
 step(0);assert(mock.clicked);step(5);assert.equal(mock.tab,'Build')
+let hudClass
+mock.document.body.classList={toggle:(name,value)=>{if(name==='clean-hud')hudClass=value}}
+step(8);assert.equal(hudClass,true);assert(vm.runInContext('cleanHud',mock))
+step(8);assert.equal(hudClass,true,'holding Select should not repeat')
+step(-1);step(8);assert.equal(hudClass,false);assert(!vm.runInContext('cleanHud',mock))
+step(-1)
+mock.document.elementFromPoint=()=>mock.canvas;mock.canvas.closest=()=>null;mock.surveyPoint=()=>null
+let holeClicks=0
+mock.singularityClick=()=>{holeClicks++;return true}
+vm.runInContext('mapPointerMode=true;mapPointer.hidden=false',mock)
+step(0);assert.equal(holeClicks,1,'A on map uses black hole hit test before land selection')
+step(-1);mock.document.elementFromPoint=()=>button
+mock.P.mode='surface';mock.singularityAtScreen=(x,y)=>{assert.equal(x,mock.W/2);assert.equal(y,mock.H/2);holeClicks++;return true}
+step(0);assert.equal(holeClicks,2,'A on the first-person reticle uses black hole hit test')
+step(-1);mock.P.mode='map';delete mock.singularityAtScreen;delete mock.singularityClick
+let confirmed=0,closed=0,selectedChoice=-1
+const choice=(j)=>({disabled:false,click:()=>{confirmed++;selectedChoice=j},focus(){}})
+const prompt={dataset:{padIndex:'0'},querySelectorAll:()=>[choice(0),choice(1)],remove:()=>closed++}
+mock.document.getElementById=id=>id==='singularityPrompt'?prompt:null
+step(0);assert.equal(confirmed,1);assert.equal(selectedChoice,0)
+step(-1);step(13);step(-1);step(0);assert.equal(selectedChoice,1)
+step(-1);step(1);assert.equal(closed,1);step(-1)
+mock.document.getElementById=()=>null
+console.log('Select toggles clean HUD; map and surface A target the singularity; A/B choose its dialog')
 mock.document.getElementById=()=>null
 mock.tell=()=>{}
 const tool=()=>vm.runInContext('terrainTool',mock)

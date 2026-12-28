@@ -122,6 +122,6 @@ function voyage(g,now){
  disk(g,0,-.23,.11,'#37465d');disk(g,-.02,-.255,.065,'#81d7f5')
  g.fillStyle='#616974';g.fillRect(-.115,.36,.23,.1);g.restore()
  let text=launch?(q<.47?'LIFTOFF':'LEAVING ATMOSPHERE'):arrival?'DESCENT':op==='aim'?'COURSE SET':'ORBITAL APPROACH'
- g.fillStyle='#102f29ed';g.fillRect(center-141,95,282,39);g.font='bold 13px system-ui';g.textAlign='center';g.fillStyle='#efffc7';g.fillText(text+'  ·  '+planet(targetId).name,center,120)
+ if(!cleanHud){g.fillStyle='#102f29ed';g.fillRect(center-141,95,282,39);g.font='bold 13px system-ui';g.textAlign='center';g.fillStyle='#efffc7';g.fillText(text+'  ·  '+planet(targetId).name,center,120)}
  g.restore()
 }

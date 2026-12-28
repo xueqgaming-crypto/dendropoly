@@ -425,7 +425,7 @@ function fauna(g,time,map){
  creature(g,type,r,time*.001+a.seed*1.73,moving);g.restore()
  if(map&&Math.hypot(pointerX-X,pointerY-Y)<r*1.6+5)over={X,Y,r,a}
  }
- if(map)for(let {X,Y,r,a,activity} of list){
+ if(map&&!cleanHud)for(let {X,Y,r,a,activity} of list){
  if(!(watching?.seed===a.seed&&watching?.type===a.type&&time<watchUntil)&&over?.a!==a&&(!labels||a.type==='bird'||a.type==='bee'))continue
  let label=names[a.type]+' · '+activity+(a.wild?' · wild':'')
  g.font='600 12px system-ui';g.textAlign='center'
@@ -454,13 +454,13 @@ function drawHeld(g){
  let {x,y,r,a}=held
  let hot=overPet(x,y)
  g.save()
- disk(g,W/2,135,46,hot?'#ddfcaa':'#133931ed')
+ if(!cleanHud){disk(g,W/2,135,46,hot?'#ddfcaa':'#133931ed')
  g.fillStyle=hot?'#193d2e':'#fff4bd';g.textAlign='center';g.font='bold 13px system-ui'
  g.fillText(hot?'Release':'Feed Yuzu',W/2,139)
  if(catRect){let [X,Y,R]=catRect;g.lineWidth=3;g.strokeStyle=hot?'#e0ff86':'#ffe195';g.beginPath();g.arc(X,Y-R*.45,R*.62,0,tau);g.stroke()}
  let target=surveyPoint(x,y)
  if(!hot&&target){let ok=acceptsAnimal(a.type,target.x,target.z,P.k,terrainTiles)
- g.strokeStyle=ok?'#cfff9a':'#ff907d';g.lineWidth=3;g.beginPath();g.ellipse(x,y,26,11,0,0,tau);g.stroke()}
+ g.strokeStyle=ok?'#cfff9a':'#ff907d';g.lineWidth=3;g.beginPath();g.ellipse(x,y,26,11,0,0,tau);g.stroke()}}
  g.translate(x,y-11);let size=clamp(r*1.7,14,35);g.scale(size,size);creature(g,a.type,size,performance.now()*.001,0);g.restore()
 }
 function dropAnimal(e){

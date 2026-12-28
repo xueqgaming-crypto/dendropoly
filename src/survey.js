@@ -2,7 +2,8 @@
 // Sampling in depth order also picks the visible slope on steep hills.
 let walkPoint=null
 function surveyPoint(px,py){
- let U=(px-(W>740?(W-245)*.5:W*.5))/scale(),V=(py-H*(W>740?.5:.37))/scale(),u=U*cos(mapRoll)+V*sin(mapRoll),v=-U*sin(mapRoll)+V*cos(mapRoll)
+ const clear=typeof cleanHud!=='undefined'&&cleanHud
+ let U=(px-(clear?W*.5:W>740?(W-245)*.5:W*.5))/scale(),V=(py-H*(clear?.5:W>740?.5:.37))/scale(),u=U*cos(mapRoll)+V*sin(mapRoll),v=-U*sin(mapRoll)+V*cos(mapRoll)
  let a=sin(angle),b=cos(angle)
  function at(y){
  let d=(v+cos(mapTilt)*y)/sin(mapTilt),x=cx+u*b+d*a,z=cz-u*a+d*b
@@ -79,7 +80,7 @@ function selectStar(e){
  focusWorld=b[3];tell(planet(focusWorld).name+' · '+(P.era<6?(focusWorld===0?'Home':'Distant world'):S.colonies.includes(focusWorld)?'Settled':focusWorld>3&&P.era<8?'Requires era 8':'Explore with a ship'))
 }
 function systemView(g,now){
- let A=W>740?(W-270)/2:W/2,B=H*(W>740?.51:.36),unit=Math.min(A*1.85,H*(W>740?.68:.44))
+ let A=cleanHud?W/2:W>740?(W-270)/2:W/2,B=H*(cleanHud?.5:W>740?.51:.36),unit=Math.min(A*1.85,H*(W>740?.68:.44))
  let f=clamp((wide-.41)/.59,0,1),k=P.k
  starHits=[]
  g.save();g.globalAlpha=clamp(wide*3.4,0,1)
@@ -90,27 +91,27 @@ function systemView(g,now){
  let r=unit*(.41-.32*f)
  globe(g,A,B,r,k,true,{yaw:orbitYaw,tilt:orbitTilt,roll:orbitRoll})
  g.textAlign='center';g.fillStyle='#fff9d7';g.font='bold 14px system-ui'
- g.fillText(planet(k).name+' · Home view',A,B+r+22)
+ if(!cleanHud)g.fillText(planet(k).name+' · Home view',A,B+r+22)
  starHits.push([A,B,r,k])
  if(f>.01){
  g.globalAlpha=f
  for(let ring=0;ring<3;ring++){
  let R=unit*(.265+.117*ring)*(1.7-.7*f)
- g.beginPath();g.ellipse(A,B,R*1.18,R*Math.max(.12,Math.abs(cos(orbitTilt))),orbitRoll,0,tau);g.strokeStyle='#c4e4ff40';g.lineWidth=1;g.stroke()
+ if(!cleanHud){g.beginPath();g.ellipse(A,B,R*1.18,R*Math.max(.12,Math.abs(cos(orbitTilt))),orbitRoll,0,tau);g.strokeStyle='#c4e4ff40';g.lineWidth=1;g.stroke()}
  let n=[7,10,14][ring]
  for(let j=0;j<n;j++){
  let i=(k+1+[0,7,17][ring]+j)%32,a=j*tau/n+ring*.4+orbitYaw
  let u=R*1.18*cos(a),v=R*cos(orbitTilt)*sin(a),x=A+u*cos(orbitRoll)-v*sin(orbitRoll),y=B+u*sin(orbitRoll)+v*cos(orbitRoll),size=unit*(.015+.011*rand(i+71))
  globe(g,x,y,size,i,false);starHits.push([x,y,size,i])
- if(S.colonies.includes(i)||focusWorld===i){
+ if(!cleanHud&&(S.colonies.includes(i)||focusWorld===i)){
  g.beginPath();g.arc(x,y,size+5,0,tau);g.strokeStyle=focusWorld===i?'#ffd583':'#adffc1';g.stroke()
  }
  }
  }
  }
- g.globalAlpha=clamp(wide*3,0,1);g.fillStyle='#f1f7dd';g.font='bold 14px system-ui'
+ if(!cleanHud){g.globalAlpha=clamp(wide*3,0,1);g.fillStyle='#f1f7dd';g.font='bold 14px system-ui'
  let selectedPlanet=planet(focusWorld)
  g.fillText(selectedPlanet.name+'   ·   '+selectedPlanet.g.toFixed(2)+' g   ·   '+selectedPlanet.species+'   ·   '+(P.era<6?(focusWorld===0?'Home':'Distant world'):S.colonies.includes(focusWorld)?'Settled':'Unsettled'),A,W>740?H-120:104)
- g.font='13px system-ui';g.fillText('Drag to orbit · Alt+scroll to roll · Scroll in to return'+(P.era>=6?'   ·   Orbit for travel':''),A,W>740?H-98:124)
+ g.font='13px system-ui';g.fillText('Drag to orbit · Alt+scroll to roll · Scroll in to return'+(P.era>=6?'   ·   Orbit for travel':''),A,W>740?H-98:124)}
  g.restore()
 }

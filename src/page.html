@@ -61,6 +61,12 @@ body.fp aside{top:auto;bottom:18px;width:246px;max-height:58%;opacity:.94}body.f
 #mobileBar[hidden],#mobileStick[hidden],#mobileJump[hidden]{display:none!important}
 
 #fullscreenToggle{position:fixed;z-index:100;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:38px;height:38px;display:grid;place-items:center;background:#102f29ed;color:#e0f5b8;border:1px solid #ffffff60;border-radius:9px;padding:0;touch-action:manipulation}header{right:60px}html:fullscreen,html:-webkit-full-screen{width:100%;height:100%;background:#5a816d}html,body{overscroll-behavior:none}body{height:100dvh} @media(max-width:740px),(pointer:coarse){header{right:54px}#fullscreenToggle{width:40px;height:40px}}
+
+/* Cinema HUD toggle: only world canvases, atmospheric effects and intentional
+   modal decisions remain. The Select button and H restore the interface. */
+body.clean-hud > :not(canvas):not(#climate):not(#singularityPrompt):not(dialog):not(script):not(style){display:none!important}
+body.clean-hud canvas{cursor:none!important}
+body.clean-hud #singularityPrompt,body.clean-hud dialog{cursor:auto}
 </style>
 <canvas aria-label="World view"></canvas>
 <div id="frontier" hidden></div><div id="belt"></div><div id="compass"></div><div id="traverse">Wheel out　Map　　 Tab　Manage　　 L　Life　　 M　Yuzu　　 E　Scan　　 Shift　Sprint　　 Space　Jump　　 Esc　Menu</div><header><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#cfea92" stroke-width="1.6"><path d="M16 31V13M16 27Q1 26 3 10Q17 13 16 27ZM17 22Q15 4 31 3Q32 18 17 22ZM17 22L26 10M16 27L8 17"/></svg><strong>Dendropoly</strong><span id="stats">Opening world…</span><small id="live" style="color:#d4f796;white-space:nowrap">Connecting</small><button id="controller" data-op="tab" data-v="Settings" title="Connect a gamepad and press any button">○ Pad</button><button id="sound" aria-label="Toggle sound">♫ Off</button><button data-op="menu" aria-label="Main menu">☰</button><button id="invite">Invite +</button></header>

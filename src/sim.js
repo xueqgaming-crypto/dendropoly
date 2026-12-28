@@ -118,13 +118,15 @@ function actCore(s,p,a,now){
  p.genesis={day:s.day};p.pop=Math.max(2,p.pop||0);return
  }
  if(op==='singularityTundra'){
- check(!w?.singularity?.automatic,'Collapse already in progress')
- check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id&&w.singularity.choice!=='rebirth','No active gravitational anomaly');
- w.singularity.choice='tundra';w.singularity.tundraAt=now+8000;return
+ let event=w?.singularity
+ check(event&&!event.done&&(event.owner??w.unity?.owner)===p.id&&event.choice!=='rebirth','No active gravitational anomaly');
+ if(event.choice==='tundra'&&event.accelerated)return
+ // Only an explicit player choice accelerates the automatic or Unity collapse.
+ event.choice='tundra';event.accelerated=true;event.tundraAt=now+8000;return
  }
  if(op==='completeTundra'){
- let a=w?.singularity;check(a&&!a.done&&a.choice==='tundra'&&now>=a.tundraAt&&(a.owner??w.unity?.owner)===p.id,'Collapse still in progress');
- a.start=s.day-(a.duration||36);stepSingularity(s,w,p.k);return
+ let a=w?.singularity;check(a&&a.choice==='tundra'&&now>=a.tundraAt&&(a.owner??w.unity?.owner)===p.id,'Collapse still in progress');
+ if(!a.done)finishTundra(s,w,p.k);return
  }
  if(op==='singularityObserve'||op==='singularityRebirth'){
  check(w?.singularity&&!w.singularity.done&&(w.singularity.owner??w.unity?.owner)===p.id,'Only the Unity steward may choose during collapse');
@@ -653,6 +655,7 @@ function gravityAnimalLoss(s,w,k,a,x,z,radius){
  }
  w.herd=w.life.deer;w.cats=w.life.cat;w.bees=w.life.bee
 }
+function finishTundra(s,w,k){let a=w.singularity;if(!a||a.done)return false;a.start=s.day-(a.duration||36);stepSingularity(s,w,k);return !!a.done}
 function stepSingularity(s,w,k){
  let a=w.singularity
  if(a&&!a.done&&(a.choice==='rebirth'||a.choice==='tundra'&&s.day-a.start<(a.duration||36)))return
