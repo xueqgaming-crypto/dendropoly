@@ -12,19 +12,41 @@ function yuzuSkin(frame){
  g.drawImage(catImage,(frame%4)*w,Math.floor(frame/4)*h,w,h,0,0,tile.width,tile.height)
  return yuzuSkins[frame]=tile
 }
-// The original atlas has eight walking frames and individual resting,
-// eating, landing and idle poses. Unsupported actions use an honest fallback.
-function yuzuSpriteFrame(mode,time,speed=.36){
- const seconds=time*.001
- if(['walk','trot','run','sprint','stalk'].includes(mode)){
-  const hz=mode==='walk'?8:mode==='trot'?10:mode==='stalk'?5:13
-  return ((Math.floor(seconds*hz)%8)+8)%8
+// Actual hand-painted atlas direction is LEFT. Contact frames, crouch,
+// stretched airborne pose and landing form a deliberate gallop cycle.
+const yuzuWalkCycle=[0,1,2,3,4,5,6,7],yuzuDashCycle=[13,6,14,14,1,5]
+function yuzuSpriteFrame(mode,time,speed=.36,travel=null){
+ const seconds=Math.max(0,time*.001)
+ if(['dash','run','sprint'].includes(mode)){
+  const phase=travel==null?seconds*2.8:travel/.46
+  return yuzuDashCycle[Math.floor((phase%1+1)%1*yuzuDashCycle.length)]
  }
- if(mode==='eat')return 11
- if(mode==='jump'||mode==='pounce'||mode==='land')return 14
- if(mode==='sleep')return 13
- if(mode==='rest'||mode==='groom'||mode==='crouch')return 10
- return 12
+ if(['walk','trot','stalk'].includes(mode)){
+  const hz=mode==='trot'?10:mode==='stalk'?5:8
+  const phase=travel==null?seconds*hz/8:travel/.29
+  return yuzuWalkCycle[Math.floor((phase%1+1)%1*8)]
+ }
+ if(mode==='eat'||mode==='groom')return 11
+ if(mode==='jump'||mode==='pounce')return 14
+ if(mode==='land'||mode==='crouch'||mode==='stalk-pause')return 13
+ if(mode==='sleep')return 15
+ if(mode==='stretch')return 12
+ if(mode==='wait'||mode==='alert'||mode==='investigate'||mode==='watch')return 0
+ // Frames 8 and 9 are the same illustrated sitting pose, with a real blink.
+ if(mode==='rest'||mode==='idle'||mode==='socialize')return seconds%5.8>5.55?9:8
+ return 10
+}
+function yuzuGait(mode,time,travel){
+ const frame=yuzuSpriteFrame(mode,time,0,travel)
+ const dash=['dash','run','sprint'].includes(mode)
+ const phase=travel==null?(Math.max(0,time*.001)*2.8)%1:(travel/.46%1+1)%1
+ const lift=dash?Math.max(0,Math.sin((phase-.18)/.60*Math.PI))*((phase>.18&&phase<.78)?.105:0):0
+ return {frame,lift}
+}
+// The projection, not angular sign guesses, determines which way the cat faces.
+function yuzuScreenFacing(current,ahead,previous=false){
+ if(!current||!ahead||Math.abs(ahead[0]-current[0])<.25)return previous
+ return ahead[0]>current[0]
 }
 const gifts={spring:'Moon spring',rise:'Cedar ridge',bloom:'Sun meadow'}
 function sector(i){return i<324?String.fromCharCode(65+tx(i))+(1+tz(i)):'['+tx(i)+', '+tz(i)+']'}
@@ -33,27 +55,27 @@ function catLocation(){
  let m=S.w?.miso
  if(!m)return null
  let day=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1.3),f=clamp((day-m.start)/(m.arrive-m.start),0,1)
- let a=lot(m.from,P.k),b=lot(m.to,P.k),at=guardianAt(m,P.k,day),u=at.u
- let x=at.x,z=at.z
- let dx=b.x-a.x,dz=b.z-a.z+(u>0&&u<1?.33*Math.PI*cos(u*Math.PI):0)
- const prev=guardianAt(m,P.k,day-.01),next=guardianAt(m,P.k,day+.01)
- let speed=Math.hypot(next.x-prev.x,next.z-prev.z)/.10
+ const at=guardianAt(m,P.k,day),prev=guardianAt(m,P.k,day-.01),next=guardianAt(m,P.k,day+.01)
+ let {x,z,u,dx,dz,travel}=at,moving=at.moving,speed=Math.hypot(next.x-prev.x,next.z-prev.z)/.10
+ if(Math.hypot(next.x-prev.x,next.z-prev.z)>.00001){dx=next.x-prev.x;dz=next.z-prev.z}
  let t=S.w.twister
  if(t){
-  let g=chaseAt(t,Math.min(day,t.end??day)),prev=chaseAt(t,Math.min(day-.025,t.end??day)),blend=clamp((day-(t.end??day))/Math.max(.5,t.start+5-(t.end??day)),0,1)
-  if(blend>0){dx=x-g.x;dz=z-g.z}else if(Math.hypot(g.x-prev.x,g.z-prev.z)>.0001){dx=g.x-prev.x;dz=g.z-prev.z}
-  x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5;speed=Math.max(speed,.65)
+  const end=t.end??day,blend=clamp((day-end)/Math.max(.5,t.start+5-end),0,1)
+  const g=chaseAt(t,Math.min(day,end)),before=chaseAt(t,Math.min(day-.01,end)),after=chaseAt(t,Math.min(day+.01,end))
+  if(blend>0){dx=x-g.x;dz=z-g.z}else if(Math.hypot(after.x-before.x,after.z-before.z)>.0001){dx=after.x-before.x;dz=after.z-before.z}
+  x=g.x+(x-g.x)*blend;z=g.z+(z-g.z)*blend;u=.5
+  moving=blend<1;speed=moving?Math.max(speed,.6):speed;travel+=Math.hypot(g.x-t.mx,g.z-t.mz)*(1-blend)
  }
- let y=Math.max(0,surfaceY(x,z,P.k))
- return {m,f,x,z,y,u,dx,dz,speed}
+  let y=Math.max(0,surfaceY(x,z,P.k))
+ return {m,f,x,z,y,u,dx,dz,speed,moving,travel}
 }
-let prints=[],lastBeat=-1,printWorld=''
+let prints=[],lastBeat='',arrivalBeat='',printWorld='',catFacingRight=false
 const pawUniforms=new Float32Array(40)
 function updatePaws(time){
  let key=S.code+'-'+P.k+'-'+valleySeed
- if(key!==printWorld){prints=[];printWorld=key}
- let c=catLocation(),beat=Math.floor(time*.005/Math.PI)
- if(c&&c.u>0&&c.u<1&&beat!==lastBeat&&!S.paused){
+ if(key!==printWorld){prints=[];printWorld=key;lastBeat='';arrivalBeat='';catFacingRight=false}
+ let c=catLocation(),beat=Math.floor((c?.travel||0)/.16),beatKey=c?c.m.start+':'+beat:''
+ if(c&&c.moving&&beatKey!==lastBeat&&!S.paused){
  let a=Math.atan2(c.dz,c.dx),s=beat%2?1:-1,r=(1.02+.05*c.m.power)*.41
  let x=c.x+r*(.48*cos(a)-s*.292*sin(a)),z=c.z+r*(.48*sin(a)+s*.292*cos(a))
  let i=indexAt(x,z),t=terrainTiles[i],u=x-tx(i),v=z-tz(i)
@@ -62,8 +84,11 @@ function updatePaws(time){
  prints.unshift({x,z,a,at:time})
  }
  }
- if(c&&beat!==lastBeat&&!S.paused&&(c.u>0&&c.u<1||c.f>.97))yuzuImpact(c,time);
- lastBeat=beat
+ if(c&&!S.paused){
+  if(c.moving&&beatKey!==lastBeat)yuzuImpact(c,time);
+  if(c.f>.97&&arrivalBeat!==String(c.m.arrive)){arrivalBeat=String(c.m.arrive);yuzuImpact(c,time)}
+ }
+ lastBeat=beatKey
  prints=prints.filter(p=>time-p.at<12500).slice(0,10)
  pawUniforms.fill(0)
  prints.forEach((p,i)=>{
@@ -76,8 +101,8 @@ function pawDust(g,map){
  for(let {x,z,a,age,force} of prints){
  let y=surfaceY(x,z,P.k),p=project(x,y+.005,z)
  if(!p||!map&&(p[2]<.05||!canSee(x,y+.02,z)))continue
- let r=map?scale()*.132:W*.085/p[2]
- g.save();g.translate(p[0],p[1]);g.globalAlpha=force
+ let r=map?scale()*.088:W*.055/p[2]
+ g.save();g.translate(p[0],p[1]);g.globalAlpha=force*.55
  if(map){
  g.save();g.scale(1,.55);g.rotate(a+angle)
  for(let [u,v,w] of [[-.23,0,.57],[.17,-.67,.22],[.56,-.26,.245],[.56,.26,.245],[.17,.67,.22]]){
@@ -107,37 +132,30 @@ function guardianView(g,time,map){
  let size=1.02+.05*m.power,r=map?clamp(scale()*(.98+.037*m.power),60,220):W*.66*size/Math.max(.1,p?.[2]||.1)
  let [X,Y]=p||[0,0]
  if(map&&(X<-r||X>W+r||Y<-r||Y>H+r))return
- let facing=dx*cos(map?angle:yaw)-dz*sin(map?angle:yaw),seconds=time*.001
- let walking=u>0&&u<1,[mode]=yuzuPoseState(state,0,time),frame=yuzuSpriteFrame(mode,time,state.speed)
- let eating=mode==='eat'
- let jump=f>.97?sin((f-.97)/.03*Math.PI)*r*.18:0
+ const direction=Math.hypot(dx,dz),ahead=direction>0?project(x+.16*dx/direction,y,z+.16*dz/direction):null
+ catFacingRight=yuzuScreenFacing(p,ahead,catFacingRight)
+ const facing=catFacingRight,seconds=time*.001
+ let walking=state.moving,[mode]=yuzuPoseState(state,0,time),motion=yuzuGait(mode,time,state.travel),frame=motion.frame
+ let eating=mode==='eat',jump=motion.lift*r
  if(!map){
   const distance=Math.hypot(x-pos[0],z-pos[2])
   if(distance>12.4)return
-  if(drawGiant&&!failedGL&&drawGiant(state,frame,facing>0,size,jump/r,time))return
+  if(drawGiant&&!failedGL&&drawGiant(state,frame,facing,size,jump/r,time))return
   // Canvas fallback retains terrain line of sight when WebGL is unavailable.
   if(!p||!canSee(x,y+size*.42,z))return
  }
  if(!p)return
  g.save();g.translate(X,Y)
- disk(g,0,0,r*.39,'#26361f55',r*.112)
- let light=g.createRadialGradient(0,-r*.28,0,0,-r*.28,r*.67)
- light.addColorStop(0,'#fff6a924');light.addColorStop(1,'#fff2aa00');g.fillStyle=light;g.fillRect(-r,-r,r*2,r*2)
- g.lineWidth=1.4;g.strokeStyle='#ffe897'
- for(let i=0;i<2;i++){
- let radius=r*(.39+.055*i+.022*sin(seconds*3))
- g.beginPath();g.ellipse(0,0,radius,radius*.32,0,0,tau);g.stroke()
+ // Quieter illustrated scene: a soft contact shadow and blessing flashes,
+ // rather than constant floating rings and particles.
+ disk(g,0,0,r*.34,'#26361f55',r*.09)
+ if(f<.06&&m.count){
+  const u=f/.06
+  g.save();g.globalAlpha=(1-u)*.55;g.lineWidth=1.3;g.strokeStyle='#ffe7a4'
+  g.beginPath();g.ellipse(0,0,r*(.34+u*.55),r*(.11+u*.17),0,0,tau);g.stroke();g.restore()
  }
- if(f<.15&&m.count){
- let radius=r*(.55+f*8);g.strokeStyle='rgba(255,248,173,'+(1-f/.15)+')'
- g.beginPath();g.ellipse(0,0,radius,radius*.52,0,0,tau);g.stroke()
- }
- for(let j=0;j<8;j++){let a=j*2.4+seconds*.9;disk(g,cos(a)*r*.48,-((j*.31+seconds*.36)%1)*r,1.5,'#fff7a9')}
- if(map)loadGuardian()
- const view=map&&guardianEngine?.preview(mode,Math.atan2(dz,dx)+angle,mapTilt,mapRoll,time,{speed:state.speed,detail:coatDetail})
- if(view)g.drawImage(view,-r*.68,-r*1.04-jump,r*1.36,r*1.36)
- const tile=!view&&yuzuSkin(frame)
- if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing>0)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ const tile=yuzuSkin(frame)
+ if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -150,27 +168,21 @@ function guardianMenu(){
  let m=S.w?.miso
  if(!m)return '<h1>Yuzu</h1><p>Establish a settlement to awaken the guardian here.</p>'
  let log=m.history.map(h=>'<p>Day '+h.day+' · '+sector(h.i)+' · '+gifts[h.effect]+(h.storm?' · Storm shield':'')+'</p>').join('')
- let intent=m.mind?.intent||'rest',drives=m.mind?.needs;let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Behavior: '+intent+(drives?' · Energy '+Math.round((1-drives.fatigue)*100)+'%':'')+'</p><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
+ let intent=catLocation()?.moving?'dashing':m.mind?.intent||'rest',drives=m.mind?.needs;let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Behavior: '+intent+(drives?' · Energy '+Math.round((1-drives.fatigue)*100)+'%':'')+'</p><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
  let visitor=residents.find(a=>a.wild&&a.type!=='bird'&&!m.away?.[a.seed])
- return intro+btn('Coat detail · '+coatDetail,'coatDetail')+(coatDetail==='ultra'?'<small>Reload to load the master mesh</small>':'')+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
+ return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
 }
 
 function yuzuPoseState(state,frame,time){
- const {m,f,u,speed=0}=state,walking=u>0&&u<1
+ const {m,f,u,speed=0}=state,moving=state.moving??(u>0&&u<1&&speed>0)
  if(m?.meal&&time-m.meal.at>=0&&time-m.meal.at<1900)return ['eat',0]
- if(f>.97)return ['jump',0]
- if(walking)return [speed>.90?'run':speed>.58?'trot':'walk',Math.floor(time*.012)%16]
+ if(moving)return [speed>.24?'dash':speed>.12?'trot':'walk',0]
+ if(u>0&&u<1)return ['wait',0]
  const intent=m?.mind?.intent||'rest'
- const mode=({sleep:'sleep',groom:'groom',watch:'watch',investigate:'investigate',alert:'alert',play:'play',socialize:'socialize',rest:'rest'})[intent]||'idle'
+ const mode=({sleep:'sleep',groom:'groom',watch:'watch',investigate:'investigate',alert:'alert',play:'stretch',socialize:'socialize',rest:'rest'})[intent]||'idle'
  return [mode,0]
 }
-let drawGiant,guardianEngine,guardianPending
-let coatDetail=localStorage.getItem('guardianDetail')||'auto'
-function loadGuardian(){
- if(!guardianPending)guardianPending=import('/yuzu-engine.js').then(engine=>{
-  guardianEngine=engine;engine.preload()
- }).catch(e=>console.warn('Guardian artwork fallback',e))
-}
+let drawGiant
 // Keep the world-space sprite available during streaming. It shares terrain
 // depth, so hills and previously rendered objects can occlude it.
 function giantPass(gl,program){
@@ -193,14 +205,6 @@ function giantPass(gl,program){
   if(dist>12.4||dist<.035)return false
   const f=x*sin(yaw)+z*cos(yaw),depth=f*cos(pitch)+(m.y-cameraY+size*.45)*sin(pitch)
   if(depth<-.8*size)return true
- loadGuardian()
- const heading=Math.atan2(m.dz,m.dx)
- const ground=(u,v)=>{
-  const k=size*.92,X=m.x+k*(u*cos(heading)+v*sin(heading)),Z=m.z+k*(u*sin(heading)-v*cos(heading))
-  return clamp((Math.max(0,surfaceY(X,Z,P.k))-m.y)/k,-.08,.08)
- }
- if(guardianEngine?.surface(gl,{ground,dx:x,dy:m.y-cameraY+jump*size,dz:z,size:size*.92,heading,
-  yaw,pitch,aspect:W/H,storm:front,mode:yuzuPoseState(m,frame,time)[0],time,speed:m.speed,detail:coatDetail}))return true
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex)
   if(!ready){
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
@@ -285,13 +289,5 @@ function drawYuzuHarvest(g,time,map){
  }
 }
 
-const catFootCache=new Map();
-function catFootLine(frame){
- if(catFootCache.has(frame))return catFootCache.get(frame);
- if(!catImage.naturalWidth)return .91;
- let c=document.createElement('canvas');c.width=c.height=128;let g=c.getContext('2d'),sw=catImage.naturalWidth/4;
- g.drawImage(catImage,frame%4*sw,Math.floor(frame/4)*sw,sw,sw,0,0,128,128);
- let data=g.getImageData(0,0,128,128).data,foot=.91;
- for(let y=127;y>50;y--){let solid=0;for(let x=25;x<104;x++)if(data[(y*128+x)*4+3]>190)solid++;if(solid>=5){foot=(y+.5)/128;break}}
- catFootCache.set(frame,foot);return foot
-}
+const catFootAnchors=[.864,.857,.860,.857,.856,.853,.853,.856,.971,.971,.968,.968,.908,.837,.746,.801]
+function catFootLine(frame){return catFootAnchors[frame]??.86}

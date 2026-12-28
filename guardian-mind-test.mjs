@@ -19,6 +19,19 @@ let last=0
 for(let i=1;i<=100;i++){const v=travel(i/100);assert(v>=last&&v<=1);last=v}
 assert(Math.abs(travel(.001))<.00001)
 assert(Math.abs(1-travel(.999))<.00001)
+const burstRoute=new Function('lot',source.slice(source.indexOf('function guardianDashProgress'),source.indexOf('function chaseAt'))+'\nreturn guardianAt')((i)=>({x:i,z:0}))
+const route={from:0,to:3,start:20,arrive:24}
+let lastU=0,hasPause=false,hasDash=false
+for(let i=0;i<=1000;i++){
+ const pose=burstRoute(route,0,20+4*i/1000)
+ assert(pose.u>=lastU-1e-8&&pose.u<=1);lastU=pose.u
+ assert(Number.isFinite(pose.x)&&Number.isFinite(pose.speed))
+ hasPause||=pose.u>0&&pose.u<1&&!pose.moving&&pose.speed===0
+ hasDash||=pose.moving&&pose.speed>.24
+}
+assert.equal(burstRoute(route,0,20).x,0);assert.equal(burstRoute(route,0,24).x,3)
+assert(hasPause&&hasDash,'walk paths must include real pauses and quick travel bursts')
+
 const api=new Function(cut(model,'function guardianAnimationHz','const guardianTelemetry')+'\nreturn {guardianAnimationHz,guardianBlink}')()
 assert.equal(api.guardianAnimationHz(1),60)
 assert.equal(api.guardianAnimationHz(4),30)

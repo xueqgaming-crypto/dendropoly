@@ -2,17 +2,27 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
 const s=read('./src/miso.js'),guide=read('./src/guide.js')
-const api=new Function(s.slice(s.indexOf('function yuzuSpriteFrame'),s.indexOf('const gifts='))+'\n'+s.slice(s.indexOf('function yuzuPoseState'),s.indexOf('let drawGiant'))+'\nreturn {yuzuSpriteFrame,yuzuPoseState}')()
-for(const mode of ['idle','walk','trot','run','sprint','stalk','rest','groom','sleep','eat','jump','alert'])for(let t=-1000;t<5000;t+=125){
+const api=new Function(s.slice(s.indexOf('const yuzuWalkCycle'),s.indexOf('const gifts='))+'\n'+s.slice(s.indexOf('function yuzuPoseState'),s.indexOf('let drawGiant'))+'\nreturn {yuzuSpriteFrame,yuzuPoseState,yuzuGait,yuzuScreenFacing}')()
+for(const mode of ['idle','walk','trot','run','dash','sprint','stalk','rest','groom','sleep','eat','jump','alert'])for(let t=-1000;t<5000;t+=125){
  const f=api.yuzuSpriteFrame(mode,t);assert(Number.isInteger(f)&&f>=0&&f<16)
 }
 assert.equal(api.yuzuSpriteFrame('eat',0),11)
-assert.equal(api.yuzuSpriteFrame('sleep',0),13)
+assert.equal(api.yuzuSpriteFrame('sleep',0),15)
 assert.equal(api.yuzuSpriteFrame('jump',0),14)
-assert.equal(api.yuzuPoseState({u:.5,f:.5,m:{},speed:.4},0,300)[0],'walk')
-assert.equal(api.yuzuPoseState({u:.5,f:.5,m:{},speed:1},0,300)[0],'run')
+assert.equal(api.yuzuPoseState({u:.5,f:.5,m:{},speed:.4},0,300)[0],'dash')
+assert.equal(api.yuzuPoseState({u:.5,f:.5,m:{},speed:1},0,300)[0],'dash')
 assert.equal(api.yuzuPoseState({u:0,f:.05,m:{mind:{intent:'sleep'}}},0,300)[0],'sleep')
 assert.equal(api.yuzuPoseState({u:.5,f:.5,m:{meal:{at:200}}},0,300)[0],'eat')
+assert.equal(api.yuzuPoseState({u:.4,f:.4,m:{},moving:false,speed:0},0,300)[0],'wait')
+assert.equal(api.yuzuSpriteFrame('walk',0,.1,.05),api.yuzuSpriteFrame('walk',60000,.1,.05),'feet must stop when distance stops')
+assert.equal(api.yuzuSpriteFrame('dash',0,1,0),13)
+assert.equal(api.yuzuSpriteFrame('dash',0,1,.20),14)
+assert(api.yuzuGait('dash',0,.20).lift>0)
+assert(api.yuzuScreenFacing([100,40],[120,30],false))
+assert(!api.yuzuScreenFacing([100,40],[80,30],true))
+assert(api.yuzuScreenFacing([100,40],[100,60],true))
+assert(!s.includes('guardianEngine?.surface')&&!s.includes('guardianEngine?.preview'),'no stiff mesh in illustrated gameplay')
+
 assert(!/importedYuzu|yuzuModelTile|yuzuPoseMesh/.test(s+guide))
 assert(s.includes('guardianAt(m,P.k,day)'))
 assert(s.includes('gl.depthFunc(gl.LEQUAL)'))

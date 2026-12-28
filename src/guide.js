@@ -27,13 +27,13 @@ let bookPainter,bookIndex=new URLSearchParams(location.search).has("miso")?recor
 const plate=fieldGuide.querySelector('canvas')
 const portrait=document.createElement('canvas')
 portrait.width=850;portrait.height=490;portrait.hidden=true
-portrait.setAttribute('aria-label','Yuzu animated 3D guardian')
+portrait.setAttribute('aria-label','Yuzu illustrated animated guardian')
 plate.after(portrait)
-// The guardian journal displays the same stylized 3D asset as map and terrain.
+// Preview the same authored poses and gait timing as the valley.
 let inspectMode='auto',lastInspectorUpdate=0,inspectorTile=null
 const guardianInspector=document.createElement('div')
 guardianInspector.hidden=true
-guardianInspector.innerHTML='<label>Pose <select id="guardianMotion"><option value="auto">Current behavior</option><option value="idle">Idle</option><option value="walk">Walk</option><option value="run">Fast walk</option><option value="rest">Rest</option><option value="sleep">Sleep</option><option value="eat">Eat</option><option value="jump">Jump</option></select></label> <button type="button" id="saveGuardianView">Save artwork</button><p id="guardianMetrics" style="font-size:12px"></p>'
+guardianInspector.innerHTML='<label>Pose <select id="guardianMotion"><option value="auto">Current behavior</option><option value="idle">Idle</option><option value="walk">Walk</option><option value="dash">Dash / gallop</option><option value="rest">Rest</option><option value="sleep">Sleep</option><option value="eat">Eat</option><option value="jump">Jump</option></select></label> <button type="button" id="saveGuardianView">Save artwork</button><p id="guardianMetrics" style="font-size:12px"></p>'
 fieldGuide.querySelector('#notes').after(guardianInspector)
 guardianInspector.onchange=e=>{e.stopPropagation();if(e.target.id==='guardianMotion')inspectMode=e.target.value}
 guardianInspector.onclick=e=>{
@@ -43,14 +43,13 @@ guardianInspector.onclick=e=>{
 function misoPortrait(t){
  const g=portrait.getContext('2d'),m=S?.w?.miso,state=m?catLocation():null,time=Date.now()+offset
  const mode=inspectMode==='auto'?(state?yuzuPoseState(state,0,time)[0]:'idle'):inspectMode
- loadGuardian()
- const model=guardianEngine?.preview(mode,azimuth,altitude,0,time,{inspection:true,speed:state?.speed||.4,detail:coatDetail})
- const tile=model||yuzuSkin(yuzuSpriteFrame(mode,time,state?.speed))
+ const motion=yuzuGait(mode,time,inspectMode==='auto'&&state?state.travel:null)
+ const tile=yuzuSkin(motion.frame)
  inspectorTile=tile
  g.clearRect(0,0,850,490)
  if(tile){
   disk(g,425,425,174,'#26361f40',27)
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tile,190,4,470,470)
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
  }else{g.fillStyle='#e8dcc4';g.textAlign='center';g.font='16px system-ui';g.fillText('Loading Yuzu artwork…',425,245)}
  if(t-lastInspectorUpdate>450||!tile){
   lastInspectorUpdate=t
@@ -66,9 +65,9 @@ function showSpecimen(i){
  guardianInspector.hidden=!guardian
  inspectorTile=null
  portrait.hidden=true;plate.hidden=false
- document.getElementById('rotate').hidden=false
+ document.getElementById('rotate').hidden=guardian
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Same animated model as the valley; original illustrated fallback while loading.</p>':'<p>Drag to turn the model.</p>')
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted motion frames used in the valley. Choose a pose to preview its animation.</p>':'<p>Drag to turn the model.</p>')
  azimuth=-.44;altitude=.16
 }
 function openFieldGuide(){

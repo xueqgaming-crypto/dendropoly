@@ -26,7 +26,7 @@ function guardianNeeds(previous,observation,elapsed=1){
  const n={hunger:.25,fatigue:.18,curiosity:.66,playfulness:.54,fear:.06,comfort:.64,attachment:.40,alertness:.30,territory:.45,...previous}
  const approach=(v,t,r)=>limit(v+(t-v)*(1-Math.exp(-r*d)))
  n.hunger=limit(n.hunger+.034*d-(o.fed? .35:0))
- n.fatigue=limit(n.fatigue+(o.moving?.065:-.16)*d)
+ const movement=limit(o.movingFraction??Number(!!o.moving));n.fatigue=limit(n.fatigue+(.065*movement-.16*(1-movement))*d)
  n.fear=approach(n.fear,o.threat||0,.80)
  n.alertness=approach(n.alertness,limit(.26+.58*(o.threat||0)+.24*(o.prey||0)),.70)
  n.comfort=approach(n.comfort,limit(.80-.50*(o.threat||0)+.10*(o.shelter||0)-.28*(o.wet||0)),.40)
@@ -66,7 +66,8 @@ function updateGuardianMind(s,w,k,m){
  const a=w.singularity,gravity=a&&!a.done?Math.max(0,1-Math.hypot(at.x-(a.x??tx(a.center)+.5),at.z-(a.z??tz(a.center)+.5))/Math.max(2,(a.radius||.3)+2)):0
  const i=indexAt(at.x,at.z),kind=(w.tiles[i]||w.marks?.[i]||w.wildGrowth?.[i])?.kind
  const meal=m.meal?.at||0,fed=meal>0&&meal!==(old.meal||0)
- const o={moving:at.u>0&&at.u<1,nearPerson,prey,threat:Math.max(gravity,w.twister&&w.twister.end==null?.76:w.storm?.35:.04),wet:w.storm?1:0,shelter:kind==='grove'?1:0,novelty:old.site!==i?.8:.15,fed}
+ const movingFraction=Array.from({length:8},(_,i)=>guardianAt(m,k,s.day-elapsed+(i+.5)*elapsed/8).moving?1:0).reduce((a,b)=>a+b,0)/8
+ const o={moving:at.moving,movingFraction,nearPerson,prey,threat:Math.max(gravity,w.twister&&w.twister.end==null?.76:w.storm?.35:.04),wet:w.storm?1:0,shelter:kind==='grove'?1:0,novelty:old.site!==i?.8:.15,fed}
  const needs=guardianNeeds(old.needs,o,elapsed),intent=guardianIntent(needs,o,old.intent,s.day-(old.since??-100))
  m.mind={day:s.day,needs,intent,since:intent===old.intent?old.since??s.day:s.day,site:i,meal}
 }
@@ -118,9 +119,28 @@ function funnelAt(t,day){
  let f=clamp((day-t.start)/4,0,1),d=(f-.5)*5.6,b=.32*Math.sin(f*6.283)
  return {x:t.x+t.u*d-t.v*b,z:t.z+t.v*d+t.u*b,f}
 }
+// The guardian travels in several quick, continuous bursts with real pauses.
+// This is shared by the authoritative world and every client; the destination,
+// arrival day and blessing cadence remain unchanged. No frame-random teleport.
+function guardianDashProgress(t,bursts,active){
+ t=Math.max(0,Math.min(1,t))
+ if(t>=1)return {u:1,moving:false,phase:1}
+ const q=t*bursts,part=Math.floor(q),phase=Math.max(0,Math.min(1,(q-part-.045)/active))
+ const eased=phase*phase*(3-2*phase)
+ return {u:(part+eased)/bursts,moving:phase>0&&phase<1,phase}
+}
 function guardianAt(m,k,day){
- let a=lot(m.from,k),b=lot(m.to,k),u=guardianTravel(clamp(((day-m.start)/Math.max(.001,m.arrive-m.start)-.15)/.73,0,1))
- return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u+.33*Math.sin(u*Math.PI),u}
+ const a=lot(m.from,k),b=lot(m.to,k),dx=b.x-a.x,dz=b.z-a.z,distance=Math.hypot(dx,dz)
+ const duration=Math.max(.001,m.arrive-m.start),t=Math.max(0,Math.min(1,((day-m.start)/duration-.08)/.84))
+ // Short hops use narrower bursts; long journeys move for more of each slot.
+ const bursts=Math.max(2,Math.min(4,Math.ceil(distance/1.2)))
+ const active=Math.max(.22,Math.min(.56,distance/(duration*5)*2.25))
+ const dash=guardianDashProgress(t,bursts,active),u=dash.u
+ const bend=distance>.01?Math.min(.33,distance*.20):0
+ const speed=dash.moving?distance*(6*dash.phase*(1-dash.phase))/(active*.84*duration*5):0
+ const travel=distance*u+Math.abs(bend)*Math.sin(u*Math.PI)*.12
+ return {x:a.x+dx*u,z:a.z+dz*u+bend*Math.sin(u*Math.PI),u,
+  moving:dash.moving&&distance>.001,speed:distance>.001?speed:0,travel,dx,dz:dz+bend*Math.PI*Math.cos(u*Math.PI)}
 }
 function chaseAt(t,day){
  let {x,z}=funnelAt(t,day),dx=x-t.mx,dz=z-t.mz
@@ -162,8 +182,9 @@ function guardianHarvest(s,w,k,day){
  let players=s.players.filter(p=>p.k===k&&p.mode!=='flight'&&counts(w,p.id).land>0);
  if(!players.length)return;
  let landscape={...w.wildGrowth,...w.marks,...w.tiles};
- for(let j=0;j<6;j++){
- let t=day-1+(j+1)/6,at=guardianAt(m,k,t),before=guardianAt(m,k,t-.045);
+ let contacts=0
+ for(let j=0;j<12&&contacts<6;j++){
+ let t=day-1+(j+1)/12,at=guardianAt(m,k,t),before=guardianAt(m,k,t-.045);
  if(w.twister&&w.twister.end==null){at={...chaseAt(w.twister,t),u:.5};before=chaseAt(w.twister,t-.045)}
  let travel=Math.hypot(at.x-before.x,at.z-before.z);
  if(travel<.002)continue;
@@ -176,7 +197,7 @@ function guardianHarvest(s,w,k,day){
  if(!slots.length&&(!natural||!['grove','bloom'].includes(natural.kind)))continue;
  let p=tile?players.find(p=>p.id===tile.id):players[j%players.length];if(!p)continue;
  let resource=slots.length?'wood':'seed',gain=Math.max(0,Math.min(slots.length?2:1,500+500*Number(p.parts.includes('Cargo'))-(p.bag[resource]||0)));
- if(!gain)continue;
+ if(!gain)continue;contacts++
  if(slots.length){w.felled??={};w.felled[i]=(w.felled[i]||0)|(1<<slots[0])}
  if(!treeSlots(w,i,k,landscape).length){w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i];if(w.marks)delete w.marks[i];if(tile&&['grove','bloom'].includes(tile.kind)){tile.kind='plot';delete tile.growth;delete tile.track;delete tile.burrow}}
  p.bag[resource]+=gain;p.harvestPoints=(p.harvestPoints||0)+gain;p.yuzuHarvest=(p.yuzuHarvest||0)+gain;

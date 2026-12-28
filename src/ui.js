@@ -525,7 +525,6 @@ document.onclick=e=>{
  if(op==='bench'){benchmark=0;benchmarkStart=performance.now();tell('Measuring browser without drawing…');return}
  if(op==='storm'){previewEnd=performance.now()+18000;weather(performance.now(),true);tell('Storm preview • no ecosystem effects');return}
  if(op==='reduce'){reduce=!reduce;weather(performance.now(),true);render();return}
- if(op==='coatDetail'){const levels=['auto','low','medium','high','ultra'];coatDetail=levels[(levels.indexOf(coatDetail)+1)%5];localStorage.setItem('guardianDetail',coatDetail);render();return}
  if(op==='quality'){quality=quality===1?.7:1;resize();render();return}
  if(op==='speed'){sensitivity=sensitivity===.004?.002:.004;render();return}
  send(op,{...(op==='walk'?walkArgs(selected):{i:selected}),v:op==='swap'?into:v,r:op==='buy'?v:from,to:+v})

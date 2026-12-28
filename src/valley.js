@@ -603,7 +603,7 @@ function makeValley(){
  gl.uniform1f(uniforms.get(land).autumn,Math.max(0,1-7*Math.abs(season-.66)))
  gl.uniform1f(uniforms.get(land).snow,S.w?.aftermath?1:Math.max(0,1-8*Math.abs(season-.86)))
  gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
- let cat=catLocation();gl.uniform3f(gl.getUniformLocation(land,'catShade'),cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(gl.getUniformLocation(land,'yuzuContact'),cat?.x||0,cat?.z||0,cat&&cat.u>0&&cat.u<1?1:0)
+ let cat=catLocation();gl.uniform3f(gl.getUniformLocation(land,'catShade'),cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(gl.getUniformLocation(land,'yuzuContact'),cat?.x||0,cat?.z||0,cat?.moving?1:0)
  gl.uniform2f(gl.getUniformLocation(land,'dismantle'),cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
  gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
  let form=formationField(time);gl.uniform4f(gl.getUniformLocation(land,'forming'),form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(gl.getUniformLocation(land,'formBounds'),form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
