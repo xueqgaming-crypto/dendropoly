@@ -517,14 +517,19 @@ function drawGravityParcels(g,a,day,e){
   if(!inBounds(X,Z))continue
   const i=indexAt(X,Z),dx=X+.5-e.x,dz=Z+.5-e.z,d=Math.hypot(dx,dz)
   const t=easeTravel(clamp((e.radius+2-d)/2,0,1))
-  if(t<.04||S.w?.erased?.[i])continue
+  if(t<.04||d<e.radius-.85||S.w?.erased?.[i])continue
   const p=project(X+.5,Math.max(0,surfaceY(X+.5,Z+.5,P.k))+.02,Z+.5)
   if(!p||p[0]<-100||p[0]>W+100||p[1]<-80||p[1]>H+80)continue
   if(!map&&!canSee(X+.5,Math.max(0,surfaceY(X+.5,Z+.5,P.k))+.08,Z+.5))continue
   drawn++
-  const points=rim(i);if(points.some(q=>!q))continue
-  g.save();g.globalAlpha=t*.34;poly(g,points,'#291d24','#bc7755',Math.max(.6,t*1.6))
   const unit=map?scale():W*.66/Math.max(.35,p[2])
+  g.save()
+  // The active fracture front is broken ground, not a parcel outline.
+  const dust=clamp(unit*.68,6,110)
+  const veil=g.createRadialGradient(p[0],p[1],0,p[0],p[1],dust)
+  veil.addColorStop(0,'#562a24');veil.addColorStop(1,'#ae683700')
+  g.globalAlpha=t*.38
+  disk(g,p[0],p[1],dust,veil)
   for(let j=0;j<fxCount(3);j++){
    const k=i*17+j,phase=(day*.8+rand(k))%1,q=Math.atan2(dz,dx)+t*phase*2.8
    const rad=d*(1-t*phase*.32),x=e.x+cos(q)*rad,z=e.z+sin(q)*rad
@@ -742,18 +747,23 @@ function drawHorizonDistortion(g,now,target,gpu){
  try{c.drawImage(source,0,0,w,h);c.drawImage(canvas,0,0,w,h)}catch{return}
  const p=singularityHit||{x:W*.5,y:H*.5,r:Math.min(W,H)*.13}
  const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=fxCount(canvasResolution*quality<.8?16:28)
- g.save();g.beginPath();g.arc(p.x,p.y,reach,0,tau);g.clip();g.globalAlpha=.68*strength
+ // Sample concentric annuli so the image bends toward the actual horizon.
+ // Leave the bright photon ring and dark centre sharp.
+ const inner=p.r*.69
  for(let j=0;j<bands;j++){
-  const y=j*H/bands,bh=H/bands+1,dy=y+bh*.5-p.y
-  const f=Math.exp(-dy*dy/(reach*reach*.72)),shift=sin(now*.0027+j*.61)*strength*f*W*.032
-  const magnify=1+strength*f*.09
-  g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,bh*h/H),p.x+(0-p.x)*magnify+shift,y,W*magnify,bh)
+  const u=j/bands,r0=inner+(reach-inner)*u,r1=r0+(reach-inner)/bands
+  const bend=strength*(1-u)**2
+  const magnify=1+.17*bend
+  g.save();g.translate(p.x,p.y)
+  g.beginPath();g.arc(0,0,r1,0,tau);g.moveTo(r0,0);g.arc(0,0,r0,0,tau)
+  g.clip('evenodd')
+  g.globalAlpha=.66*strength*(1-u*u)
+  g.rotate(.055*bend)
+  g.drawImage(horizonCopy,-p.x*magnify,-p.y*magnify,W*magnify,H*magnify)
+  g.restore()
  }
- g.restore()
  g.save();const vignette=g.createRadialGradient(W*.5,H*.5,Math.min(W,H)*.15,W*.5,H*.5,Math.hypot(W,H)*.56)
  vignette.addColorStop(0,'#120b2200');vignette.addColorStop(1,'rgba(19,8,36,'+strength*.58+')');g.fillStyle=vignette;g.fillRect(0,0,W,H)
- // Sparse, restrained tearing that recovers continuously as the player leaves.
- if(strength>.23){g.globalAlpha=strength*.22;for(let j=0;j<fxCount(7);j++){let y=(rand(j+55)*H+now*.018)%H,dx=sin(now*.004+j)*W*.028*strength;g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,3),dx,y,W,4+strength*6)}}
  g.restore()
 }
 function singularityProximity(){
