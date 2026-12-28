@@ -20,7 +20,7 @@ let p=player(0,'owner'),s={day:1,players:[p],worlds:{0:w}}
 awaken(w,1,0)
 for(let [op,v] of [['buy'],['build','grove'],['stock','fungus'],['stock','worm'],['stock','oak']])act(s,p,{op,i:133,v,r:'wood'},0)
 assert.equal(groundCover(133,0,w.tiles,succession(w)),1)
-assert(groundCover(134,0,w.tiles,succession(w))>succession(w))
+assert.equal(groundCover(134,0,w.tiles,0),0,"Unenergized adjacent ground stays bare")
 advance(s,22)
 assert(succession(w)>.25&&visiting(w,9001))
 console.log('50 seeds · opening trees',trees,'vs',oldTrees,'· old saves, regrowth and returning visitors passed')

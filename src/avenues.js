@@ -14,9 +14,9 @@ function streets(i,t){
  }
  return paths
 }
-function roadGrade(){return P.era>=4?3:P.era>=3?2:P.era>=2?1:0}
+function roadGrade(t){return clamp((t?.developmentEra??plans[t?.kind]?.[1]??1)-1,0,3)}
 function trailPath(g,i,t,s){
- let level=roadGrade(),paved=level>0,wide=[.069,.085,.115,.134][level]
+ let level=roadGrade(t),paved=level>0,wide=[.069,.085,.115,.134][level]
  for(let [a,b,c,d] of streets(i,t)){
  let n=Math.ceil(Math.hypot(c-a,d-b)*16),v=c===a
  g.save();g.lineCap='round';g.lineJoin='round'
@@ -44,7 +44,7 @@ function trailPath(g,i,t,s){
  }
 }
 function streetMesh(i,t,k,tri,column){
- let level=roadGrade(),w=[.069,.085,.115,.134][level]*.5
+ let level=roadGrade(t),w=[.069,.085,.115,.134][level]*.5
  for(let [a,b,c,d] of streets(i,t)){
  let v=a===c,n=Math.ceil(Math.hypot(c-a,d-b)*(level?32:15))
  function point(u,lift,side){

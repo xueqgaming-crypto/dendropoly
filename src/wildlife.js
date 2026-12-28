@@ -25,7 +25,7 @@ function populate(){
  if(!sites.length&&!Object.keys(w.migration?.[type]||{}).length)continue
  let preferred=sites.indexOf(String(w.releases?.[type]))
  if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
- for(let j=0;j<Math.min(Math.floor(w.life[type]),72);j++){
+ for(let j=0;j<animalSpawnCount(w.life[type]);j++){
  let m=w.migration?.[type]?.[j],i=m?indexAt(m.x,m.z):+sites[j%sites.length];if(!validPlot(i))continue;let l=lot(i,P.k)
  residents.push({type,x:m?.x??l.x,z:m?.z??l.z,seed:50000+Object.keys(habitats).indexOf(type)*1000+j,site:i,ordinal:j,migration:m,born:m?.born})
  }

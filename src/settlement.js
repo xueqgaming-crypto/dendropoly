@@ -1,9 +1,9 @@
 // Local coordinates in parcel widths. Distinct profiles stay readable at map scale.
-function roofDetail(g,A,B,r,kind,floors){
+function roofDetail(g,A,B,r,kind,floors,tile){
  let y=-floors*.16
  g.save();g.translate(A,B);g.scale(r,r)
  let cap=(x,z,w,h,c)=>disk(g,x,z,w,c,h),path=(points,c)=>poly(g,points,c)
- let lit=P.era>=4?'#ffe390':'#c8e6da'
+ let lit=(tile?.developmentEra??plans[kind]?.[1]??1)>=4?'#ffe390':'#c8e6da'
  for(let j=0;j<floors;j++)for(let x of [-.16,-.08,0,.08,.16]){
  g.fillStyle=lit;g.fillRect(x,-j*.16-.079+x*x,.033,.045)
  }

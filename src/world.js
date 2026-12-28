@@ -110,6 +110,16 @@ function elevation(x,z,k,tiles){
  if(t.burrow)value-=t.burrow*.026*Math.exp(-((a-.15)**2+(b+.15)**2)*90)
  return y+(value-y)*edge*edge*(3-2*edge)
 }
+// One live animal stands for roughly five biomass units in the food web.
+// Keep the ecosystem's indices, unlocks and rare species intact while reducing
+// both authoritative migration agents and rendered animal spawns by about 80%.
+const ANIMAL_SPAWN_RATIO=.2,ANIMAL_PREVIOUS_CAP=72
+function animalSpawnCount(population){
+ const n=Math.max(0,Math.min(ANIMAL_PREVIOUS_CAP,Math.floor(Number(population)||0)))
+ return n?Math.max(1,Math.floor(n*ANIMAL_SPAWN_RATIO)):0
+}
+// Retain one nearby visitor of each type; the old valley seeded 23 visitors.
+function wildVisitorEnabled(id){return id===0||id===spawn[0]*4||id===spawn[0]*4+2||id===9001}
 function visitorType(id){
  if(!Number.isInteger(id))return null
  if(id===9001)return 'bear'
@@ -207,6 +217,10 @@ function canExpand(w,i,k){
  let x=tx(i),z=tz(i)
  return core(x,z)||[[1,0],[0,1],[-1,0],[0,-1]].some(([a,b])=>core(x+a,z+b)||w.tiles[indexAt(x+a,z+b)])
 }
+// A directed energy pulse may charter the exact dry parcel it hits, without a remote fallback.
+function canEnergize(w,i,k,id){
+ return validPlot(i)&&!w.tiles[i]&&lot(i,k).h>0&&!spawn.some((x,j)=>x===i&&j!==id)
+}
 function frontierCost(i,k){return [3,2,3,4][biome(i,k)]}
 
 // Shared by the council, simulation and server. Each row describes one era's exit.
@@ -229,17 +243,20 @@ function frontierDue(p,w,num){
  if(terrestrialPath(p))return terrestrialTier(p)>=(p.groundPromptAt??3)
  return !milestones(p,w,num).some(g=>!g[1])
 }
+function localRating(t){return clamp(Math.floor(t?.localLevel||0),0,6)}
+function canImprove(w,p,i){const t=w.tiles[i];return t?.id===p.id&&Object.hasOwn(plans,t.kind)&&!t.stripped&&!t.ash&&!t.yard&&!w.houses?.[i]&&t.excavation==null&&localRating(t)<6}
+function improveCost(t){return ['grove','bloom','trail','den'].includes(t.kind)?{seed:2}:{wood:2}}
 function developedDistrict(w,p){
- let sites=Object.entries(w.tiles).filter(([,t])=>t.id===p.id&&t.kind!=='plot'&&!t.stripped).map(([i])=>+i)
+ let sites=Object.entries(w.tiles).filter(([,t])=>t.id===p.id&&t.kind!=='plot'&&!t.stripped&&!t.ash).map(([i])=>+i)
  let xs=sites.map(tx),zs=sites.map(tz),span=sites.length?Math.max(Math.max(...xs)-Math.min(...xs)+1,Math.max(...zs)-Math.min(...zs)+1):0
- return {sites,count:sites.length,span}
+ return {sites,count:sites.length,work:sites.reduce((n,i)=>n+1+localRating(w.tiles[i]),0),span}
 }
 function milestones(p,w,num,e=p.era){
  let c=counts(w,p.id),b=p.bag,u=w.life
  let tests={residents:[p.pop>=3,'3 residents'],predator:[Math.max(u.cat,u.heron,u.cougar)>=1,'Bobcat, heron or cougar'],Drive:[p.parts.length===parts.length,'Spacecraft · '+shipCount(p)+'/48 stages'],worlds:[num>=e-5,(e-5)+' settled worlds']}
  let result=roadmap[e].map(v=>[v,...(tests[v]|| (plans[v]?[!!c[v],plans[v][0]]:[u[v]>=1,web[v][0]]))])
  if(p.k===0&&!p.launched&&regionalTarget(p,e)){
- let [n,d]=regionalTarget(p,e),district=developedDistrict(w,p),goal=['districts',district.count>=n&&district.span>=d,(terrestrialPath(p,e)?'Terrestrial expansion '+(terrestrialTier(p)+1)+' · ':'Regional network · ')+district.count+'/'+n+' developed parcels · '+district.span+'/'+d+' wide']
+ let [n]=regionalTarget(p,e),district=developedDistrict(w,p),goal=['districts',district.work>=n,(terrestrialPath(p,e)?'Terrestrial development '+(terrestrialTier(p)+1)+' · ':'Local development · ')+district.work+'/'+n+' development steps']
  if(e===6)result.unshift(goal);else result.push(goal)
  }
  if(e===1&&p.ecoOpening)result.unshift(['soilStart',!!p.ecoRestored,'Enrich depleted soil'],['fungus',u.fungus>=1,'Establish decomposers'],['worm',u.worm>=1,'Introduce earthworms']);
@@ -267,13 +284,8 @@ function groundCover(i,k,tiles,growth){
  if(growth>=1)return 1
  let t=tiles[i],x=tx(i),z=tz(i)
  if(t?.kind==='grove'||t?.kind==='bloom'||t?.kind==='pool')return 1
- let moisture=0
- for(let [u,v] of [[0,1],[0,-1],[1,0],[-1,0]]){
- let kind=tiles[indexAt(x+u,z+v)]?.kind
- if(kind==='pool'||kind==='grove'||kind==='bloom')moisture+=.145
- }
- let patch=Math.sin(x*.65+z*.34+valleySeed)+Math.cos(z*.75-x*.31)
- return clamp(growth+moisture+.16*patch*growth*(1-growth)+.115*(t?.seedCover||0),0,1)
+ // growth below one denotes a bare-start map. Only this parcel's own actions can add cover.
+ return clamp(.115*(t?.seedCover||0)+.12*(t?.growth||0),0,1)
 }
 function canopyCount(i,k,t,cover,random){
  if(t?.excavation!=null)return 0
@@ -284,6 +296,7 @@ function canopyCount(i,k,t,cover,random){
  return 1+Math.floor(6*cover)
 }
 function visiting(w,id){
+ if(!wildVisitorEnabled(id))return false
  if(!w?.bareStart)return true
  let b=w.life
  if(id===9001)return b.oak>=12
@@ -317,7 +330,7 @@ function standingSlots(w,i,count){
  return slots
 }
 function treeSlots(w,i,k,tiles){
- let cover=groundCover(i,k,tiles,succession(w))
+ let cover=groundCover(i,k,tiles,w?.bareStart?0:1)
  return standingSlots(w,i,canopyCount(i,k,tiles[i],cover,rand(i*100+k*99+3)))
 }
 function remainingTrees(w,i,count){
@@ -327,7 +340,7 @@ function remainingTrees(w,i,count){
  return Math.max(0,count-(w?.windfall?.[i]?.loss||0)-(w?.picked?.[i]?.loss||0))
 }
 function localTrees(w,i,k){
- let tiles={...w.wildGrowth,...w.marks,...w.tiles},cover=groundCover(i,k,tiles,succession(w))
+ let tiles={...w.wildGrowth,...w.marks,...w.tiles},cover=groundCover(i,k,tiles,w?.bareStart?0:1)
  return remainingTrees(w,i,canopyCount(i,k,tiles[i],cover,rand(i*100+k*99+3)))
 }
 function harvestPlan(w,i,k){
@@ -416,10 +429,10 @@ function termitePosition(a,j,time,w){
 
 function ecologyGate(p,w,e=p.era){
  if(!w||p.k!==0||p.launched&&e>=7)return null;
+ let witness=p.ecologyWitness?.[e];if(witness&&witness.tier===terrestrialTier(p))return null;
  let required=e===1?['oak','rabbit']:e===2?['clover','deer','fish']:e===3?['bee','heron']:e===4?['oak','rabbit','fish']:['deer','fish','bee'];
  let missingSpecies=required.find(v=>(w.life[v]||0)<2);
  if(missingSpecies)return {species:missingSpecies,label:'Establish visible '+web[missingSpecies][0]+' populations'};
- let witness=p.ecologyWitness?.[e];
- if(!witness||witness.tier!==terrestrialTier(p))return {species:required.find(v=>['rabbit','deer','fish','heron','bee'].includes(v)),label:'Observe and confirm living habitats before advancing'};
+ return {species:required.find(v=>['rabbit','deer','fish','heron','bee'].includes(v)),label:'Observe and confirm living habitats before advancing'};
  return null
 }

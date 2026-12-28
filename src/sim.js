@@ -9,7 +9,7 @@ function advance(s,steps){
  stepSingularity(s,w,k)
  if(w.compression&&!w.singularity&&s.time+(j+1)*5000-w.compression.last>3000){w.compression.mass=Math.max(0,w.compression.mass-12);if(!w.compression.mass)delete w.compression}
  for(let t of Object.values(w.tiles))c[t.kind]=(c[t.kind]||0)+1
- let natural={...c};for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
+ let natural={...c};for(let t of Object.values(w.tiles))if(['grove','pool','bloom','trail','den'].includes(t.kind)&&!t.stripped&&!t.ash)natural[t.kind]=(natural[t.kind]||0)+localRating(t)*.5;for(let [i,t] of Object.entries(w.wildGrowth||{}))if(!w.tiles[i]&&!w.marks?.[i]&&strain(w,+i)<4)natural[t.kind]=(natural[t.kind]||0)+.25
  let n=new Proxy(natural,{get:(o,i)=>o[i]||0}),summer=s.day%40>=10&&s.day%40<20
  let cycle=(s.day+k*7)%72
  w.storm=cycle>=14&&cycle<17
@@ -92,7 +92,7 @@ function requireThat(ok,msg){if(!ok)throw Error(msg)}
 // Reclamation and development share a small, persistent material reserve.
 function act(s,p,a,now){
  const w=s.worlds[p.k],charge=p.beamReserve??3,oldHarvest=p.harvest?.n||0
- const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','part','renew'].includes(a.op)?1:0
+ const cost=a.beam==='grow'&&!a.quickGuide&&['buy','build','improve','part','renew'].includes(a.op)?1:0
  if(cost)requireThat(charge>=cost,'LT · harvest fresh terrain or salvage a structure to replenish development')
  if(a.beam==='grow'&&!a.quickGuide&&a.op==='next')requireThat(p.beamHarvestEra===p.era,'LT · reclaim some material before advancing this era')
  const productive=a.op==='harvest'&&w&&validPlot(a.i)&&(!!a.animal||harvestPlan(w,a.i,p.k).stress<4||!!salvageSite(w,a.i,p.id))
@@ -152,7 +152,7 @@ function actCore(s,p,a,now){
  let u=w?.unity;check(u&&u.owner===p.id&&!w.singularity&&['map','surface'].includes(m),'No active Unity project');
  let site=unityNext(w);check(site!=null&&i===site,'Follow the next highlighted geometry');
  let old=w.tiles[site];check(!old||old.id===p.id,'Site belongs to another steward');check(!w.houses?.[site]&&!old?.yard,'Site obstructed');
- pay(unityCost(u.nodes.length));w.tiles[site]={id:p.id,kind:'tower',unity:true,built:s.day};
+ pay(unityCost(u.nodes.length));w.tiles[site]={id:p.id,kind:'tower',unity:true,built:s.day,developmentEra:p.era};
  u.nodes.push(site);u.mass+=u.nodes.length===1?16:7;
  if(u.nodes.length===unityOffsets.length)w.singularity={duration:72,center:u.center,start:s.day,radius:0,mass:u.mass,consumed:0};
  return
@@ -161,7 +161,7 @@ function actCore(s,p,a,now){
  if(op==='soilStart'){
  check(w&&p.ecoOpening&&!p.ecoRestored&&['map','surface'].includes(m),'Soil already restored');
  check(c.land===0||p.era===1,'Opening already complete');
- if(!c.land){let site=spawn[p.id];check(!w.tiles[site],'Starting parcel occupied');w.tiles[site]={id:p.id,kind:'plot'};}
+ if(!c.land){let site=a.beam==='grow'&&validPlot(i)?i:spawn[p.id];check(canEnergize(w,site,p.k,p.id),'Choose an unused dry parcel');w.tiles[site]={id:p.id,kind:'plot',developmentEra:p.era};}
  w.soil=Math.max(55,w.soil+20);w.clean=Math.max(45,w.clean);w.litter+=12;p.ecoRestored=true;
  credit(p,{wood:12,food:8,seed:10,water:4});return
  }
@@ -236,7 +236,7 @@ function actCore(s,p,a,now){
  check(m==='map'&&w&&validPlot(i)&&Number.isFinite(x)&&Number.isFinite(z)&&indexAt(x,z)===i,'Drop inside the valley')
  check(acceptsAnimal(v,x,z,p.k,{...w.marks,...w.tiles}),'Choose compatible habitat')
  if(wildId!=null)check(p.k===0&&visitorType(wildId)===v&&visiting(w,wildId)&&!w.miso.away?.[wildId],'Visitor has moved')
- else check(typeof v==='string'&&Object.hasOwn(web,v)&&Number.isInteger(ordinal)&&ordinal>=0&&ordinal<Math.min(72,Math.floor(w.life[v])),'Animal unavailable')
+ else check(typeof v==='string'&&Object.hasOwn(web,v)&&Number.isInteger(ordinal)&&ordinal>=0&&ordinal<animalSpawnCount(w.life[v]),'Animal unavailable')
  let key=wildId!=null?'wild'+wildId:v+ordinal
  w.moves??={};w.moves[key]={x,z,at:now}
  return
@@ -253,7 +253,7 @@ function actCore(s,p,a,now){
  check(p.k===0&&visitorType(wildId)===type&&visiting(w,wildId)&&!w.miso?.away?.[wildId],'Animal is no longer available')
  w.miso??={};w.miso.away??={};w.miso.away[wildId]=s.day+12
  }else{
- let old=Math.floor(w.life[type]||0),last=Math.min(old,72)-1
+ let old=Math.floor(w.life[type]||0),last=animalSpawnCount(old)-1
  check(Number.isInteger(ordinal)&&ordinal>=0&&ordinal<=last,'Animal is no longer available')
  // Remove precisely this tracked animal. Compact the simulated slots without leaving its former position occupied.
  for(let table of [w.moves,w.migration?.[type]]){
@@ -311,7 +311,7 @@ function actCore(s,p,a,now){
  t.kind='plot';delete t.rebuildKind;delete t.stripped;delete t.built
  }
  if(h){delete w.houses[i];w.tiles[i]={...h.prior,id:p.id,kind:'plot'};delete w.tiles[i].yard;delete w.tiles[i].flat;delete w.tiles[i].grade}
- let cleared=w.tiles[i];if(cleared){delete cleared.fort;delete cleared.growth;delete cleared.seedCover;delete cleared.track;delete cleared.burrow;delete cleared.unity;delete cleared.mined}
+ let cleared=w.tiles[i];if(cleared){delete cleared.fort;delete cleared.growth;delete cleared.localLevel;delete cleared.seedCover;delete cleared.track;delete cleared.burrow;delete cleared.unity;delete cleared.mined}
  w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i];if(w.windfall)delete w.windfall[i];
  for(let key in gains)b[key]+=gains[key]
  w.picked??={}
@@ -328,7 +328,7 @@ function actCore(s,p,a,now){
  check(Math.hypot(l.x-p.pos[0],l.z-p.pos[2])<1.95,'Walk closer')
  check(['wood','food'].includes(r),'Offer wood or food')
  pay({[r]:frontierCost(i,p.k)});p.focus=i
- w.tiles[i]={...w.marks[i],kind:w.marks[i]?.kind||'plot',id:p.id}
+ w.tiles[i]={...w.marks[i],kind:w.marks[i]?.kind||'plot',id:p.id,developmentEra:p.era}
  delete w.marks[i];return
  }
  if(op==='move'){
@@ -353,9 +353,9 @@ function actCore(s,p,a,now){
  p.mode='map';return}
  if(op==='return'&&(c?.land||!p.k)){p.focus=indexAt(p.pos[0],p.pos[2]);p.weapon=null;p.mode='map';return}
  }
- if(op==='fly'&&m!=='flight'){if(!p.launched&&p.k===0){let d=developedDistrict(w,p);check(d.count>=48&&d.span>=18,'Build a wider regional network before departure');check(p.spaceChoice==='accepted','Choose to pursue the technological frontier')}check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
- check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
- if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
+ if(op==='fly'&&m!=='flight'){if(!p.launched&&p.k===0){let d=developedDistrict(w,p);check(p.era>=7||d.work>=48,'Complete 48 local development steps before departure');check(p.spaceChoice==='accepted','Choose to pursue the technological frontier')}check(p.parts.length===parts.length||p.launched||p.k!==0||p.era>=7&&p.parts.includes('Drive'),'Complete all 8 modules at the dock');check(p.parts.includes('Drive'),'Drive required');pay({power:p.parts.includes('Battery')?1:3});p.launched=true;p.mode='flight';p.pos=[0,0,0];p.last=now;return}
+ check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&canEnergize(w,i,p.k,p.id))||(m==='surface'&&w&&c.land&&['stock','buy','build','improve','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
+ if(a.beam==='grow'&&m==='surface'&&['buy','build','improve','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
  check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i),'Aim at suitable habitat')
  access()
@@ -431,13 +431,19 @@ function actCore(s,p,a,now){
  if(v==='fungus')w.litter+=12
  break}
  case 'buy':{
- let l=tile();check((i===spawn[p.id]||canExpand(w,i,p.k)||(['surface','map'].includes(m)&&a.beam==='grow'&&c.land>0))&&!t&&l.h>0&&!spawn.some((x,j)=>x===i&&j!==p.id),'Water, reserved or occupied')
+ let l=tile();check(canEnergize(w,i,p.k,p.id)&&(i===spawn[p.id]||canExpand(w,i,p.k)||(['surface','map'].includes(m)&&a.beam==='grow')),'Water, reserved or occupied')
  check(['wood','seed','food'].includes(r),'Invalid offer')
  let price=Math.ceil(l.cost*(r==='food'?.65:r==='seed'?1.25:1))
  pay({[r]:price})
- w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot'};delete w.marks[i];break}
+ w.tiles[i]={...w.marks[i],id:p.id,kind:w.marks[i]?.kind||'plot',developmentEra:p.era};delete w.marks[i];break}
  case 'build':{
- tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;delete t.ash;if(v==='grove'&&w.felled)delete w.felled[i];if(w.erased)delete w.erased[i];t.kind=v;t.built=s.day;break}
+ tile();access();if(a.guided)check(t.kind==='plot','Parcel changed. Review your plan.');let plan=Object.hasOwn(plans,v)&&plans[v];check(plan&&p.era>=plan[1]&&t.kind!==v,'Choose an unlocked project');check(t.excavation==null,'Restore excavated ground before building');pay(plan[2]);if(t.kind!=='plot')w.soil=Math.max(0,w.soil-4);if(v!=='pool')delete t.pond;delete t.stripped;delete t.rebuildKind;delete t.fort;delete t.ash;if(v==='grove'&&w.felled)delete w.felled[i];if(w.erased)delete w.erased[i];t.kind=v;t.built=s.day;t.developmentEra=p.era;delete t.localLevel;break}
+ case 'improve':{
+ tile();check(canImprove(w,p,i),'Aim at your intact developed parcel')
+ pay(improveCost(t));t.localLevel=localRating(t)+1;t.developmentEra=p.era;p.focus=i
+ if(['grove','bloom','trail','den','pool'].includes(t.kind)){t.seedCover=Math.min(8,(t.seedCover||0)+1);t.growth=Math.min(4,(t.growth||0)+1)}
+ w.soil=Math.min(100,w.soil+1);break
+ }
  case 'mine':{let l=tile();access();check(t.id===p.id&&!t.mined,'Select your own unmined land');t.mined=true;b.ore+=5+l.ore;w.clean=Math.max(0,w.clean-6);w.soil=Math.max(0,w.soil-5);break}
  case 'land':tile();check(q&&t?.id===p.id&&c.land>1&&!spawn.includes(i),'Keep a home parcel');t.id=q.id;break
  case 'swap':check(resources.includes(r)&&resources.includes(v)&&v!==r&&resources.indexOf(v)<Math.min(10,p.era+4),'Choose another unlocked resource');{let n=Math.max(1,Math.floor(5*quote(p,r)/quote(p,v)));pay({[r]:5});b[v]+=n}break
@@ -555,8 +561,13 @@ function releaseLife(w,p,a,v,i,old,end,now){
  }
  if(!acceptsAnimal(v,x,z,p.k,landscape)){x=tx(i)+.5;z=tz(i)+.5}
  w.moves??={}
- for(let n=0;n<Math.min(12,end-old);n++){
- let j=(old+n)%72,point=null
+ // Summoning still establishes the full biomass, but makes a smaller live
+ // group at the exact contact. At population cap, bring a representative
+ // back to the targeted parcel rather than allocate more agents.
+ const before=animalSpawnCount(old),after=animalSpawnCount(end),births=Math.max(1,after-before)
+ if(!after)return
+ for(let n=0;n<births;n++){
+ let j=before<after?before+n:(Math.floor(old*ANIMAL_SPAWN_RATIO)+n)%after,point=null
  for(let k=0;k<15;k++){
  let angle=(n+k*.67)*2.399,r=.10+.23*Math.sqrt((n+1)/Math.max(1,end-old)),qx=clamp(x+Math.cos(angle)*r,tx(i)+.07,tx(i)+.93),qz=clamp(z+Math.sin(angle)*r,tz(i)+.07,tz(i)+.93)
  if(acceptsAnimal(v,qx,qz,p.k,landscape)){point={x:qx,z:qz};break}
@@ -619,7 +630,7 @@ function gravityAnimalLoss(s,w,k,a,x,z,radius){
   a.animalsConsumed=(a.animalsConsumed||0)+1
  }
  for(const type of species){
-  const count=Math.min(72,Math.floor(w.life[type]||0)),groups=w.migration?.[type],lost=[]
+  const count=animalSpawnCount(w.life[type]),groups=w.migration?.[type],lost=[]
   const habitat=type==='worm'?'grove':web[type][1]
   const landscape={...w.wildGrowth,...w.marks,...w.tiles}
   const sites=Object.keys(landscape).map(Number).filter(i=>landscape[i].kind===habitat&&!w.erased?.[i])

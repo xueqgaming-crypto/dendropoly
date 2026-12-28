@@ -37,13 +37,27 @@ function foodWeb(w,n,drought){
  w.health=Math.round((w.soil+w.clean+Math.min(100,22+6*diversity+2*n.trail-w.weeds))/3)
 }
 
+// Remove dead/legacy high-density tracks as soon as a save is read, not just
+// when a migration tick happens. Keep the population, buildings and items.
+function trimAnimalTracks(w){
+ let changed=false
+ for(const [type,groups] of Object.entries(w.migration||{})){
+  const limit=animalSpawnCount(w.life[type])
+  for(const j of Object.keys(groups))if(+j>=limit){delete groups[j];changed=true}
+ }
+ for(const key of Object.keys(w.moves||{})){
+  const wild=/^wild(\d+)$/.exec(key),animal=/^([a-z]+)(\d+)$/.exec(key)
+  if(wild?!wildVisitorEnabled(+wild[1]):animal&&Object.hasOwn(web,animal[1])&&+animal[2]>=animalSpawnCount(w.life[animal[1]])){delete w.moves[key];changed=true}
+ }
+ return changed
+}
  // Persistent dispersal groups represent growing populations without allocating a model for every animal.
 function disperseWildlife(w,k,day,at){
  const species=['worm','bee','flea','rabbit','deer','fish','heron','cat','cougar','bear']
  w.wildGrowth??={};w.migration??={}
  const tiles={...w.wildGrowth,...w.marks,...w.tiles}
  for(let type of species){
- let count=Math.min(72,Math.floor(w.life[type]||0)),hab=web[type][1],groups=w.migration[type]??={}
+ let count=animalSpawnCount(w.life[type]),hab=web[type][1],groups=w.migration[type]??={}
  w.migration[type]=groups
  let sites=Object.keys(tiles).map(Number).filter(i=>tiles[i].kind===hab||type==='worm'&&tiles[i].kind==='grove')
  let release=w.releases?.[type]
@@ -64,17 +78,10 @@ function disperseWildlife(w,k,day,at){
  }
  next??={x,z,angle:angle+2.4}
  groups[j]={...next,fromX:x,fromZ:z,at,releaseAt:old.releaseAt||0,born:old.born}
- // Seed dispersal, soil aeration and nutrient deposition create neutral wild habitats.
- let i=indexAt(next.x,next.z)
- if(!validPlot(i)||w.erased?.[i]||w.tiles[i]||w.marks?.[i]||spawn.includes(i)||strain(w,i)>=3)continue
- let zone=surfaceClass(next.x,next.z,k,tiles)
- if(zone!=='land')continue
- let kind=['deer','bear','worm','cougar'].includes(type)?'grove':['rabbit','bee','cat','heron'].includes(type)?'bloom':null
- if(!kind)continue
- let patch=w.wildGrowth[i]
- if(!patch){if(rand(seed+day*137)<.18){patch={kind,growth:0,wild:true,visits:1};w.wildGrowth[i]=patch;tiles[i]=patch}}
- else if(rand(seed+day*71)<.35){patch.visits=(patch.visits||0)+1;patch.growth=Math.min(4,Math.floor(patch.visits/3))}
+ // Wildlife can traverse untouched terrain, but it must not develop it. Existing
+ // natural patches remain intact; only a direct player action can make a new habitat.
  }
  for(let j of Object.keys(groups))if(+j>=count)delete groups[j]
  }
+ trimAnimalTracks(w)
 }

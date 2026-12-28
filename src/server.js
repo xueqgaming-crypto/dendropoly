@@ -21,7 +21,7 @@ export default {async fetch(req,env){
  let row=await db.prepare('SELECT * FROM saves WHERE code=?').bind(code).first()
  requireThat(row,'World unavailable')
  let s=JSON.parse(row.state),p=s.players.find(x=>x.key===a.key),changed=false
- for(let w of Object.values(s.worlds))w.life.bear??=0
+ for(let w of Object.values(s.worlds)){w.life.bear??=0;if(trimAnimalTracks(w))changed=true}
  valleySeed=s.seed||0
  if(!p&&a.op==='join'){
  requireThat(s.players.length<4,'Four seats already claimed. Reopen in your original browser.')
@@ -61,7 +61,7 @@ export default {async fetch(req,env){
  else error='State refreshed'
  }
  if(changed){
- for(let [k,w] of Object.entries(s.worlds))if(!w.miso)awaken(w,s.day,+k)
+ for(let [k,w] of Object.entries(s.worlds)){if(!w.miso)awaken(w,s.day,+k);trimAnimalTracks(w)}
  for(let x of s.players)if(x.ride!=null){let pilot=s.players[x.ride];Object.assign(x,{mode:pilot.mode,k:pilot.k,dest:pilot.dest,pos:pilot.pos,last:now});if(x.mode!=='flight')x.ride=null}
  let res=await db.prepare('UPDATE saves SET state=?, rev=rev+1 WHERE code=? AND rev=?').bind(JSON.stringify(s),code,row.rev).run()
  if(!res.meta.changes)continue

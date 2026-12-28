@@ -1,5 +1,5 @@
 function costText(cost){return Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')}
-function recommend({p,w,colonies,day,selected,projectCost}){
+function recommend({p,w,colonies,day,selected,projectCost,directed=false}){
  let e=p.era,b=p.bag,k=p.k,u=w?.life,c=w&&counts(w,p.id),own=Object.keys(w?.tiles||{}).map(Number).filter(i=>w.tiles[i].id===p.id)
  let step=(label,op,opts={},why='')=>({label,op,opts,why}),wait=label=>step(label,'wait')
  if(p.ride!=null)return wait('Your pilot controls the ship')
@@ -39,7 +39,7 @@ function recommend({p,w,colonies,day,selected,projectCost}){
  }
  }
  if(projectCost)return need(projectCost)??null
- function construct(v,spread=false){
+ function construct(v){
  // Favor connected sites and cluster related uses without moving existing buildings.
  let neighbors={pool:['grove'],bloom:['grove'],trail:['bloom','grove'],den:['grove','trail'],home:['trail','bloom'],lab:['home','bloom'],sun:['pool','lab'],mill:['sun'],tower:['lab','mill'],port:['mill','tower'],relay:['home','tower'],ark:['grove','lab'],cloud:['sun','pool'],nexus:['home','grove']}[v]||[]
  function fit(j){
@@ -53,22 +53,27 @@ function recommend({p,w,colonies,day,selected,projectCost}){
  return score+nearest*4-(links?9+Math.min(links,3)*2:0)
  }
  let center=own.length?[own.reduce((n,i)=>n+tx(i),0)/own.length,own.reduce((n,i)=>n+tz(i),0)/own.length]:[tx(spawn[p.id]),tz(spawn[p.id])]
- let reach=i=>Math.hypot(tx(i)-center[0],tz(i)-center[1]);let scoreSite=i=>fit(i)-(spread?reach(i)*9:0)
+ let reach=i=>Math.hypot(tx(i)-center[0],tz(i)-center[1]);let scoreSite=i=>fit(i)+reach(i)*3
  let i=own.filter(i=>w.tiles[i].kind==='plot'&&!w.houses?.[i]&&!w.tiles[i].yard).sort((a,b)=>scoreSite(a)-scoreSite(b))[0]
  let name=plans[v][0],cost=plans[v][2]
  if(Number.isInteger(selected)){
  let t=w.tiles[selected]
  if(t?.id===p.id&&t.kind==='plot'&&!w.houses?.[selected]&&!t.yard)return need(cost)||step('Build '+name,'build',{i:selected,v},costText(cost))
- if(t||!validPlot(selected)||lot(selected,k).h<=0||spawn.some((x,j)=>x===selected&&j!==p.id)||!(selected===spawn[p.id]||canExpand(w,selected,k)))return wait('Select an available dry parcel or your empty plot for '+name)
+ if(!canEnergize(w,selected,k,p.id)||!directed&&!(selected===spawn[p.id]||canExpand(w,selected,k)))return wait('Select an available dry parcel or your empty plot for '+name)
  let r=['seed','wood','food'].sort((x,y)=>b[y]-b[x])[0],price=Math.ceil(lot(selected,k).cost*({seed:1.25,wood:1,food:.65})[r])
  return need({[r]:price})||step('Claim land · −'+price+' '+r,'buy',{i:selected,r},'For '+name)
  }
  if(i!=null)return need(cost)||step('Build '+name,'build',{i,v},costText(cost))
  let home=own.find(j=>w.tiles[j].kind==='home')??own[0]??spawn[p.id],best=Infinity
- for(let j=0;j<(i==null?4446:324);j++){
+ // Keep auto-guide suggestions compact instead of searching the whole world and rewarding distance.
+ const nearby=new Set()
+ for(let a of own.length?own:[home])for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+   let x=tx(a)+dx,z=tz(a)+dz;if(inBounds(x,z))nearby.add(indexAt(x,z))
+ }
+ for(let j of nearby){
  if(!validPlot(j))continue
  if(!(j===spawn[p.id]&&!w.tiles[j]&&lot(j,k).h>0||canExpand(w,j,k))||w.marks[j]&&w.marks[j].kind!==v)continue
- let score=scoreSite(j)+Math.hypot(tx(j)-tx(home),tz(j)-tz(home))*(spread?0:3)+lot(j,k).cost-(w.marks[j]?4:0)
+ let score=scoreSite(j)+Math.hypot(tx(j)-tx(home),tz(j)-tz(home))*3+lot(j,k).cost-(w.marks[j]?4:0)
  if(!own.length&&j===spawn[p.id])score=-100
  if(score<best){best=score;i=j}
  }
@@ -103,7 +108,11 @@ function recommend({p,w,colonies,day,selected,projectCost}){
  let district=developedDistrict(w,p),target=regionalTarget(p,e),pool=['grove','pool','bloom','trail','den','home','lab','sun','mill','tower'].filter(k=>plans[k][1]<=e)
  let mix={grove:4,pool:3,bloom:4,trail:2,den:1,home:4,lab:2,sun:2,mill:1,tower:1}
  let project=pool.sort((a,b)=>(c[a]||0)/mix[a]-(c[b]||0)/mix[b]||plans[b][1]-plans[a][1])[0]
- let action=construct(project,true);return {...action,why:action.why+' · Regional network '+district.count+'/'+target[0]+' · '+district.span+'/'+target[1]+' wide'}
+ const improved=Number.isInteger(selected)?(canImprove(w,p,selected)?selected:null):district.sites.filter(i=>canImprove(w,p,i)).sort((a,b)=>localRating(w.tiles[a])-localRating(w.tiles[b])||Math.hypot(tx(a)-tx(p.focus??spawn[p.id]),tz(a)-tz(p.focus??spawn[p.id]))-Math.hypot(tx(b)-tx(p.focus??spawn[p.id]),tz(b)-tz(p.focus??spawn[p.id])))[0]
+ let action
+ if(improved!=null){let t=w.tiles[improved],cost=improveCost(t);action=need(cost)||step('Improve '+plans[t.kind][0]+' · '+(localRating(t)+1)+'/6','improve',{i:improved},costText(cost))}
+ else action=construct(project)
+ return {...action,why:action.why+' · Local development '+district.work+'/'+target[0]}
  }
  if(plans[v])return construct(v)
  if(web[v])return introduce(v)

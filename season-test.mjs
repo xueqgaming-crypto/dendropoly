@@ -17,9 +17,9 @@ p.bag.wood=1
 for(let j=0;j<24;j++)play('block',133,{cell:j+48,v:1})
 assert.throws(()=>play('block',133,{cell:72,v:1}),/wood/)
 play('return');w.life.fish=3
-assert.throws(()=>play('relocate',134,{v:'fish',ordinal:1,x:8.5,z:7.5}),/habitat/)
+assert.throws(()=>play('relocate',134,{v:'fish',ordinal:0,x:8.5,z:7.5}),/habitat/)
 w.tiles[134]={kind:'pool',id:0}
-play('relocate',134,{v:'fish',ordinal:1,x:8.5,z:7.5});assert.equal(w.moves.fish1.x,8.5)
+play('relocate',134,{v:'fish',ordinal:0,x:8.5,z:7.5});assert.equal(w.moves.fish0.x,8.5)
 w.tiles[135]={kind:'grove',id:0};w.life.deer=3;w.life.oak=12
 play('harvest',135);assert.equal(w.life.deer,2);assert.equal(w.picked[135].loss,3)
 w.tiles[136]={kind:'grove',id:0}

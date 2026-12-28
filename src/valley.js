@@ -331,7 +331,7 @@ function makeValley(){
  }
  let parcels=new Map(),geometryRevision=0
  function build(){
- let out=[],stems=[],k=P.k,growth=succession(S.w)
+ let out=[],stems=[],k=P.k,growth=S.w?.bareStart?0:1
  function vertex(p,c,m=0,u=0,v=0){out.push(p[0],p[1],p[2],c[0],c[1],c[2],u,v,m)}
  function tri(a,b,c,color,m=0){vertex(a,color,m);vertex(b,color,m);vertex(c,color,m)}
  function column(x,y,z,r1,r2,h,color,mat=0){
@@ -390,7 +390,7 @@ function makeValley(){
  let near=Math.hypot(x-pos[0],z-pos[2])<4.2,tuft=near&&stress<2?[Math.floor(pos[0]),Math.floor(pos[2])]:null
  // Cover includes neighboring moisture. Road endpoints depend on adjacent ownership.
  let signature=JSON.stringify([treeStage(t,1,stress),S.w?.windfall?.[i]?.loss,valleySeed,k,t,cover,trees,S.w?.felled?.[i],stress,!!S.w?.picked?.[i],
- !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade():0,t?streets(i,t):null,detail,near,far,tuft])
+ !!S.w?.aftermath,!!S.w?.erased?.[i],pool?growth:0,t?roadGrade(t):0,t?streets(i,t):null,detail,near,far,tuft])
  let part=parcels.get(key)
  if(part?.signature!==signature){
  changed=true

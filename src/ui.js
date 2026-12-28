@@ -1,5 +1,5 @@
 let lastMoves,lastPopulationDay=-1,lastPopulationLife='',lastPopulationMoves='';
-let S,P,lastSavedDay=-1,tab='Land',keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
+let S,P,lastSavedDay=-1,tab='Land',lifeGroup=-1,showControlDetails=false,keys={},drag,vy=0,busy=false,timer,from='wood',into='ore',sensitivity=.004
 // Original ambient woodland score: warm sustained piano chords, soft electric keys and optimistic harmony.
 function woodlandScore(){
  const rate=22050,beat=60/92,n=Math.round(rate*beat*96),mix=new Float32Array(n);
@@ -358,32 +358,42 @@ function render(){
  if(cinema)return watchUI()
  let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
  $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data · '+(P.harvestPoints||0)+' harvest pts'
- let tabs=map?['Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']:['Explore','Crew','Rivalry','Settings']
+ // Keep the dock limited to the essential activities. The More page groups
+ // every secondary panel without removing its existing action or keyboard shortcut.
  let field=m==='surface'&&w&&c.land
- if(field)tabs=['Explore','Land','Build','Life','Yuzu','Trade','Era','Orbit','Crew','Rivalry','Settings']
- if(e<6){tabs=tabs.filter(x=>x!=='Orbit');if(tab==='Orbit')tab=map?'Land':'Explore'}
- nav.innerHTML=tabs.map(x=>btn(x==='Trade'?'Economy':x==='Era'?'Tech tree':x,'tab',x,tab===x?'active':'')).join('')
- let title=(a,x)=>'<small>'+a+'</small><h1>'+x+'</h1>',body='',bag='<hr><small>Inventory</small><p>'+resources.map(r=>r+' <b>'+b[r]+'</b>').join(' · ')+'</p>'
- if(tab==='Yuzu'){body=guardianMenu()}else if(tab==='Terrain'){
+ let tabs=map?['Land','Build','Life','Era','More']:field?['Explore','Land','Build','Life','Era','More']:['Explore','More']
+ let secondary=map||field?['Yuzu','Terrain','Trade',...(e>=6?['Orbit']:[]),'Crew','Rivalry','Settings']:['Crew','Rivalry','Settings']
+ if(e<6&&tab==='Orbit')tab=map?'Land':'Explore'
+ let dockNames={Land:'Develop',Era:'Progress',More:'More'}
+ nav.innerHTML=tabs.map(x=>btn(dockNames[x]||x,'tab',x,(tab===x||x==='More'&&secondary.includes(tab))?'active':'')).join('')
+  let title=(a,x)=>'<small>'+a+'</small><h1>'+x+'</h1>',body='',bag='<hr><small>Inventory</small><p>'+resources.map(r=>r+' <b>'+b[r]+'</b>').join(' · ')+'</p>'
+ if(tab==='More'){
+ let features={Yuzu:['Yuzu','Find the guardian and request a blessing'],Terrain:['Terrain tools','Shape ground and create wetlands'],Trade:['Economy','Resources, trades and workforce'],Orbit:['Fleet & orbit','Build and manage spacecraft'],Crew:['Multiplayer','Invite or cooperate with other stewards'],Rivalry:['Rivalry','Optional raids and defense'],Settings:['Settings & controls','Gamepad, graphics and help']}
+ body=title('World tools','More')+'<div class="more-list">'+secondary.map(x=>btn(features[x][0]+'<span>'+features[x][1]+'</span>','tab',x)).join('')+'</div>'
+ }else if(tab==='Yuzu'){body=guardianMenu()}else if(tab==='Terrain'){
  let y=surfaceY(l.x,l.z,k),can=t&&(t.id===id||S.crew[t.id]?.shared)
  body=title('Earthworks  /  '+sector(selected),'Shape the land')+'<p>Elevation '+(y*10).toFixed(1)+' m · '+b.wood+' wood</p>'
  if(!can)body+='<p>Choose a parcel you own or a teammate has shared.</p>'+btn('Land exchange','tab','Land','main')
  else body+='<p>Each change is saved for everyone. Work on open land, groves, meadows, wetlands or corridors.</p>'+btn('Raise hill · 1 wood','earth','raise','main')+btn('Lower ground · 1 wood','earth','lower')+btn('Level center · 1 wood','earth','level')+btn('Dig wetland pond · 4 wood','earth','pond')+btn('Restore natural elevation','earth','restore')+'<p>Digging a pond requires an empty parcel or wetland. Restoring elevation keeps the habitat.</p>'
  body+=btn('Back to land','tab','Land')
  }else if(tab==='Life'){
- body=btn('3D wildlife guide','guidebook','','main')+fieldPlate()+btn(labels?'Hide wildlife labels':'Show wildlife labels','wild')+btn('Find wildlife','find')+'<p>Drag animals to Yuzu or the feeding circle. A resident meal removes one population unit. Wild visitors return after 12 days. Resident deer wear trails into groves and rabbits scratch hollows in meadows.</p>'+title('Restoration  /  '+Object.values(w.life).filter(x=>x>=1).length+' of 13','Food web')+'<p>Stock the soil first. Build a grove and wetland, then introduce oak and algae. All stewards share these populations.</p><p>Litter '+~~w.litter+' · Soil '+~~w.soil+'% · Water '+~~w.clean+'%</p>'
- if(field)body=title('Field ecology · '+sector(selected),'Introduce life')+'<p>Release species in a suitable habitat. If this parcel is unsuitable, the nearest matching site is used. Each species needs a food source.</p>'+bag
- for(let [group,...arr] of lines){
- body+='<hr><small>'+group+'</small>'
+ let established=Object.values(w.life).filter(x=>x>=1).length
+ let suggested=recommend({...S,selected:undefined})?.opts?.v
+ let suggestedGroup=lines.findIndex(([, ...arr])=>arr.includes(suggested))
+ let group=lifeGroup<0?Math.max(0,suggestedGroup):clamp(lifeGroup,0,lines.length-1)
+ body=title('Ecology · '+established+' of '+Object.keys(web).length+' species','Life')+'<p>Choose a habitat to introduce, observe or feed its species.</p><div class="life-categories">'+lines.map(([name],j)=>btn(name,'lifeGroup',j,j===group?'active':'')).join('')+'</div>'
+ let [groupName,...arr]=lines[group]
+ body+='<h2>'+groupName+'</h2>'
  for(let v of arr){
  let [name,,,cost,res,desc]=web[v],x=w.life[v],need=missing(w,v)
- body+=x>=1?'<h2>'+name+' · '+Math.floor(x)+'</h2><progress max="45" value="'+x+'"></progress><p>'+desc+(need?' · Declining • '+need:'')+'</p>':need?'<p><b>'+name+'</b><br>'+need+'</p>':btn(name+'<span>'+desc+' · '+cost+' '+res+'</span>','stock',v,'main')
- if(field&&x>=1&&names[v])body+=btn('Look toward '+name,'observe',v)
- if(x>=1)body+=btn('Feed Yuzu · −1 '+name,'feed',v)
+ body+='<div class="species-card">'
+ body+=x>=1?'<h2>'+name+' · '+Math.floor(x)+'</h2><progress max="45" value="'+x+'"></progress><p>'+desc+(need?' · Declining: '+need:'')+'</p>':need?'<p><b>'+name+'</b><br>'+need+'</p>':btn('Introduce '+name+'<span>'+cost+' '+res+' · '+desc+'</span>','stock',v,'main')
+ if(field&&x>=1&&names[v])body+=btn('Observe '+name,'observe',v,'quiet')
+ if(x>=1)body+=btn('Feed Yuzu · 1 '+name,'feed',v,'quiet')
+ body+='</div>'
  }
- }
- body+='<p>Values are population or biomass indices. Food shortages and lost habitat can cause local extinction. Reintroduce a species once its support recovers.</p>'+bag
- }else if(tab==='Rivalry'){
+ body+='<div class="panel-tools">'+btn('3D wildlife guide','guidebook')+btn('Find wildlife','find')+btn(labels?'Hide labels':'Show labels','wild')+'</div><p>Soil '+~~w.soil+'% · Water '+~~w.clean+'% · Litter '+~~w.litter+'</p>'+bag
+  }else if(tab==='Rivalry'){
  let raid=w?.raids[id]
  body=title(P.coins+' credits','Rivalry')+'<p>Both players must opt in. Raids can destroy up to four projects. Your land stays yours. Earn credits every three days on owned land.</p>'+btn(P.rival?'Disable rivalry':'Enable rivalry','rival')+'<p>'+(P.notice||'')+'</p>'
  if(raid){
@@ -400,11 +410,11 @@ function render(){
  else if(w.houses?.[selected])body+='<p>Building plot · '+Object.keys(w.houses[selected].cells).length+' blocks</p>'+(t.id===id?btn('Enter workshop','homestead','','main')+btn('Release empty plot','releaseLot'):'')
  else body+=(t.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+btn('Choose a project →','tab','Build','main')+btn('Shape terrain ↗','tab','Terrain')+(t.mined?'':btn('Mine ore · −6 water quality','mine'))
  if(t?.track||t?.burrow)body+='<p>'+[t.track?'Deer trail · '+t.track+'/4':'',t.burrow?'Rabbit hollow · '+t.burrow+'/3':''].join(' ')+'</p>'
- body+=btn('Restore soil & species →','tab','Life')+(field?btn('Resume exploring','tab','Explore'):c.land||!P.k?btn('Walk here · '+sector(selected),'walk','', 'main'):'')+'<hr><small>Watershed  /  '+w.event+'</small><progress max="100" value="'+w.health+'"></progress><p>Soil '+~~w.soil+'% · Purity '+~~w.clean+'%<br>'+~~w.herd+' resident deer · '+~~w.cats+' bobcats · '+~~w.bees+' pollinators · '+~~w.weeds+' vines</p>'
+ body+=(field?btn('Resume exploring','tab','Explore'):c.land||!P.k?btn('Walk here · '+sector(selected),'walk','', 'main'):'')+btn('Restore soil & species →','tab','Life','quiet')+'<hr><small>Watershed  /  '+w.event+'</small><progress max="100" value="'+w.health+'"></progress><p>Soil '+~~w.soil+'% · Purity '+~~w.clean+'%<br>'+~~w.herd+' resident deer · '+~~w.cats+' bobcats · '+~~w.bees+' pollinators · '+~~w.weeds+' vines</p>'
  }else if(tab==='Build'){
- body=(t?.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+btn('Stock the food web →','tab','Life','main')+title('Construction  /  Era '+e,'Habitat works')+'<p>'+(t?'Building here replaces the current use.':'Select and charter a parcel in Land.')+'</p>'+Object.entries(plans).filter(([,a])=>a[1]<=e).map(([v,[name,,cost,desc]])=>btn(name+'<span>'+Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')+' / '+desc+'</span>','build',v,t?.kind===v?'active':'')).join('')+bag
+ body=title('Construction · Era '+e,'Build')+(t?.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+'<p>'+(t?'Building here replaces the current use.':'Select and charter a parcel in Land.')+'</p>'+Object.entries(plans).filter(([,a])=>a[1]<=e).map(([v,[name,,cost,desc]])=>btn(name+'<span>'+Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')+' / '+desc+'</span>','build',v,t?.kind===v?'active':'')).join('')+bag
  }else if(tab==='Trade'){
- body=economy()+title('Valley council','Barter')+'<p>Scarce goods earn more. Rates change with your stores.</p>Give 5 <select id="from">'+options(resources,from)+'</select><p>Receive '+Math.max(1,Math.floor(5*quote(P,from)/quote(P,into)))+' <select id="into">'+options(resources.slice(0,e+4),into)+'</select></p>'+btn('Confirm trade','swap','','main')+btn('Forage · +3 food, wood, seed','forage')+bag
+ body=title('Economy','Trade resources')+'<p>Scarce goods earn more. Rates change with your stores.</p>Give 5 <select id="from">'+options(resources,from)+'</select><p>Receive '+Math.max(1,Math.floor(5*quote(P,from)/quote(P,into)))+' <select id="into">'+options(resources.slice(0,e+4),into)+'</select></p>'+btn('Confirm trade','swap','','main')+btn('Forage · +3 food, wood, seed','forage')+'<hr>'+economy()
  }else if(tab==='Era'){
  body=techTree()
  }else if(tab==='Orbit'){
@@ -415,14 +425,15 @@ function render(){
  body+='<p>Choose the gift resource in Economy.</p><a href="?new" target="_blank">Start another world</a>'+(localStorage.previous&&/^[a-f0-9-]{36}$/.test(localStorage.previous)?'<p><a href="?world='+localStorage.previous+'">Previous world</a></p>':'')
  body+=crewCards()
  }else if(tab==='Settings'){
- body=mappingUI()+title('Field guide','Controls')+'<p>Left-click to develop; hold left-click for development beam. Hold right-click to harvest. Hold Q for foundational life or E for wildlife. Hold V to excavate open owned terrain; connected channels admit river water. Middle-drag to pan. Shift-click to inspect land. Alt-right-click sets a waypoint; Shift-right-click clears it. Click a spot and choose Walk here, or scroll in over it to walk, out to see the valley and all 32 planets. Shift + wheel zooms only the valley. Click a parcel to inspect it. Follow Tech tree for goals. The split square shows soil fertility from orange to green.</p><p>Move mouse to look. Click for continuous turning. Esc releases. WASD to move, Shift to sprint, Space to jump. Arrow keys steer.</p>'+btn('Preview storm · 18 s','storm')+btn('Reduced weather effects · '+(reduce?'On':'Off'),'reduce')+btn('Resolution · '+Math.round(quality*100)+'%','quality')+btn('Look speed · '+(sensitivity*1000),'speed')+'<h2>Controller</h2><p>Press any button. LB/RB summon foundation organisms and wildlife in first person; switch tabs on the map · D-pad menus and choices · A select · B back · View header · Start zoom in/out · Hold Start to pause. Left stick moves the map cursor or your character. A clicks the cursor target; D-pad switches to menu focus. L3 toggles the map cursor. Right stick rotates and zooms (including planetary view) or aims. X build or jump · Y switch Harvest / Dematerialize · L3 sprint · LT use selected beam · RT development beam · LB summon plants, fungi and small organisms · RB summon wildlife (in first person; existing workshop and rivalry controls remain).</p><p id="meter">'+metrics()+'</p>'+btn('Test browser baseline · 3 s','bench')+'<p>Pauses drawing for three seconds to measure the browser frame limit. The world keeps running.</p>'+bag
- }else if(m==='flight'){
+ body=title('Game preferences','Settings')+btn(guide?'Hide next-step guide':'Show next-step guide','toggleGuide')+btn('Reduced weather effects · '+(reduce?'On':'Off'),'reduce')+btn('Resolution · '+Math.round(quality*100)+'%','quality')+btn('Look speed · '+(sensitivity*1000),'speed')+'<hr>'+mappingUI()+'<h2>How to play</h2><div class="controls-grid"><b>Develop</b><span>Left click / RT</span><b>Harvest</b><span>Right click / LT</span><b>Life</b><span>Q / LB · E / RB</span><b>Tools</b><span>V / Y</span><b>Move</b><span>WASD / Left stick</span><b>Look</b><span>Mouse / Right stick</span><b>Sprint</b><span>Shift / L3</span><b>Jump</b><span>Space / X</span><b>Hide HUD</b><span>H / Select</span><b>Menu</b><span>Esc / Hold Start</span></div>'+btn(showControlDetails?'Hide detailed controls':'Detailed controls & performance','controlDetails','','quiet')
+ if(showControlDetails)body+='<p>Hold left click or RT for the development beam; hold right click or LT to harvest. Q/LB introduces foundational life, E/RB wildlife. V or Y switches tools. Middle-drag pans; Alt+left-drag rotates/tilts. Shift-click selects land; Alt-right-click sets a waypoint and Shift-right-click clears it. Scroll in to walk and out to see the valley and planets; Shift+wheel zooms only the valley.</p><p>Move mouse to look; Esc releases. Arrow keys steer. Controller: D-pad menu focus, A confirm, B back, Start changes map / walking view; L3 toggles map cursor or sprint; RS rotates/zooms or aims, hold R3 to tilt.</p>'+btn('Preview storm · 18 s','storm')+'<p id="meter">'+metrics()+'</p>'+btn('Test browser baseline · 3 s','bench')+'<p>Pauses drawing for three seconds; the world keeps running.</p>'
+  }else if(m==='flight'){
  body=title('Cockpit  /  '+b.power+' power','In transit')+(P.ride!=null?btn('Exit to surface','leave'):'<select id="dest">'+Array.from({length:e>=8?32:4},(_,j)=>'<option value="'+j+'" '+(P.dest===j?'selected':'')+'>'+planet(j).name+(S.colonies.includes(j)?' • Home':'')+'</option>').join('')+'</select><p>Move mouse to steer. W thrusts toward the crosshair. Esc releases.</p>'+btn('Assisted approach · 2 power','auto')+btn('Land within 12 km','land','','main'))
  }else{
  if(buildMode)body=buildingMenu();else body=title(P.k?'Surface  /  O₂ '+~~P.air+'%':'Surface  /  '+regions[biome(indexAt(pos[0],pos[2]),k)][0],world.name)+'<p>'+world.g.toFixed(2)+' g · '+world.species+' · '+b.sample+' samples<br>Move mouse to look · Scroll out for valley and planets · WASD to move · Hold right-click to harvest · Left-click develop · Q plants · E wildlife · V excavate · M to track Yuzu · Esc releases</p>'+ (field?btn('Manage in first person · Tab','field','Land','main')+btn('Introduce life · L','field','Life'):'')+btn('Scan & collect','scan')+(w?btn('Harvest · G','gatherHere'):'')+(field?btn('Expand territory','claimHere'):'')+(myPlot()?btn('Build mode · B','builder'):'')+(w?.miso?btn(trackCat?'Stop tracking Yuzu':'Track Yuzu · M','trackCat'):'')+(c?.land||!P.k?btn('Return to map','return'):btn('Found colony · scan first','settle'))+(e>=6?btn('Return to orbit','fly'):'')+(P.k&&!S.w?.raids[id]?btn('Emergency return home','rescue'):'')
  }
  if(field&&['Land','Terrain','Life','Build','Yuzu'].includes(tab))body=fieldSelect()+body
- if((map&&['Land','Build','Life','Orbit'].includes(tab)||!map&&tab==='Explore'&&!buildMode&&!P.weapon&&(!field||P.era>=7))&&guide)body=agenda()+body
+ if(((map||field)&&['Land','Build','Life','Orbit'].includes(tab)||m==='surface'&&tab==='Explore'&&!buildMode&&!P.weapon)&&guide)body=agenda()+body
  if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
  if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
@@ -433,16 +444,16 @@ function render(){
  }
  if(w.aftermath)body='<div class="agenda"><h2>Age of Ash and Ice</h2><p>Rebuild your civilization on the frozen remains. '+(w.aftermath.fireUntil>S.day?'Firestorm active — shelter your settlements.':'Firestorms recur across the tundra.')+'</p></div>'+body;
  }
- if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis)body='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main')+body;
- if(!interiorRoom&&enterableBuilding(selected))body=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main')+body;
- let gate=ecologyGate(P,w);if(gate){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
- if(w&&c?.land)body='<div class="agenda"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>'+body;
+ if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis&&['Land','Era','Explore'].includes(tab)&&(!guide||tab==='Era'||P.era<2))body+='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main');
+ if(!interiorRoom&&['Land','Build','Explore'].includes(tab)&&enterableBuilding(selected))body+=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main');
+ let gate=ecologyGate(P,w);if(gate&&(!guide||tab==='Era')&&['Land','Build','Era','Explore','Life'].includes(tab)){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
+ if(w&&c?.land&&['Land','Terrain'].includes(tab))body+='<div class="tool-choice"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>';
  if(w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
   let project=unityPanel(w)
-  if(project)body=project+body
+  if(project)body=unityStep()?project+body:body+project
  }
  if(tab==='Land')body+=harvestButton(selected)
- if(tab==='Settings')body=btn(guide?'Hide campaign guide':'Show campaign guide','toggleGuide')+body
+ if(secondary.includes(tab))body=btn('← More','tab','More','quiet')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
 }
 document.onchange=e=>{let el=e.target;el.blur();if(el.id==='parcel'){walkPoint=null;selected=+el.value;render();return}if(el.id==='dest')send('aim',{i:+el.value});else{if(el.id==='from')from=el.value;else into=el.value;render()}}
@@ -486,6 +497,9 @@ document.onclick=e=>{
  if(['singularityObserve','singularityRebirth','singularityTundra'].includes(op))return send(op,{})
  if(op==='spaceDecision')return openSpaceDecision()
  if(op==='toggleGuide'){guide=!guide;render();return}
+ if(op==='toggleJournal'){showJournalHistory=!showJournalHistory;render();return}
+ if(op==='lifeGroup'){lifeGroup=clamp(Number(v),0,lines.length-1);render();return}
+ if(op==='controlDetails'){showControlDetails=!showControlDetails;render();return}
  if(op==='build'&&S.w.tiles[selected]&&S.w.tiles[selected].kind!=='plot'){
  let key=[P.k,selected,S.w.tiles[selected].kind,v].join()
  if(replaceKey!==key||Date.now()>replaceUntil){replaceKey=key;replaceUntil=Date.now()+5000;tell('Replace '+plans[S.w.tiles[selected].kind][0]+'? Press again within 5 seconds.');return}
@@ -498,7 +512,7 @@ document.onclick=e=>{
  if(op==='claimHere'){takeOffer();return}
  if(op==='field'){fieldPanel(v);return}
  if(op==='observe'){findResident(v);return}
- if(op==='tab'){if(!['Orbit','Settings'].includes(v))wide=0;if(P.mode==='surface'&&tab==='Explore'&&['Life','Build','Land'].includes(v))selected=parcelInSight();tab=v;panel.scrollTop=0;render();return}
+ if(op==='tab'){if(v==='Life'&&tab!=='Life')lifeGroup=-1;if(!['Orbit','Settings','More'].includes(v))wide=0;if(P.mode==='surface'&&tab==='Explore'&&['Life','Build','Land'].includes(v))selected=parcelInSight();tab=v;panel.scrollTop=0;render();return}
  if(op==='locate'){let a=catLocation();if(a){if(P.mode==='surface'){trackCat=true;facePoint(a.x,a.y+.38,a.z)}else{cx=a.x;cz=a.z;zoom=1.28;dirty=true}}return}
  if(op==='guest')return send('feed',{v:visitorType(+v),wildId:+v})
  if(op==='wild'){labels=!labels;render();return}
@@ -608,7 +622,7 @@ function previewValley(){
  document.body.className='choosing'
  $('stats').textContent='Verdant Reach  ·  New valley '+valleySeed
  $('live').textContent='Preview'
- panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p>Left-click to develop · Hold left-click for development beam<br>Hold right-click to harvest · Q plants · E wildlife · V excavate<br>Middle-drag to pan · Alt+left-drag to rotate/tilt · Alt+scroll to roll · Shift-click to select land · Shift-right-click clears waypoint<br>Scroll to zoom · Drag globe to spin · WASD to move · Esc for menu</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
+ panel.innerHTML='<small>Day 1 · Land stewardship</small><h1>A new valley</h1><div id="launchControls"><small>Keyboard & mouse</small><p><b>Develop:</b> left click · <b>Harvest:</b> hold right click<br><b>Life:</b> Q plants · E wildlife · <b>Tools:</b> V<br><b>Move:</b> WASD · <b>Zoom:</b> scroll · <b>Menu:</b> Esc</p><div id="controllerOption" hidden></div></div><p>A depleted valley. Enrich the soil, establish foundational organisms, then build connected woodland, meadow and wetland habitats.</p><p>Map '+valleySeed+' · 8 seeds · 8 wood · depleted soil</p><button class="main" id="begin">Begin civilization →</button><button id="reroll">Generate another map</button>'+(localStorage.recent?'<p><a href="/">Return to saved world</a></p>':'')
  controlsRevealTimer=setTimeout(()=>{let option=$('controllerOption');if(!choosing||!option)return;option.innerHTML='<details><summary style="cursor:pointer;font-weight:600">Controller controls (optional)</summary>'+controllerPlate()+'</details>';option.hidden=false},3000)
  $('reroll').onclick=previewValley
  $('begin').onclick=()=>{

@@ -32,3 +32,56 @@ dialog button{margin:3px 4px 3px 0;font-size:13px}
 }
 aside button.salvage{background:#904923;color:#fff7df;text-align:center}
 .scientist{margin:15px 0 20px}.scientist div{aspect-ratio:1;background-image:url(/portraits);background-size:200% 200%;border-radius:12px;box-shadow:inset 0 0 0 1px #4d332540}.scientist h2{margin-top:8px;font:19px Georgia}
+
+/* Core navigation and guide: one obvious action, with detail only when needed. */
+#dock{gap:4px}
+#dock button{min-width:74px;text-align:center;padding:10px 12px;border-radius:11px}
+#dock button.active{background:#d5edac;color:#173b30;font-weight:750}
+#dock button:last-child{border-left:1px solid #ffffff20}
+#panel{scrollbar-width:thin}
+#panel .next-step{background:linear-gradient(145deg,#dcebd4,#edf2e6);border:1px solid #b9cfa7;border-radius:13px;padding:12px;box-shadow:0 1px 3px #2345250b}
+#panel .next-step .step-meta{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#panel .next-step .step-meta small{font-size:10px;line-height:1.25;letter-spacing:.8px}
+#panel .next-step .step-meta span{font-size:11px;color:#4a6a51;font-variant-numeric:tabular-nums}
+#panel .next-step progress{height:6px;margin:8px 0 10px}
+#panel .step-kicker{color:#315640;display:block;margin:2px 0 5px;font-size:10px;letter-spacing:.8px}
+#panel .step-title{margin:4px 0;color:#183e35;font-size:16px}
+#panel .next-step .main{font-size:14px;font-weight:700;min-height:45px;line-height:1.32;text-align:center;margin:0 0 2px;background:#225a46;box-shadow:0 2px 4px #214d3026}
+#panel .next-step .main:hover,#panel .next-step .main:focus-visible{background:#327754;color:white}
+#panel .step-note,#panel .step-location{margin:5px 0;font-size:12px;line-height:1.35}
+#panel button.quiet{background:transparent;border:1px solid #c9d5c0;color:#365d48;padding:8px 10px;font-size:12px;text-align:center}
+#panel button.quiet:hover,#panel button.quiet.active{background:#dcecc9}
+#panel .next-step button.quiet{border:none;font-size:12px;margin:3px 0 0;min-height:30px}
+#panel .more-list button{padding:13px 11px;margin:4px 0;background:#e8ede0;font-weight:700}
+#panel .more-list button span{margin:3px 0 0;color:#567264;font-size:11px;line-height:1.35}
+#panel .goal-list{display:grid;gap:6px;margin:10px 0}
+#panel .goal{display:flex;align-items:center;gap:8px;background:#f1f3e8;border-radius:6px;padding:7px;font-size:12px;line-height:1.3}
+#panel .goal span{font-size:16px;color:#5d7b59}
+#panel .goal.complete{color:#54745f;background:#e3ecd9}
+#panel .life-categories{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:8px 0}
+#panel .life-categories button{font-size:12px;line-height:1.15;padding:9px 6px;text-align:center;margin:0}
+#panel .life-categories button.active{background:#b7d69c;color:#153a28}
+#panel .species-card{border:1px solid #dce1d2;border-radius:10px;margin:7px 0;padding:10px}
+#panel .species-card h2{margin:0 0 4px;font-size:13px}
+#panel .species-card p{margin:4px 0}
+#panel .species-card button{font-size:12px}
+#panel .panel-tools{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:10px 0}
+#panel .panel-tools button:first-child{grid-column:1/-1}
+#panel .panel-tools button{font-size:11px;text-align:center;margin:0;padding:7px 5px}
+#panel .controls-grid{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12px;padding:8px;background:#e9ede0;border-radius:9px;margin:8px 0}
+#panel .controls-grid span{color:#53705e}
+#panel .tool-choice{border-top:1px solid #d6dbcb;margin-top:14px;padding-top:12px}
+#intermission .pause-actions{display:grid;gap:8px;margin:18px 0}
+#intermission .pause-actions button{width:100%;margin:0;padding:13px;min-height:48px;font-size:15px}
+#intermission .pause-hint{text-align:center;font-size:12px}
+#intermission>.main{width:auto}
+#intermission .slot{display:flex;gap:5px;flex-wrap:wrap}
+#intermission .slot b,#intermission .slot p{width:100%}
+#intermission .slot button{flex:1;min-height:38px;margin:0}
+@media(max-width:740px),(pointer:coarse){
+ #dock{gap:2px;justify-content:flex-start}
+ #dock button{font-size:12px;min-width:0;flex:1;padding:10px 7px}
+ #panel .next-step{padding:10px}
+ #panel .next-step .main{min-height:44px}
+ #panel .life-categories button{min-height:44px}
+}

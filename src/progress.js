@@ -1,29 +1,41 @@
 let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
+let showJournalHistory=false
+// One clear guided action at a time; the journal contains the detailed checklist.
 function agenda(){
  if(unityStep())return ''
  advice=recommend({...S,selected:undefined})
+ if(!advice)return ''
  let {label,op,opts,why}=advice,e=P.era
- let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[]
- return '<div class="agenda"><small>'+(terrestrialPath(P)?'Terrestrial development · Stage '+(terrestrialTier(P)+1):'Era '+e+' / 10 · '+eras[e-1])+'</small><progress max="'+(goals.length||1)+'" value="'+goals.filter(x=>x[1]).length+'"></progress>'+
- (why?'<p>'+why+'</p>':'')+(['wait','done'].includes(op)?'<b>'+label+'</b>':btn(label+(['buy','build','mine'].includes(op)?' · '+sector(opts.i):''),'guide','','main'))+
- (tab==='Era'||P.mode==='flight'||!S.w||!counts(S.w,P.id).land&&P.mode==='surface'?'':btn('View tech tree →','tab','Era'))+'</div>'
+ let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[],done=goals.filter(x=>x[1]).length
+ let phase=terrestrialPath(P)?'Homeworld · Stage '+(terrestrialTier(P)+1):'Era '+e+' · '+eras[e-1]
+ let waiting=['wait','done'].includes(op)
+ return '<section class="agenda next-step" aria-label="Next development step"><div class="step-meta"><small>'+phase+'</small>'+(goals.length?'<span>'+done+'/'+goals.length+'</span>':'')+'</div>'+
+ (goals.length?'<progress max="'+goals.length+'" value="'+done+'" aria-label="Current goals completed"></progress>':'')+
+ '<small class="step-kicker">'+(op==='done'?'Complete':waiting?'Waiting for':'Next step')+'</small>'+
+ (waiting?'<h2 class="step-title">'+label+'</h2>':btn(label,'guide','','main'))+
+ (['buy','build','mine','improve'].includes(op)&&opts.i!=null?'<p class="step-location">Suggested parcel · '+sector(opts.i)+'</p>':'')+
+ (why?'<p class="step-note">'+why+'</p>':'')+
+ (tab==='Era'||P.mode==='flight'||!S.w||!counts(S.w,P.id).land&&P.mode==='surface'?'':btn('Goals & progress →','tab','Era','quiet'))+'</section>'
 }
 function techTree(){
- let s=btn('← Return to development','tab','Land','main')+agenda()+'<small>Civilization · '+P.pop+' people</small><h1>Valley journal</h1>'+fieldPlate()+'<p>Each era reveals new projects. Complete these goals to advance.</p>'
- let goals=milestones(P,S.w,S.colonies.length)
- if(terrestrialPath(P))s+='<h2>Homeworld development</h2><p>Completed regional stages: '+terrestrialTier(P)+'. Continue expanding at your own pace.</p>'+btn('Reconsider space exploration','spaceDecision')
- s+=goals.map(([v,ok,label])=>'<div class="goal">'+(ok?'✓ ':'○ ')+label+'</div>').join('')
- s+='<p>Current health '+S.w.health+'% · '+P.bag.data+' data · '+S.colonies.length+' world'+(S.colonies.length===1?'':'s')+'</p>'
- for(let j=1;j<=P.era;j++){
- let now=j===P.era
- s+='<div class="branch '+(now?'today':'')+'"><small>'+(j<P.era?'✓ ':now?'You are here · ':'')+'Era '+j+'</small><h2>'+eras[j-1]+'</h2>'
- for(let [key,[name,era,cost,desc]] of Object.entries(plans))if(era===j)s+='<p><b>'+name+'</b> · '+costText(cost)+'<br>'+desc+'</p>'
- s+='<p><b>'+(j===10?'Finish':'Advance')+'</b> · '+milestones(P,S.w,S.colonies.length,j).map(x=>x[2]).join(', ')+'</p>'
- if(j<10)s+='<p>Reward · '+costText(grants[j])+'</p>'
- if(j===6)s+='<p>Complete 8 modules at the dock. Each takes six stages, 3 alloy, 1 tech, 2 data and 1 power.</p>'
- s+='</div>'
+ let goals=milestones(P,S.w,S.colonies.length),done=goals.filter(x=>x[1]).length
+ let s=agenda()+'<small>Civilization · '+P.pop+' residents</small><h1>Progress</h1><p>'+done+' of '+goals.length+' goals complete</p>'
+ if(terrestrialPath(P))s+='<h2>Homeworld development</h2><p>Completed regional stages: '+terrestrialTier(P)+'.</p>'+btn('Reconsider space exploration','spaceDecision')
+ s+='<div class="goal-list">'+goals.map(([v,ok,label])=>'<div class="goal '+(ok?'complete':'pending')+'"><span aria-label="'+(ok?'Complete':'To do')+'">'+(ok?'✓':'○')+'</span>'+label+'</div>').join('')+'</div>'
+ s+='<p>Health '+S.w.health+'% · '+P.bag.data+' data · '+S.colonies.length+' world'+(S.colonies.length===1?'':'s')+'</p>'
+ const available=Object.entries(plans).filter(([,p])=>p[1]===P.era)
+ if(available.length)s+='<h2>New this era</h2>'+available.map(([,a])=>'<p><b>'+a[0]+'</b> · '+a[3]+'</p>').join('')
+ if(P.era<10)s+='<p>Next era reward · '+costText(grants[P.era])+'</p>'
+ if(P.era===6)s+='<p>Complete the eight spacecraft modules at the dock (six stages each).</p>'
+ if(P.era>1){
+  s+=btn(showJournalHistory?'Hide previous eras':'Previous eras →','toggleJournal','','quiet')
+  if(showJournalHistory)for(let j=P.era-1;j>=1;j--){
+   s+='<div class="branch"><small>✓ Era '+j+'</small><h2>'+eras[j-1]+'</h2>'
+   for(let [key,[name,era,cost,desc]] of Object.entries(plans))if(era===j)s+='<p><b>'+name+'</b> · '+costText(cost)+'<br>'+desc+'</p>'
+   s+='</div>'
+  }
  }
- return s
+ return s+btn('← Develop','tab',P.mode==='surface'?'Explore':'Land','quiet')
 }
 function economy(){
  let team=staffing(P)
@@ -49,7 +61,7 @@ function drainGuide(){
  if(['ecologyPrompt','genesisPrompt'].includes(a.op)){guideQueued=0;openProgressPrompt(a.op);return}
  if(a.op==='next'&&frontierDue(P,S.w,S.colonies.length)){guideQueued=0;openSpaceDecision();return}
  if(a.op==='tab'){tab=a.opts.v;render();guideQueued=0;return}
- if(['build','buy','mine'].includes(a.op)){
+ if(['build','buy','mine','improve'].includes(a.op)){
  selected=a.opts.i;dirty=true;watching=null
  }
  panel.scrollTop=0;padIndex=0
