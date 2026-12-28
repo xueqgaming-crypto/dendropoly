@@ -230,16 +230,32 @@ function aimedDevelopmentPoint(){
  if(desktopOwn&&desktopPoint&&document.elementFromPoint(...desktopPoint)===canvas)return surveyPoint(...desktopPoint)
  return mapBeamPoint()
 }
-function queueRT(now,point=aimedDevelopmentPoint()){if(busy||rtGuideBusy)return;rtQueue=1;rtQueuedAt=now;rtTarget=point;drainRT(now)}
+// Keep one short-lived tap while a sync or previous action is in flight.
+let rtController=false
+function queueRT(now,point=aimedDevelopmentPoint(),controller=false){
+ rtQueue=1;rtQueuedAt=now;rtTarget=point;rtController=controller
+ drainRT(now)
+}
 function drainRT(now){
- if(rtQueue&&now-rtQueuedAt>400)rtQueue=0;
+ if(rtQueue&&now-rtQueuedAt>750)rtQueue=0;
  if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
  let point=rtTarget;rtTarget=null
- const target=point?.i,w=S.w
+ const w=S.w
+ if(rtController){
+  const opening=P.ecoOpening&&!P.ecoRestored&&P.k===0
+  if(!validPlot(point?.i)||opening&&!canEnergize(w,point.i,P.k,P.id)){
+   const i=opening?spawn[P.id]:selected
+   if(validPlot(i)){
+    const x=tx(i)+.5,z=tz(i)+.5
+    point={i,x,z,y:Math.max(0,surfaceY(x,z,P.k))}
+   }
+  }
+ }
+ const target=point?.i
  let state={...S,p:P.k===0&&!counts(w,P.id).land?{...P,mode:'map'}:P}
  let unity=typeof unityStep==='function'?unityStep():null
  if(unity){
-  if(unity.op==='unityNode'&&target!==unity.opts.i){rtQueue=0;beamHint('Aim at the next highlighted Unity node',now);return}
+  if(!rtController&&unity.op==='unityNode'&&target!==unity.opts.i){rtQueue=0;beamHint('Aim at the next highlighted Unity node',now);return}
   if(typeof advanceUnity==='function'&&advanceUnity()){rtQueue=0;beamNext=now+300;return}
  }
  let a=recommend({...state,selected:validPlot(target)?target:undefined,directed:true})
@@ -841,7 +857,7 @@ function gamepad(dt,now,device){
  let rtOnly=buttons[7]&&!buttons[6]&&!buttons[4]&&!buttons[5],manual=!!(x||z||u||v||buttons[9]||buttons[10]||buttons[2]);if(!rtOnly||manual)clearExpansionAssist()
  let quickEligible=['surface','map'].includes(P.mode)&&!buildMode&&!P.weapon&&!wide&&!travel&&!choosing&&!menu.open&&!frontierDialog
  if(quickEligible&&rtOnly&&rtPressedAt===null)rtPressedAt=now
- if(!rtOnly&&rtPressedAt!==null){if(quickEligible&&!buttons[6]&&!buttons[4]&&!buttons[5]&&now-rtPressedAt<280)queueRT(now);rtPressedAt=null}
+ if(!rtOnly&&rtPressedAt!==null){if(quickEligible&&!buttons[6]&&!buttons[4]&&!buttons[5]&&now-rtPressedAt<280)queueRT(now,aimedDevelopmentPoint(),true);rtPressedAt=null}
  if(!quickEligible){rtPressedAt=null;rtQueue=0;rtPulse=null}
  let rtHeld=rtOnly&&rtPressedAt!==null&&now-rtPressedAt>=280
  if(quickEligible&&!rtOnly)drainRT(now)

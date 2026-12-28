@@ -75,10 +75,33 @@ function changeView(e){
  changingView=true;wheelLockUntil=performance.now()+700;send('walk',{...walkArgs(target.i),wheel:true})
 }
 function selectStar(e){
- let b=starHits.find(([x,y,r])=>Math.hypot(x-e.clientX,y-e.clientY)<r+8)
+ let b,best=Infinity
+ for(const hit of starHits){
+  const [x,y,r]=hit,d=Math.hypot(x-e.clientX,y-e.clientY)
+  if(d<r+8&&d<best){best=d;b=hit}
+ }
  if(!b)return
  focusWorld=b[3];tell(planet(focusWorld).name+' · '+(P.era<6?(focusWorld===0?'Home':'Distant world'):S.colonies.includes(focusWorld)?'Settled':focusWorld>3&&P.era<8?'Requires era 8':'Explore with a ship'))
 }
+// Seeded, separated points. Keep a clear landing zone around the home globe.
+function skyCatalogue(){
+ const sites=[]
+ for(let j=0;j<31;j++){
+  let chosen,score=-1
+  for(let trial=0;trial<24;trial++){
+   const seed=7100+(j*24+trial)*2
+   const angle=rand(seed)*2*Math.PI,radius=Math.sqrt(.042+.204*rand(seed+1))
+   const x=radius*Math.cos(angle),y=radius*Math.sin(angle)
+   let nearest=1
+   for(const q of sites)nearest=Math.min(nearest,(x-q.x)**2+(y-q.y)**2)
+   if(nearest>score){chosen={x,y,depth:rand(j+921)};score=nearest}
+   if(nearest>.014)break
+  }
+  sites.push(chosen)
+ }
+ return sites
+}
+const skySites=skyCatalogue()
 function systemView(g,now){
  let A=cleanHud?W/2:W>740?(W-270)/2:W/2,B=H*(cleanHud?.5:W>740?.51:.36),unit=Math.min(A*1.85,H*(W>740?.68:.44))
  let f=clamp((wide-.41)/.59,0,1),k=P.k
@@ -95,17 +118,17 @@ function systemView(g,now){
  starHits.push([A,B,r,k])
  if(f>.01){
  g.globalAlpha=f
- for(let ring=0;ring<3;ring++){
- let R=unit*(.265+.117*ring)*(1.7-.7*f)
- if(!cleanHud){g.beginPath();g.ellipse(A,B,R*1.18,R*Math.max(.12,Math.abs(cos(orbitTilt))),orbitRoll,0,tau);g.strokeStyle='#c4e4ff40';g.lineWidth=1;g.stroke()}
- let n=[7,10,14][ring]
- for(let j=0;j<n;j++){
- let i=(k+1+[0,7,17][ring]+j)%32,a=j*tau/n+ring*.4+orbitYaw
- let u=R*1.18*cos(a),v=R*cos(orbitTilt)*sin(a),x=A+u*cos(orbitRoll)-v*sin(orbitRoll),y=B+u*sin(orbitRoll)+v*cos(orbitRoll),size=unit*(.015+.011*rand(i+71))
+ const stretch=unit*(1.7-.7*f),tilt=.72+.28*Math.abs(cos(orbitTilt))
+ const ca=cos(orbitYaw),sa=sin(orbitYaw),cr=cos(orbitRoll),sr=sin(orbitRoll)
+ for(let j=0;j<skySites.length;j++){
+ const site=skySites[j],i=(k+1+j)%32
+ const u=stretch*(site.x*ca-site.y*sa),v=stretch*(site.y*ca+site.x*sa)*tilt
+ const x=A+u*cr-v*sr,y=B+u*sr+v*cr,size=unit*(.012+.014*site.depth)
+ if(x+size<0||x-size>W||y+size<0||y-size>H)continue
+ g.globalAlpha=f*(.65+.35*site.depth)
  globe(g,x,y,size,i,false);starHits.push([x,y,size,i])
  if(!cleanHud&&(S.colonies.includes(i)||focusWorld===i)){
  g.beginPath();g.arc(x,y,size+5,0,tau);g.strokeStyle=focusWorld===i?'#ffd583':'#adffc1';g.stroke()
- }
  }
  }
  }

@@ -21,11 +21,16 @@ function worldMask(){
  let q=b.getContext('2d');q.filter='blur(5px)';q.drawImage(c,0,0)
  return q.getImageData(0,0,1440,720).data
 }
-let sharedWorldMask=null;
+let sharedWorldMask=null,planetNoise
+// The 32 original seed sequences are overlapping windows of one sequence.
+function noiseWindow(i){
+ planetNoise??=Float32Array.from({length:65536+37*31},(_,j)=>rand(j)-.5)
+ return planetNoise.subarray(37*i,37*i+65536)
+}
 function bakePlanet(i,n,yaw=0,tilt=.3){
  let sheet=document.createElement('canvas');sheet.width=sheet.height=n
  let g=sheet.getContext('2d'),im=g.createImageData(n,n),d=im.data,mask=i===0?(sharedWorldMask??=worldMask()):null
- let table=Float32Array.from({length:65536},(_,j)=>rand(j+37*i)-.5)
+ let table=noiseWindow(i)
  function noise(a,b){
  let x=Math.floor(a),y=Math.floor(b),u=a-x,v=b-y
  u=u*u*(3-2*u);v=v*v*(3-2*v)
@@ -74,7 +79,7 @@ function bakePlanet(i,n,yaw=0,tilt=.3){
  g.putImageData(im,0,0);return sheet
 }
 function globe(g,x,y,r,i,detail,rotation){
- let moving=rotation&&typeof rotateDrag!=='undefined'&&rotateDrag?.wide,n=detail?(moving?128:448):64;
+ let moving=rotation&&typeof rotateDrag!=='undefined'&&rotateDrag?.wide,n=detail?(moving?128:r<90?192:448):r<16?32:64;
  let yaw=rotation?Math.round(rotation.yaw/(moving?.13:.025))*(moving?.13:.025):0,tilt=rotation?Math.round(rotation.tilt/(moving?.13:.025))*(moving?.13:.025):.3;
  let key=i+'-'+n+(rotation?':'+yaw.toFixed(2)+':'+tilt.toFixed(2):'')
  if(!planetCache.has(key)){
