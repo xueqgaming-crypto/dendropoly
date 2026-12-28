@@ -840,7 +840,7 @@ export function preview(mode,heading,tilt,roll,time,options={}){
   const {renderer,scene,root,camera}=previewActor
   const now=performance.now(),resolution=options.inspection?896:512,key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
   if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
-  if(key===previewKey&&now-previewAt<66)return renderer.domElement
+  if(key===previewKey&&now-previewAt<(options.inspection?16:66))return renderer.domElement
   root.position.set(0,-.45,0);root.rotation.y=Math.PI/2-heading-previewActor.forward
   camera.rotation.set(-tilt,0,roll,'XYZ');camera.position.set(0,0,3).applyQuaternion(camera.quaternion);camera.updateMatrixWorld(true)
   previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key;previewAt=now
