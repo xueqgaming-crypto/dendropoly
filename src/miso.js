@@ -1,5 +1,6 @@
 const catImage=new Image()
 catImage.src='/miso'
+catImage.addEventListener('load',()=>{for(const f of [8,9,0,13,6,14,1,5])yuzuMesh(f)})
 // Original anime atlas: retain the painted pixels and alpha without filters.
 const yuzuSkins=[]
 function yuzuSkin(frame){
@@ -155,7 +156,13 @@ function guardianView(g,time,map){
   g.beginPath();g.ellipse(0,0,r*(.34+u*.55),r*(.11+u*.17),0,0,tau);g.stroke();g.restore()
  }
  const tile=yuzuSkin(frame)
- if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ const directionAngle=Math.atan2(dz,dx)+angle
+ const yawAngle=direction?Math.atan2(-Math.sin(directionAngle),-Math.cos(directionAngle)):(facing?Math.PI:0)
+ // Maintain recognisable artwork at overhead distances and use real depth.
+ const base=facing?Math.PI:0,delta=Math.atan2(Math.sin(yawAngle-base),Math.cos(yawAngle-base))
+ const model=map?yuzuVolumeTile(frame,base+clamp(delta,-.83,.83),Math.min(.52,mapTilt*.68),mapRoll):null
+ if(model){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(model,-r/1.62,-r*1.25/1.62-jump,r*2/1.62,r*2/1.62);g.restore()}
+ else if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  if(!cleanHud){let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
@@ -185,21 +192,8 @@ function yuzuPoseState(state,frame,time){
 let drawGiant
 // Keep the world-space sprite available during streaming. It shares terrain
 // depth, so hills and previously rendered objects can occlude it.
-function giantPass(gl,program){
- const pr=program(`attribute vec3 position;attribute vec2 coord;
- uniform vec4 view;uniform float aspect;varying vec2 uv;
- void main(){
- vec3 v=position;
- v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
- v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
- uv=coord;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
- }`,`varying vec2 uv;uniform sampler2D skin;
- void main(){vec4 c=texture2D(skin,uv);if(c.a<.12||dot(c.rgb,vec3(1.))<.004)discard;gl_FragColor=c;}`)
- const slot=gl.getAttribLocation(pr,'coord'),buf=gl.createBuffer(),tex=gl.createTexture()
- const view=gl.getUniformLocation(pr,'view'),aspect=gl.getUniformLocation(pr,'aspect'),skin=gl.getUniformLocation(pr,'skin')
- const inst=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
- let ready=false,textureFailed=false,atlasSize=1024
- function uploadAtlas(){
+function uploadYuzuAtlas(gl,tex){
+ let atlasSize=1024
   // A fully decoded power-of-two RGBA image avoids the WebGL 1 incomplete
   // texture path (which samples opaque black). Fail closed to the 2D renderer.
   const atlas=document.createElement('canvas')
@@ -229,14 +223,41 @@ function giantPass(gl,program){
    gl.readPixels(sample%atlasSize,Math.floor(sample/atlasSize),1,1,gl.RGBA,gl.UNSIGNED_BYTE,actual)
    if(gl.getError()!==gl.NO_ERROR||actual[3]<230||Math.abs(actual[0]-data[sample*4])>8)throw Error('Yuzu atlas GPU sample mismatch')
   }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,prior);gl.deleteFramebuffer(fb)}
-  ready=true
+  return atlasSize
  }
+function giantPass(gl,program){
+ let volume=null;try{volume=yuzuVolumePass(gl,program)}catch(e){console.warn('Yuzu mesh fallback:',e.message)}
+ const pr=program(`attribute vec3 position;attribute vec2 coord;
+ uniform vec4 view;uniform float aspect;varying vec2 uv;
+ void main(){
+ vec3 v=position;
+ v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
+ v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;
+ uv=coord;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
+ }`,`varying vec2 uv;uniform sampler2D skin;
+ void main(){vec4 c=texture2D(skin,uv);if(c.a<.12||dot(c.rgb,vec3(1.))<.004)discard;gl_FragColor=c;}`)
+ const slot=gl.getAttribLocation(pr,'coord'),buf=gl.createBuffer(),tex=gl.createTexture()
+ const view=gl.getUniformLocation(pr,'view'),aspect=gl.getUniformLocation(pr,'aspect'),skin=gl.getUniformLocation(pr,'skin')
+ const inst=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
+ let ready=false,textureFailed=false,atlasSize=1024
+ function uploadAtlas(){atlasSize=uploadYuzuAtlas(gl,tex);ready=true}
  return (m,frame,flip,size,jump,time)=>{
   if(textureFailed||!catImage.complete||!catImage.naturalWidth)return false
   const x=m.x-pos[0],z=m.z-pos[2],dist=Math.hypot(x,z)
   if(dist>12.4||dist<.035)return false
   const f=x*sin(yaw)+z*cos(yaw),depth=f*cos(pitch)+(m.y-cameraY+size*.45)*sin(pitch)
   if(depth<-.8*size)return true
+  // World-space orientation follows the guardian rather than a sky-facing plane.
+  const speed=Math.hypot(m.dx,m.dz)
+  const side=flip?-1:1
+  let hx=speed>.00001?-m.dx/speed:side*z/dist,hz=speed>.00001?-m.dz/speed:-side*x/dist
+  // Retain the distinctive profile at highly foreshortened angles while
+  // admitting a real three-quarter view and visible rounded sides.
+  const bx=side*z/dist,bz=-side*x/dist
+  if(hx*bx+hz*bz<.42){hx=.58*hx+.42*bx;hz=.58*hz+.42*bz}
+  const h=Math.hypot(hx,hz)||1;hx/=h;hz/=h
+  if(volume?.(frame,{anchor:[x,m.y-cameraY+size*jump,z],axes:[hx,0,hz],size}))return true
+
   gl.activeTexture(gl.TEXTURE2);const previousTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);gl.bindTexture(gl.TEXTURE_2D,tex)
   if(!ready){
    try{uploadAtlas()}catch(e){

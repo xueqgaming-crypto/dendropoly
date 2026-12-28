@@ -44,12 +44,13 @@ function misoPortrait(t){
  const g=portrait.getContext('2d'),m=S?.w?.miso,state=m?catLocation():null,time=Date.now()+offset
  const mode=inspectMode==='auto'?(state?yuzuPoseState(state,0,time)[0]:'idle'):inspectMode
  const motion=yuzuGait(mode,time,inspectMode==='auto'&&state?state.travel:null)
+ const model=yuzuVolumeTile(motion.frame,azimuth,altitude)
  const tile=yuzuSkin(motion.frame)
- inspectorTile=tile
+ inspectorTile=model||tile
  g.clearRect(0,0,850,490)
  if(tile){
   disk(g,425,425,174,'#26361f40',27)
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(model)g.drawImage(model,425-470/1.62,425-470*1.25/1.62-470*motion.lift,470*2/1.62,470*2/1.62);else g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
  }else{g.fillStyle='#e8dcc4';g.textAlign='center';g.font='16px system-ui';g.fillText('Loading Yuzu artwork…',425,245)}
  if(t-lastInspectorUpdate>450||!tile){
   lastInspectorUpdate=t
@@ -65,9 +66,9 @@ function showSpecimen(i){
  guardianInspector.hidden=!guardian
  inspectorTile=null
  portrait.hidden=true;plate.hidden=false
- document.getElementById('rotate').hidden=guardian
+ document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted motion frames used in the valley. Choose a pose to preview its animation.</p>':'<p>Drag to turn the model.</p>')
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted 3D poses used in the valley. Drag to rotate, or select a pose to preview its animation.</p>':'<p>Drag to turn the model.</p>')
  azimuth=-.44;altitude=.16
 }
 function openFieldGuide(){

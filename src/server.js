@@ -6,6 +6,8 @@ export default {async fetch(req,env){
  if(Object.hasOwn(crewArt,path))return new Response(Uint8Array.from(atob(crewArt[path]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
  if(path==='/icon.png')return brandIcon?new Response(Uint8Array.from(atob(brandIcon),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}}):new Response('',{status:404})
  if(path==='/yuzu-engine.js'&&req.method==='GET')return typeof yuzuEngine==='string'&&yuzuEngine?new Response(yuzuEngine,{headers:{'Content-Type':'text/javascript;charset=utf-8','Cache-Control':'no-cache'}}):new Response('',{status:503})
+ const posePath=/^\/yuzu-pose\/(\d|1[0-5])$/.exec(path)
+ if(posePath&&req.method==='GET')return new Response(Uint8Array.from(atob(yuzuPoseData[+posePath[1]]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'application/octet-stream','Cache-Control':'public,max-age=86400'}})
  if(path==='/miso')return new Response(Uint8Array.from(atob(catSheet),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'no-cache'}})
  if(path==='/torch'||path==='/air'||path==='/storm')return new Response(Uint8Array.from(atob(path==='/torch'?torchSound:path==='/storm'?thunder:song),c=>c.charCodeAt(0)),{headers:{'Content-Type':'audio/mpeg','Cache-Control':'public,max-age=86400'}})
  if(path!=='/play'||req.method!=='POST')return new Response('',{status:404})
