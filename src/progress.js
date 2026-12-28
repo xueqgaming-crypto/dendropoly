@@ -1,5 +1,21 @@
+function storyJournal(){
+ const q=storyPosition(P),done=P.story.finished
+ if(done)return '<div class="agenda"><small>THE LAST GREEN SIGNAL · COMPLETE</small><h1>Keeper of the Living Valley</h1><p>Yuzu and the NEREA researchers will carry your work beyond these hills. All eight chapters are saved. The world is yours to explore.</p><progress max="'+storyTotal+'" value="'+storyTotal+'"></progress><p>'+storyTotal+' objectives · '+(P.xp||0)+' experience · Day '+P.story.finishedDay+'</p>'+btn('Continue in the sandbox','tab','Land','main')+'</div>'
+ const a=storyRecommendation({...S,selected:undefined}),c=q.chapter
+ const goals=c.goals.map((g,i)=>'<div class="goal '+(i===q.step?'today':'')+'">'+(i<q.step?'✓ ':i===q.step?'• ':'○ ')+g[1]+'</div>').join('')
+ return '<div class="agenda"><small>THE LAST GREEN SIGNAL · CHAPTER '+(q.j+1)+' / '+storyChapters.length+'</small><h1>'+c.title+'</h1><p><b>'+c.speaker+'</b> · '+c.scope+'</p><p>'+c.dialogue+'</p><progress max="'+storyTotal+'" value="'+q.index+'"></progress><small>Current quest · '+(P.xp||0)+' XP</small>'+goals+(a.why?'<p>'+a.why+'</p>':'')+(['wait','done'].includes(a.op)?'<p><b>'+a.label+'</b></p>':btn(a.label+'  ·  RT','storyAction','','main'))+'<p>Follow this one quest at a time. Your progress is autosaved.</p></div>'
+}
+function performStoryAction(){
+ if(!storyActive(P)||busy||choosing||menu.open||cinema||!S?.w)return false
+ const a=storyRecommendation({...S,selected:undefined})
+ if(!a||['wait','done'].includes(a.op)){tell(a?.label||'Review the journal');return false}
+ if(Number.isInteger(a.opts.i)){selected=a.opts.i;dirty=true;watching=null;if(P.mode==='map'){wide=0;cx=tx(selected)+.5;cz=tz(selected)+.5}}
+ panel.scrollTop=0;padIndex=0
+ return send(a.op,{...a.opts,guided:true})
+}
 let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
 function agenda(){
+ if(storyActive(P))return '<div class="agenda">'+btn('Current story quest →','tab','Story','main')+'</div>'
  if(unityStep())return ''
  advice=recommend({...S,selected:undefined})
  let {label,op,opts,why}=advice,e=P.era
@@ -34,6 +50,7 @@ function economy(){
  '<p>At home, growers add food to clover meadows and scholars add lab data. Every three smiths add a forge batch.</p><p>Reactor → 3 power<br>Forge → 1 ore + 1 power → 2 alloy<br>Spire → 1 power → 1 tech<br>Lab → 2 data daily and 1 sample every fourth day. The forge conserves power below 12 when you have 16 alloy.</p>'+btn('Restore watershed · 4 credits ('+P.coins+')','restore')+'<hr>'
 }
 function follow(){
+ if(storyActive(P))return performStoryAction();
  if(busy)return;guideQueued=1
  drainGuide()
 }

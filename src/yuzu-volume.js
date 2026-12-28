@@ -6,7 +6,7 @@ function yuzuMesh(frame){
  if(!yuzuPending.has(frame)&&typeof DecompressionStream==='function'){
   yuzuPending.add(frame)
   Promise.resolve().then(async()=>{
-   const res=await fetch('/yuzu-pose/'+frame+'?v=2')
+   const res=await fetch('/yuzu-pose/'+frame+'?v=3')
    if(!res.ok||!res.body)throw Error('Yuzu pose request failed')
    const buf=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
    const header=new Uint32Array(buf,0,2),n=header[0],count=header[1]
@@ -36,7 +36,7 @@ function yuzuVolumePass(gl,program,preview=false){
   ${preview?'vec3 q=ortho*p;gl_Position=vec4(q.x,q.y-.36,q.z*.45,1.);':
   'vec3 v=anchor+size*vec3(p.x*axes.x+p.z*axes.z,p.y,p.x*axes.z-p.z*axes.x);v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);'}
  }`,`varying vec2 uv;varying vec3 curvedPaint,localPos,smoothNormal;uniform sampler2D skin;
- uniform vec4 face;uniform float blink;
+ uniform vec4 face;uniform float blink,seated;
  float ellipse(vec2 p,vec2 radius){return length(p/radius);}
  vec3 frontalFace(vec3 paint,vec3 q,vec3 n){
   // The cap is softly blended into the original illustrated profile.
@@ -75,12 +75,18 @@ function yuzuVolumePass(gl,program,preview=false){
   // develop a black or transparent seam at a silhouette or a texture edge.
   float side=smoothstep(.33,.79,abs(n.z))*smoothstep(.13,.91,c.a);
   vec3 coat=mix(curvedPaint,c.rgb,side);
+  // The two seated paws have white toes on their forward-facing tips;
+  // the lower chest retains a pale bib rather than a stretched side stripe.
+  float forward=smoothstep(.15,.72,-n.x)*(1.-smoothstep(.33,.77,abs(n.z)));
+  float toes=seated*forward*smoothstep(.865,.927,localPos.y)*(1.-smoothstep(.44,.56,localPos.x));
+  float bib=seated*forward*smoothstep(.28,.37,localPos.y)*(1.-smoothstep(.59,.68,localPos.y))*(1.-smoothstep(.45,.55,localPos.x));
+  coat=mix(coat,vec3(.94,.86,.72),max(toes*.92,bib*.62));
   coat=frontalFace(coat,localPos,n);
   float light=.87+.13*abs(n.z)+.105*max(0.,n.y)-.075*max(0.,-n.y);
   gl_FragColor=vec4(coat*light,1.);
  }`)
  const a={position:gl.getAttribLocation(pr,'position'),normal:gl.getAttribLocation(pr,'normal'),coord:gl.getAttribLocation(pr,'coord'),wrapPaint:gl.getAttribLocation(pr,'wrapPaint')}
- const u=Object.fromEntries(['view','aspect','anchor','axes','size','foot','tile','ortho','skin','face','blink'].map(k=>[k,gl.getUniformLocation(pr,k)]))
+ const u=Object.fromEntries(['view','aspect','anchor','axes','size','foot','tile','ortho','skin','face','blink','seated'].map(k=>[k,gl.getUniformLocation(pr,k)]))
  const tex=gl.createTexture(),buffers=[]
  const inst=gl.getExtension('ANGLE_instanced_arrays'),vao=gl.getExtension('OES_vertex_array_object'),maxAttrs=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)
  let ready=false,failed=false
@@ -98,7 +104,7 @@ function yuzuVolumePass(gl,program,preview=false){
    gl.bindBuffer(gl.ARRAY_BUFFER,b.v);gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
   }
-  gl.useProgram(pr);gl.uniform1i(u.skin,2);gl.uniform2f(u.tile,frame%4,Math.floor(frame/4));gl.uniform1f(u.foot,catFootLine(frame));gl.uniform4fv(u.face,yuzuFaceParams[frame]);gl.uniform1f(u.blink,[9,11,12,15].includes(frame)?1:0)
+  gl.useProgram(pr);gl.uniform1i(u.skin,2);gl.uniform2f(u.tile,frame%4,Math.floor(frame/4));gl.uniform1f(u.foot,catFootLine(frame));gl.uniform4fv(u.face,yuzuFaceParams[frame]);gl.uniform1f(u.blink,[9,11,12,15].includes(frame)?1:0);gl.uniform1f(u.seated,[8,9,10].includes(frame)?1:0)
   if(preview)gl.uniformMatrix3fv(u.ortho,false,settings.matrix)
   else{
    gl.uniform4f(u.view,sin(yaw),cos(yaw),sin(pitch),cos(pitch));gl.uniform1f(u.aspect,W/H)

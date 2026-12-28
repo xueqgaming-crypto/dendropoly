@@ -228,6 +228,7 @@ function queueRT(now){if(busy||rtGuideBusy)return;rtQueue=1;rtQueuedAt=now;drain
 function drainRT(now){
  if(rtQueue&&now-rtQueuedAt>400)rtQueue=0;
  if(!rtQueue||busy||rtGuideBusy||now<beamNext||!S?.w||cinema||choosing||travel||menu.open||frontierDialog||wide||buildMode||P.weapon||!['map','surface'].includes(P.mode))return
+ if(typeof storyActive==='function'&&storyActive(P)){rtQueue=0;rtGuideBusy=true;beamNext=now+380;Promise.resolve(performStoryAction()).finally(()=>{rtGuideBusy=false});return}
  if(typeof advanceUnity==='function'&&advanceUnity()){rtQueue=0;beamNext=now+300;return}
  let state={...S,p:P.k===0&&!counts(S.w,P.id).land?{...P,mode:'map'}:P},a=recommend({...state,selected:undefined})
  rtQueue--;if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}

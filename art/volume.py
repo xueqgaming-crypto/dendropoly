@@ -55,6 +55,15 @@ for i in range(16):
                 center[y,a:b]=((1 if j%2==0 else -1)*lift*N*.075)
     center=gaussian_filter(center,1.05)/np.maximum(.25,gaussian_filter(mask.astype(float),1.05))
     field=d[:,:,None]-(z[None,None,:]-center[:,:,None])**2/(radius[:,:,None]*1.13)
+    # Sitting artwork views two forelegs and paws in profile. Carve an
+    # anatomical central notch between the distal legs while their shoulders
+    # remain connected. The rear quarters and curled tail stay untouched.
+    if i in (8,9,10):
+        paw_boundary=.53 if i<10 else .49
+        front_zone=np.clip((paw_boundary-xx/N)/.075,0,1)
+        leg_zone=np.clip((yy/N-.69)/.22,0,1)*front_zone
+        gap=(np.abs(z)[None,None,:]-N*.019)*leg_zone[:,:,None]+(1-leg_zone[:,:,None])*11
+        field=np.minimum(field,gap)
     padded=np.pad(field,1,constant_values=-3)
     vv,ff,nn,_=marching_cubes(padded,0,allow_degenerate=False,step_size=1)
     row,col,zi=(vv-1).T

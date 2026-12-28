@@ -24,7 +24,7 @@ function rememberWorld(data,join){
  i=Number.isInteger(wanted)&&wanted>=0&&wanted<3&&!a[wanted]?wanted:a.indexOf(null)
  }
  if(i<0)return
- let state={code,seed:data.seed||0,era:data.p.era,day:data.day,k:data.p.k,players:data.crew.length}
+ let state={code,seed:data.seed||0,era:data.p.era,day:data.day,k:data.p.k,players:data.crew.length,...(data.p.story?{story:true,chapter:Math.min(storyChapters.length,storyPosition(data.p).j+1),complete:!!data.p.story.finished}:{})}
  if(JSON.stringify(a[i])!==JSON.stringify(state)){a[i]=state;saveSlots(a)}
 }
 function releasePointer(){
@@ -66,8 +66,8 @@ function paintMenu(page='home',i=-1,msg=''){
  for(let j=0;j<3;j++){
  let item=a[j],current=j===active&&!choosing&&!cinema
  html+='<section class="slot '+(current?'here':'')+'"><b>0'+(j+1)+'　'+(!item?'Empty':item.day?planet(item.k).name:'Saved world')+(current?' · Current':'')+'</b>'
- if(item)html+='<p>'+(item.day?'Day '+item.day+' · Era '+item.era+' · '+(item.players>1?'Shared':'Solo'):'Open to update details')+'</p>'+b(current?'Resume':'Load','load',j)+b('Reset','reset',j)+b(item.players>1?'Unlink':'Delete','delete',j,'remove')
- else html+=b('Start new','new',j)
+ if(item)html+='<p>'+(item.day?'Day '+item.day+' · Era '+item.era+' · '+(item.story?(item.complete?'Story complete':'Story chapter '+item.chapter):item.players>1?'Shared':'Solo'):'Open to update details')+'</p>'+b(current?'Resume':'Load','load',j)+b('Reset','reset',j)+b(item.players>1?'Unlink':'Delete','delete',j,'remove')
+ else html+=b('New sandbox','new',j)+b('New story','story',j,'main')
  html+='</section>'
  }
  if(active<0&&!cinema&&!choosing)html+='<p>This world has no slot. Bookmark its URL or free a slot and reopen it.</p>'
@@ -86,7 +86,7 @@ menu.onclick=async e=>{
  if(op==='guide'){openFieldGuide();return}
  if(op==='cancel')return paintMenu()
  if(op==='load'){if(s.code===code&&!choosing&&!cinema)return closeMenu();location.href='?world='+s.code;return}
- if(op==='new'){location.href='?new&slot='+(i+1);return}
+ if(op==='new'||op==='story'){location.href='?new&slot='+(i+1)+(op==='story'?'&story':'');return}
  if((op==='delete'||op==='reset')&&!s)return paintMenu()
  if(op==='delete'||op==='reset'){
  menu.dataset.action=op;menu.dataset.confirmCode=s.code;return paintMenu('confirm',i)
@@ -108,7 +108,7 @@ menu.onclick=async e=>{
  saveSlots(latest)
  for(let k of ['recent','previous'])if(localStorage[k]===s.code)localStorage.removeItem(k)
  if(!localStorage.recent&&latest.some(Boolean))localStorage.recent=latest.find(Boolean).code
- if(menu.dataset.action==='reset'||(!choosing&&!cinema&&s.code===code)){location.replace('?new&slot='+(i+1));return}
+ if(menu.dataset.action==='reset'||(!choosing&&!cinema&&s.code===code)){location.replace('?new&slot='+(i+1)+(s.story?'&story':''));return}
  paintMenu()
  }catch(err){paintMenu('home',-1,err.message)}
  finally{menuBusy=false}
