@@ -26,7 +26,7 @@ function yuzuVolumePass(gl,program,preview=false){
   // Preserve the hand-painted side palette; only light the curvature.
   shade=.81+.19*abs(n.z)+.095*max(0.,n.y)-.055*max(0.,-n.y);
   uv=(tile+coord)/4.;
-  ${preview?'vec3 q=ortho*p;gl_Position=vec4(q.x,q.y-.25,q.z*.45,1.);':
+  ${preview?'vec3 q=ortho*p;gl_Position=vec4(q.x,q.y-.36,q.z*.45,1.);':
   'vec3 v=anchor+size*vec3(p.x*axes.x+p.z*axes.z,p.y,p.x*axes.z-p.z*axes.x);v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;v.yz=mat2(view.w,view.z,-view.z,view.w)*v.yz;gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);'}
  }`,`varying vec2 uv;varying float shade;uniform sampler2D skin;
  void main(){vec4 c=texture2D(skin,uv);if(c.a<.10||dot(c.rgb,vec3(1.))<.004)discard;gl_FragColor=vec4(c.rgb*shade,c.a);}`)
@@ -97,7 +97,7 @@ function yuzuVolumeTile(frame,turn,elevation,roll=0){
   const key=[frame,turn,elevation,roll].join(':')
   if(key===yuzuPreviewKey)return canvas
   const s=Math.sin(turn),c=Math.cos(turn),e=Math.sin(elevation),v=Math.cos(elevation),R=Math.cos(roll),r=Math.sin(roll)
-  const k=1.62,rotate=(x,y,z)=>[k*(x*R+y*r),k*(-x*r+y*R),z]
+  const k=1.34,rotate=(x,y,z)=>[k*(x*R+y*r),k*(-x*r+y*R),z]
   const matrix=new Float32Array([...rotate(c,-s*e,s*v),...rotate(0,v,e),...rotate(s,c*e,-c*v)])
   gl.viewport(0,0,450,450);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   if(!draw(frame,{matrix}))return null

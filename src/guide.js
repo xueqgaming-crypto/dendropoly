@@ -50,7 +50,7 @@ function misoPortrait(t){
  g.clearRect(0,0,850,490)
  if(tile){
   disk(g,425,425,174,'#26361f40',27)
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(model)g.drawImage(model,425-470/1.62,425-470*1.25/1.62-470*motion.lift,470*2/1.62,470*2/1.62);else g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(model)g.drawImage(model,425-410/1.34,425-410*1.36/1.34-410*motion.lift,410*2/1.34,410*2/1.34);else g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
  }else{g.fillStyle='#e8dcc4';g.textAlign='center';g.font='16px system-ui';g.fillText('Loading Yuzu artwork…',425,245)}
  if(t-lastInspectorUpdate>450||!tile){
   lastInspectorUpdate=t
@@ -78,7 +78,7 @@ function openFieldGuide(){
  let last=performance.now()
  function loop(t){
  if(!fieldGuide.open)return
- if(autorotate&&!manualTurn)azimuth+=Math.min(80,t-last)*.00037
+ if(autorotate&&!manualTurn){if(records[bookIndex][0]==='miso')azimuth=Math.sin(t*.00048)*.78;else azimuth+=Math.min(80,t-last)*.00037}
  last=t
  let type=records[bookIndex][0],activity=type==='heron'?'Fishing':type==='bear'?'Foraging':'Roaming'
  let height={miso:1,deer:1.4,bear:.98,worm:.15,rabbit:.88,bee:0,insects:0,fish:0,bird:0,heron:1.27,flea:1.06}[type]??.72

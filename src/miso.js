@@ -161,7 +161,7 @@ function guardianView(g,time,map){
  // Maintain recognisable artwork at overhead distances and use real depth.
  const base=facing?Math.PI:0,delta=Math.atan2(Math.sin(yawAngle-base),Math.cos(yawAngle-base))
  const model=map?yuzuVolumeTile(frame,base+clamp(delta,-.83,.83),Math.min(.52,mapTilt*.68),mapRoll):null
- if(model){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(model,-r/1.62,-r*1.25/1.62-jump,r*2/1.62,r*2/1.62);g.restore()}
+ if(model){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(model,-r/1.34,-r*1.36/1.34-jump,r*2/1.34,r*2/1.34);g.restore()}
  else if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
  if(map){
  if(!cleanHud){let top=-r*(walking?.81:.99)-jump
