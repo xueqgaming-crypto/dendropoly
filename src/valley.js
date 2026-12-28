@@ -58,21 +58,31 @@ function makeValley(){
  if(front.w>0.&&all(lessThan(abs(casterPoint.xz-front.xy),vec2(.49)))&&casterPoint.y>front.z)discard;
  float d=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);}`)
  let shadowFrame=gl.createFramebuffer(),sunTexture=gl.createTexture(),sunDepth=gl.createRenderbuffer()
- gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.activeTexture(gl.TEXTURE1)
- gl.bindTexture(gl.TEXTURE_2D,sunTexture)
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1536,1536,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
- for(let k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
- gl.bindRenderbuffer(gl.RENDERBUFFER,sunDepth)
- gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1536,1536)
- gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sunTexture,0)
- gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,sunDepth)
- gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)
- let shadowKey='',center=[0,0,0]
+ let shadowKey='',shadowSize=0,center=[0,0,0]
+ const maxShadow=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+ function resizeShadow(size){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame)
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D,sunTexture)
+  // WebGL 1 requires edge clamping on non-power-of-two shadow maps.
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
+  for(const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,filter,gl.NEAREST)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+  gl.bindRenderbuffer(gl.RENDERBUFFER,sunDepth)
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,size,size)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sunTexture,0)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,sunDepth)
+  gl.activeTexture(gl.TEXTURE0)
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Shadow framebuffer unavailable')
+  shadowSize=size;shadowKey=''
+ }
  function sunlight(cut){
+ const size=Math.min(maxShadow,graphicsMode==='Low'?768:graphicsMode==='Medium'?1024:graphicsMode==='Ultra'?2048:1536)
+ if(size!==shadowSize)resizeShadow(size)
  let id=geometryRevision+':'+revision+':'+Math.round(pos[0])+':'+Math.round(pos[2])+':'+(cut?.site&&cut.site!=='tree'?Math.floor(cut.f*8):-1)+':'+(cut?.site?cut.i:'')
  if(id===shadowKey)return
  shadowKey=id;center=[Math.round(pos[0]),pos[1],Math.round(pos[2])]
- gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,1536,1536)
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFrame);gl.viewport(0,0,shadowSize,shadowSize)
  gl.enable(gl.DEPTH_TEST);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.useProgram(caster);gl.uniform3fv(gl.getUniformLocation(caster,'origin'),center)
  gl.uniform4f(gl.getUniformLocation(caster,'front'),cut?.x||0,cut?.z||0,cut?.site?cut.ground+Math.max(0,cut.limit):0,cut?.site&&cut.site!=='tree'?1:0)
@@ -130,7 +140,7 @@ function makeValley(){
  `+space+`
   uniform sampler2D grain,letters,shadeMap;
  uniform vec3 origin;
- uniform float storm,autumn,snow;
+ uniform float storm,autumn,snow,shadowStep;
  vec3 sunDir=normalize(vec3(-.48,.56,.783));
  float shadow(vec3 n){
  vec3 p=lightSpace(world-origin)*.5+.5;
@@ -138,7 +148,7 @@ function makeValley(){
  if(fade>=1.)return 1.;
  float a=0.;
  for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
- vec2 d=texture2D(shadeMap,p.xy+vec2(float(i),float(j))*.52/1536.).rg;
+ vec2 d=texture2D(shadeMap,p.xy+vec2(float(i),float(j))*.52*shadowStep).rg;
  a+=step(p.z-.00018-.00048*(1.-abs(dot(n,sunDir))),d.x+d.y/255.);
  }
  return mix(.43+.57*a/4.,1.,fade);
@@ -190,9 +200,11 @@ function makeValley(){
  if(kind>.5&&kind<1.5){
  vec2 q=world.xz;
  float ripple=sin(q.y*116.+sin(q.x*35.+clock*2.)+clock*2.4)*.5+.5*sin(q.y*54.-clock*2.+q.x*9.);
- vec3 dir=normalize(world-eye);
+ vec3 dir=ray;
  float edge=pow(1.-abs(dir.y),4.);
- c=mix(vec3(.06,.32,.33),vec3(.68,.83,.76),edge+.12*ripple);
+ float shoal=mottling(q*.23+vec2(ripple*.03,0.));
+ vec3 lagoon=mix(vec3(.036,.23,.29),vec3(.10,.46,.40),.5+shoal);
+ c=mix(lagoon,vec3(.68,.83,.81),clamp(edge+.10*ripple,0.,1.));
  vec3 ref=reflect(dir,normalize(vec3(.07*ripple,1.,.095*sin(q.y*48.+clock))));
  c+=vec3(.98,.84,.53)*pow(max(0.,dot(ref,normalize(vec3(-.48,.4,.79)))),120.);
  c+=vec3(.32)*smoothstep(.88,1.,ripple);
@@ -561,7 +573,7 @@ function makeValley(){
   if(multi&&n)multi.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,sizes,0,n)
   else for(let i=0;i<n;i++)gl.drawArrays(gl.TRIANGLES,starts[i],sizes[i])
  }
- const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm','autumn','snow'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
+ const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm','autumn','snow','shadowStep','paws[0]','catShade','yuzuContact','dismantle','cutting','cutBounds','forming','formBounds'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
  function use(p,time){
  gl.useProgram(p)
  let u=uniforms.get(p)
@@ -600,14 +612,16 @@ function makeValley(){
  for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
  gl.enable(gl.DEPTH_TEST);use(land,time)
+ const locations=uniforms.get(land)
+ gl.uniform1f(locations.shadowStep,1/shadowSize)
  let season=(S.day%120)/120
  gl.uniform1f(uniforms.get(land).autumn,Math.max(0,1-7*Math.abs(season-.66)))
  gl.uniform1f(uniforms.get(land).snow,S.w?.aftermath?1:Math.max(0,1-8*Math.abs(season-.86)))
- gl.uniform4fv(gl.getUniformLocation(land,'paws[0]'),pawUniforms)
- let cat=catLocation();gl.uniform3f(gl.getUniformLocation(land,'catShade'),cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(gl.getUniformLocation(land,'yuzuContact'),cat?.x||0,cat?.z||0,cat?.moving?1:0)
- gl.uniform2f(gl.getUniformLocation(land,'dismantle'),cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
- gl.uniform4f(gl.getUniformLocation(land,'cutting'),cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(gl.getUniformLocation(land,'cutBounds'),cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
- let form=formationField(time);gl.uniform4f(gl.getUniformLocation(land,'forming'),form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(gl.getUniformLocation(land,'formBounds'),form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
+ gl.uniform4fv(locations['paws[0]'],pawUniforms)
+ let cat=catLocation();gl.uniform3f(locations['catShade'],cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(locations['yuzuContact'],cat?.x||0,cat?.z||0,cat?.moving?1:0)
+ gl.uniform2f(locations['dismantle'],cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
+ gl.uniform4f(locations['cutting'],cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(locations['cutBounds'],cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
+ let form=formationField(time);gl.uniform4f(locations['forming'],form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(locations['formBounds'],form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)
  gl.uniform3fv(uniforms.get(land).origin,center);gl.uniform1f(uniforms.get(land).storm,front?1:0)
  gl.uniform1f(uniforms.get(land).gust,breeze);gl.uniform3f(uniforms.get(land).eye,pos[0],cameraY,pos[2])
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
