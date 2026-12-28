@@ -171,7 +171,7 @@ function actCore(s,p,a,now){
  check(!t?.yard&&!w.houses?.[i]&&(!t||['plot','grove','bloom','trail','pool','den'].includes(t.kind)),'Harvest structures before excavating');
  let q=w.tiles[i]??(w.tiles[i]={kind:'plot'});
  let x=Number.isFinite(a.x)?clamp(a.x-tx(i),0,.999):.5,z=Number.isFinite(a.z)?clamp(a.z-tz(i),0,.999):.5,j=Math.floor(x*5)+5*Math.floor(z*5);q.cuts??={};q.cuts[j]=Math.min(8,(q.cuts[j]||0)+.08);q.kind='plot';
- for(let key of ['grade','flat','track','burrow','growth','pond'])delete q[key];
+ for(let key of ['grade','flat','track','burrow','growth','seedCover','pond'])delete q[key];
  p.excavateAt=now;compressDematerializedMass(s,w,p,i,x+tx(i),z+tz(i),now);connectExcavations(w,p.k);return
  }
  if(op==='fortify'){
@@ -309,7 +309,7 @@ function actCore(s,p,a,now){
  t.kind='plot';delete t.rebuildKind;delete t.stripped;delete t.built
  }
  if(h){delete w.houses[i];w.tiles[i]={...h.prior,id:p.id,kind:'plot'};delete w.tiles[i].yard;delete w.tiles[i].flat;delete w.tiles[i].grade}
- let cleared=w.tiles[i];if(cleared){delete cleared.fort;delete cleared.growth;delete cleared.track;delete cleared.burrow;delete cleared.unity;delete cleared.mined}
+ let cleared=w.tiles[i];if(cleared){delete cleared.fort;delete cleared.growth;delete cleared.seedCover;delete cleared.track;delete cleared.burrow;delete cleared.unity;delete cleared.mined}
  w.erased??={};w.erased[i]=1;if(w.wildGrowth)delete w.wildGrowth[i];if(w.windfall)delete w.windfall[i];
  for(let key in gains)b[key]+=gains[key]
  w.picked??={}
@@ -355,9 +355,9 @@ function actCore(s,p,a,now){
  check(m==='map'||(m==='surface'&&w&&op==='buy'&&a.beam==='grow'&&p.k===0&&!c.land&&i===spawn[p.id])||(m==='surface'&&w&&c.land&&['stock','buy','build','earth','mine','swap','next','part','wish','feed','forage','policy','restore','nursery','renew'].includes(op)),'Unavailable here')
  if(a.beam==='grow'&&m==='surface'&&['buy','build','mine','stock','nursery'].includes(op))check(validPlot(i),'Aim at a valid parcel')
  if(['flora','fauna'].includes(a.beam)){
- check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i)&&(m==='map'||a.quickGuide&&a.guided&&['stock','nursery'].includes(op)||Math.hypot(tx(i)+.5-p.pos[0],tz(i)+.5-p.pos[2])<2.6),'Aim at suitable habitat')
+ check(['surface','map'].includes(m)&&['stock','nursery'].includes(op)&&validPlot(i),'Aim at suitable habitat')
  access()
- check(Object.hasOwn(web,v)&&(!web[v][1]||web[v][1]===t.kind),'Aim at suitable habitat')
+ check(Object.hasOwn(web,v)&&lifeBeamHabitat(v,t),'Aim at suitable habitat')
  check((['fungus','oak','clover','algae','worm','bee','flea'].includes(v))===(a.beam==='flora'),'Choose the appropriate organism beam')
  }
  switch(op){
@@ -424,7 +424,7 @@ function actCore(s,p,a,now){
  if(hab){
  let choices=Object.keys(w.tiles).map(Number).filter(j=>w.tiles[j].kind===hab)
  if(m==='surface')choices.sort((a,b)=>Math.hypot(tx(a)+.5-p.pos[0],tz(a)+.5-p.pos[2])-Math.hypot(tx(b)+.5-p.pos[0],tz(b)+.5-p.pos[2]))
- w.releases??={};w.releases[v]=validPlot(i)&&t?.kind===hab?i:choices[0]
+ w.releases??={};w.releases[v]=validPlot(i)&&(t?.kind===hab||summon&&lifeBeamHabitat(v,t))?i:choices[0]
  }
  if(v==='fungus')w.litter+=12
  break}
@@ -539,6 +539,11 @@ function gather(s,w,p,i,r=null,cost=0){
 function releaseLife(w,p,a,v,i,old,end,now){
  let tile=w.tiles[i],landscape={...w.wildGrowth,...w.marks,...w.tiles},x=Number.isFinite(a.x)?clamp(a.x,tx(i)+.12,tx(i)+.88):tx(i)+.5,z=Number.isFinite(a.z)?clamp(a.z,tz(i)+.12,tz(i)+.88):tz(i)+.5
  w.releases??={};w.releases[v]=i
+ if(a.beam==='flora'&&tile&&['plot','grove','bloom','pool','den','trail'].includes(tile.kind)){
+  tile.seedCover=Math.min(8,(tile.seedCover||0)+1)
+  if(w.erased)delete w.erased[i]
+  if(w.picked?.[i]){let patch=w.picked[i];patch.stress=Math.max(0,(patch.stress??1)-1);if(!patch.stress)delete w.picked[i]}
+ }
  if(['fungus','oak','clover','algae'].includes(v)){
  if(v==='oak'&&w.felled)delete w.felled[i]
  if(w.erased)delete w.erased[i]
@@ -694,7 +699,7 @@ function stepSingularity(s,w,k){
 function clearHarvestParcel(w,i){
  w.erased??={};w.erased[i]=1;w.felled??={};w.felled[i]=1023;
  for(let table of [w.wildGrowth,w.marks,w.windfall])if(table)delete table[i];
- let t=w.tiles[i];if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}
+ let t=w.tiles[i];if(t)delete t.seedCover;if(t&&['grove','bloom'].includes(t.kind)){t.kind='plot';delete t.growth;delete t.track;delete t.burrow}
 }
 
 const DEMATERIALIZER_OVERHEAT=50,DEMATERIALIZER_WARNING_MS=3000

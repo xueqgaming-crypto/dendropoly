@@ -21,7 +21,7 @@ function populate(){
  if(!w){animalTurns.clear();return}
  let landscape={...w.wildGrowth,...w.marks,...w.tiles};
  for(let [type,kind] of Object.entries(habitats)){
- let sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i)
+ let sites=Object.keys(landscape).filter(i=>landscape[i].kind===kind||type==='worm'&&String(w.releases?.worm)===i||type==='worm'&&landscape[i].seedCover>0)
  if(!sites.length&&!Object.keys(w.migration?.[type]||{}).length)continue
  let preferred=sites.indexOf(String(w.releases?.[type]))
  if(preferred>0)sites.unshift(sites.splice(preferred,1)[0])
@@ -112,6 +112,7 @@ function wander(a,t){
 const chains={cougar:'deer',cat:'rabbit',heron:'fish',fish:'flea',bear:'fish'}
 function encounter(a,t,cache){
  let [x,z,y]=cache.get(a)||wander(a,t),action='',prey=chains[a.type],near=1.75,target
+ if(a.born&&t-a.born<2600){const f=clamp((t-a.born-450)/2150,0,1),lift=a.type==='bee'?.07:a.type==='fish'||a.type==='flea'||a.type==='worm'?.004:0;return [a.x+(x-a.x)*f,a.z+(z-a.z)*f,lift+(y-lift)*f,'Establishing habitat']}
  if(a.migration&&!wildlifeFrames[a.type])return [x,z,y,({bee:'Pollinating',worm:'Aerating soil',deer:'Dispersing seeds',bear:'Dispersing seeds',rabbit:'Establishing meadow',fish:'Schooling',flea:'Filtering',heron:'Foraging'})[a.type]||'Exploring']
  let nearby=residents;if(cache.grid){let cell=Math.floor(x/2)+32*Math.floor(z/2)
  nearby=cache.neighbors.get(cell)

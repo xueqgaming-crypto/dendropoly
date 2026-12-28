@@ -237,22 +237,22 @@ function introduceAtBeam(kind,now){
  let i=point.i,t=S.w.tiles[i]
  if(!t||!(t.id===P.id||S.crew[t.id]?.shared)){beamHint('Aim at owned or shared habitat',now);return}
  let species=kind==='flora'?['fungus','worm','oak','clover','bee','algae','flea']:['rabbit','deer','fish','heron','cat','cougar','bear']
- let local=species.filter(v=>!web[v][1]||web[v][1]===t.kind)
+ let local=species.filter(v=>lifeBeamHabitat(v,t))
  let goal=beamObjective(now)
  if(goal?.kind===kind&&goal.action?.opts?.v&&local.includes(goal.action.opts.v)){
  let v=goal.action.opts.v;if(missing(S.w,v)){beamHint(missing(S.w,v),now);return}
- send(goal.action.op,{i,v,x:point.x,z:point.z,beam:kind});return
+ send(goal.action.op,{i,v,x:point.x,z:point.z,beam:kind,impact:{x:point.x,y:point.y,z:point.z}});return
  }
  let eligible=local.filter(v=>(S.w.life[v]||0)<1&&!missing(S.w,v))
  let v=eligible.find(v=>P.bag[web[v][4]]>=web[v][3])
  if(!v){let repeat=local.filter(v=>(S.w.life[v]||0)>=1&&S.w.life[v]<5000&&!missing(S.w,v)&&P.bag[web[v][4]]>=web[v][3]);if(repeat.length)v=repeat[organismCycle[kind]++%repeat.length]}
  if(!v){
  let reinforce=local.find(v=>S.w.life[v]>=1&&S.w.life[v]<3&&!missing(S.w,v)&&P.bag.food>=2)
- if(reinforce){send('nursery',{i,v:reinforce,beam:kind});return}
+ if(reinforce){send('nursery',{i,v:reinforce,x:point.x,z:point.z,beam:kind,impact:{x:point.x,y:point.y,z:point.z}});return}
  let next=eligible[0]||local.find(v=>(S.w.life[v]||0)<1)
  beamHint(next?(missing(S.w,next)||'Need '+web[next][3]+' '+web[next][4]+' for '+web[next][0]):'All available '+(kind==='flora'?'foundation':'wildlife')+' species established or at capacity here',now);return
  }
- send('stock',{i,v,x:point.x,z:point.z,beam:kind})
+ send('stock',{i,v,x:point.x,z:point.z,beam:kind,impact:{x:point.x,y:point.y,z:point.z}})
 }
 // RT expansion is a gentle held-input assist, never a teleport or forced camera lock.
 let expansionAssist=null,rtIdleSince=0,rtSteering=false
@@ -454,7 +454,9 @@ function beamSuccess(kind,i,species,op,impact){
  if(kind==='grow'||kind==='flora'&&!names[species])beginFormation(i,kind==='flora'?'renew':op,impact)
  beamRumble(performance.now(),true)
  if(kind==='harvest'&&!reduce){let p=impact&&indexAt(impact.x,impact.z)===i?impact:{x:tx(i)+.5,z:tz(i)+.5,y:Math.max(0,surfaceY(tx(i)+.5,tz(i)+.5,P.k))+.08};emitBurnBits(p,performance.now(),18)}
- if(species&&names[species]&&(kind==='flora'||kind==='fauna'))tell('✧ '+names[species]+' summoned · '+sector(i))
+ if(species&&web[species]&&kind==='flora'){
+  const t=S.w.tiles[i];if(t?.seedCover&&!reduce){let plants=seededPlants(i,P.k,t);for(let p of plants.slice(-3)){let y=Math.max(0,surfaceY(p.x,p.z,P.k));seedGrowthFX.push({x:p.x,z:p.z,y,k:P.k,at:performance.now(),seed:p.seed})}seedGrowthFX=seedGrowthFX.slice(-36)}
+ }
  const point=impact&&indexAt(impact.x,impact.z)===i?{...impact,i}:stewardshipBeam?.point
  beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
  if(beamBursts.length>20)beamBursts.shift()
@@ -681,6 +683,20 @@ function drawBeamScatter(g,now){
  }
  g.restore()
 }
+let seedGrowthFX=[]
+function drawSeedGrowth(g,now){
+ seedGrowthFX=seedGrowthFX.filter(a=>a.k===P.k&&now-a.at<1100)
+ if(reduce)return
+ g.save();g.lineCap='round'
+ for(const a of seedGrowthFX){
+  const f=clamp((now-a.at)/800,0,1),fade=1-clamp((now-a.at-650)/450,0,1)
+  const p=project(a.x,a.y+.014,a.z),q=project(a.x,a.y+.13*f,a.z);if(!p||!q)continue
+  const r=clamp((P.mode==='map'?scale():W*.66/p[2])*.045,2,20)*(.35+.65*f)
+  g.globalAlpha=fade*.9;g.strokeStyle='#9fe27d';g.lineWidth=Math.max(1,r*.14);g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()
+  for(let j=0;j<5;j++){const theta=j*2.4+a.seed*6,xx=q[0]+cos(theta)*r,yy=q[1]+sin(theta)*r*.45;g.fillStyle=j%2?'#79ba47':'#d0f59c';g.beginPath();g.moveTo(q[0],q[1]);g.quadraticCurveTo(xx,q[1]-r*.65,xx,yy);g.quadraticCurveTo(q[0],yy+r*.25,q[0],q[1]);g.fill()}
+ }
+ g.restore()
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const worldKey=String(code)+':'+P.k+':'+P.mode
@@ -735,6 +751,7 @@ function drawStewardshipBeam(g,now){
  }
  }
  drawBeamScatter(g,now)
+ drawSeedGrowth(g,now)
  beamBursts=beamBursts.filter(a=>now-a.at<850&&a.k===P.k)
  if(!reduce)for(let a of beamBursts){
  let f=clamp((now-a.at)/850,0,1),color=({grow:'#baff8e',harvest:'#eac18a',flora:'#a5ef61',fauna:'#92dfff'})[a.kind],x=a.x,z=a.z

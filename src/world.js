@@ -257,6 +257,12 @@ function succession(w){
  let life=w.life
  return Math.round(20*(.05*clamp(life.fungus/5,0,1)+.07*clamp(life.worm/5,0,1)+.38*clamp(life.oak/25,0,1)+.27*clamp(life.clover/19,0,1)+.13*clamp(life.algae/17,0,1)+.10*clamp(life.bee/6,0,1)))/20
 }
+function lifeBeamHabitat(v,t){return !!t&&(!web[v][1]||web[v][1]===t.kind||t.kind==='plot'&&(t.seedCover||0)>0&&['rabbit','deer'].includes(v))}
+function seededPlants(i,k,t){
+ const n=Math.min(24,Math.max(0,(t?.seedCover||0)*3)),points=[]
+ for(let j=0;j<n;j++){const seed=i*193+k*997+j*53;points.push({x:tx(i)+.09+.82*rand(seed+1),z:tz(i)+.09+.82*rand(seed+2),seed:rand(seed+3),kind:t.kind==='pool'?'pad':j%3===0?'bush':'fern'})}
+ return points
+}
 function groundCover(i,k,tiles,growth){
  if(growth>=1)return 1
  let t=tiles[i],x=tx(i),z=tz(i)
@@ -267,7 +273,7 @@ function groundCover(i,k,tiles,growth){
  if(kind==='pool'||kind==='grove'||kind==='bloom')moisture+=.145
  }
  let patch=Math.sin(x*.65+z*.34+valleySeed)+Math.cos(z*.75-x*.31)
- return clamp(growth+moisture+.16*patch*growth*(1-growth),0,1)
+ return clamp(growth+moisture+.16*patch*growth*(1-growth)+.115*(t?.seedCover||0),0,1)
 }
 function canopyCount(i,k,t,cover,random){
  if(t?.excavation!=null)return 0
