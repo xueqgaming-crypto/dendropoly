@@ -270,7 +270,7 @@ function draw(now){
  let originalPitch=pitch
  if(surface&&lift){pitch=pitch*(1-lift)-1.13*lift;dirty=true}
  if(surface){
- cameraY=pos[1]+bob+lift*lift*2.45+yuzuCameraPulse(now)*.035
+ cameraY=pos[1]+bob+lift*lift*2.45
  let compass=document.getElementById('compass'),deg=(Math.round(yaw*180/Math.PI)%360+360)%360
  let label=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]+'   ·   '+deg+'°    /    '+sector(indexAt(pos[0],pos[2]))+guideMiso()
  if(compass.textContent!==label)compass.textContent=label
@@ -325,7 +325,6 @@ function draw(now){
  if(cinema)voyage(ctx,now)
  if(!cleanHud)directions(ctx)
  pitch=originalPitch
- if(map&&!wide&&!drag&&!rotateDrag){let pulse=yuzuCameraPulse(now),transform=Math.abs(pulse)>.01?'translateY('+pulse*5+'px)':'';canvas.style.transform=cache.style.transform=transform}
  if(map&&wide>0)systemView(ctx,now)
  if(interiorRoom)drawCabinStation(ctx);
  drawMs=performance.now()-sampled

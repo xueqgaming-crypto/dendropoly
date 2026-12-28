@@ -101,24 +101,16 @@ assert.equal(launched,1)
 assert(vm.runInContext('enterAfterJoin',mock))
 console.log('First detected Start launches exactly once with saved remapping')
 
-// Yuzu's normal steps never rumble. Repeated frames at the same destination
-// cannot retrigger an arrival, even when the cooldown has expired.
+// Guardian movement and arrival must never shake the view or drive haptics.
+// Keep pawprint rendering and player-triggered beam feedback independent.
 const guardian=fs.readFileSync('src/miso.js','utf8')
-const pulses=[]
-mock.recordPulse=(_,pulse)=>pulses.push(pulse)
-vm.runInContext(guardian.slice(guardian.indexOf('let yuzuPulseAt'),guardian.indexOf('function yuzuCameraPulse'))+`
- const reduce=false,printWorld='test',pos=[0,0,0]
- padActive=true;attached={connected:true,vibrationActuator:{playEffect:recordPulse}}
- P.mode='surface';stewardshipBeam=null
-`,mock)
-const impact=(f,arrive,x=0)=>{time+=1000;vm.runInContext('yuzuImpact('+JSON.stringify({m:{arrive},x,z:0,f})+',0)',mock)}
-for(let i=0;i<12;i++)impact(.5,1)
-impact(1,1,5)
-assert.equal(pulses.length,0)
-impact(1,1)
-impact(1,2)
-for(let i=0;i<6;i++)impact(1,1)
-assert.equal(pulses.length,1)
-assert.equal(pulses[0].duration,32)
-assert(pulses[0].strongMagnitude<=.06&&pulses[0].weakMagnitude<=.1)
-console.log('Quiet guardian steps, proximity and arrival cooldown passed')
+const renderer=fs.readFileSync('src/render.js','utf8')
+const controls=fs.readFileSync('src/pad.js','utf8')
+assert(!/yuzuImpact|yuzuCameraPulse|yuzuPulse|lastYuzuBuzz|lastYuzuArrival/.test(guardian+renderer+controls))
+assert(!/vibrationActuator|hapticActuator|dual-rumble/.test(guardian))
+assert(!renderer.includes('canvas.style.transform'))
+assert(renderer.includes('cameraY=pos[1]+bob+lift*lift*2.45'))
+assert(controls.includes('const eye=pos[1]+bob+lift*lift*2.45'))
+assert(guardian.includes('prints.unshift')&&guardian.includes('yuzuGait'))
+assert(controls.includes('function beamRumble'))
+console.log('Yuzu has no camera shake or controller vibration during any pose or arrival')

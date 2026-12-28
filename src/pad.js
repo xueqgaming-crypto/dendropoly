@@ -131,7 +131,7 @@ function beamRay(longRange=false,hitTrees=!longRange){
 // Harvest uses the entire local world, starting at the camera rather than
 // skipping the near field. Keep other stewardship tools' ray behavior unchanged.
 function harvestSurfaceRay(){
- const eye=pos[1]+bob+lift*lift*2.45+(typeof yuzuCameraPulse==='function'?yuzuCameraPulse(performance.now())*.035:0)
+ const eye=pos[1]+bob+lift*lift*2.45
  const dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=cos(yaw)*cos(pitch)
  const limit=Math.hypot(MAX-MIN,MAX-MIN)+Math.abs(eye)+8,cache=new Map()
  function parcel(i){

@@ -70,11 +70,11 @@ function catLocation(){
   let y=Math.max(0,surfaceY(x,z,P.k))
  return {m,f,x,z,y,u,dx,dz,speed,moving,travel}
 }
-let prints=[],lastBeat='',arrivalBeat='',printWorld='',catFacingRight=false
+let prints=[],lastBeat='',printWorld='',catFacingRight=false
 const pawUniforms=new Float32Array(40)
 function updatePaws(time){
  let key=S.code+'-'+P.k+'-'+valleySeed
- if(key!==printWorld){prints=[];printWorld=key;lastBeat='';arrivalBeat='';catFacingRight=false}
+ if(key!==printWorld){prints=[];printWorld=key;lastBeat='';catFacingRight=false}
  let c=catLocation(),beat=Math.floor((c?.travel||0)/.16),beatKey=c?c.m.start+':'+beat:''
  if(c&&c.moving&&beatKey!==lastBeat&&!S.paused){
  let a=Math.atan2(c.dz,c.dx),s=beat%2?1:-1,r=(1.02+.05*c.m.power)*.41
@@ -84,10 +84,6 @@ function updatePaws(time){
  !streets(i,t).some(([a,b,c,d])=>Math.hypot(x-clamp(x,a,c),z-clamp(z,b,d))<.185)){
  prints.unshift({x,z,a,at:time})
  }
- }
- if(c&&!S.paused){
-  if(c.moving&&beatKey!==lastBeat)yuzuImpact(c,time);
-  if(c.f>.97&&arrivalBeat!==String(c.m.arrive)){arrivalBeat=String(c.m.arrive);yuzuImpact(c,time)}
  }
  lastBeat=beatKey
  prints=prints.filter(p=>time-p.at<12500).slice(0,10)
@@ -302,31 +298,8 @@ function welcomeMiso(){
  setTimeout(dismiss,13000)
 }
 
-let yuzuPulseAt=0,yuzuPulseStrength=0,yuzuLastHarvest=0,yuzuHarvestWorld='',yuzuEffects=[];
-let lastYuzuBuzz=-Infinity,lastYuzuArrival=null
-function yuzuImpact(c,time){
- let x=P.mode==='map'?cx:pos[0],z=P.mode==='map'?cz:pos[2],distance=Math.hypot(x-c.x,z-c.z),strength=clamp(1-distance/7,0,1);
- if(c.f>.97)strength=Math.min(1,strength*1.35);
- yuzuPulseAt=performance.now();yuzuPulseStrength=strength;
- // Keep visual footsteps independent. Only a nearby arrival can tap
- // the active controller, and never interrupt the player's tool feedback.
- if(reduce||c.f<=.97||distance>2.5||!padActive||!attached?.connected||
-    stewardshipBeam||yuzuPulseAt-lastYuzuBuzz<4000)return
- const arrival=printWorld+'-'+c.m.arrive
- if(lastYuzuArrival===arrival)return
- lastYuzuArrival=arrival
- lastYuzuBuzz=yuzuPulseAt
- try{
-  attached.vibrationActuator?.playEffect('dual-rumble',{
-   duration:32,strongMagnitude:strength*.06,weakMagnitude:strength*.10
-  })?.catch(()=>{})
- }catch{}
-}
-function yuzuCameraPulse(now){
- if(reduce)return 0;
- let t=(now-yuzuPulseAt)/1000;
- return t<.45?yuzuPulseStrength*Math.exp(-t*10)*Math.sin(t*42):0;
-}
+// Yuzu's pawprints and animation have no camera or controller effects.
+let yuzuLastHarvest=0,yuzuHarvestWorld='',yuzuEffects=[];
 function drawYuzuHarvest(g,time,map){
  let key=S.code+'-'+P.k+'-'+valleySeed,m=S.w?.miso;
  if(key!==yuzuHarvestWorld){yuzuHarvestWorld=key;yuzuLastHarvest=Math.max(0,(m?.pawSerial||0)-1);yuzuEffects=[]}
