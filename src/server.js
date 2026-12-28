@@ -79,7 +79,10 @@ export default {async fetch(req,env){
  let res=await db.prepare('UPDATE saves SET state=?, rev=rev+1 WHERE code=? AND rev=?').bind(JSON.stringify(s),code,row.rev).run()
  if(!res.meta.changes)continue
  }
- return reply({code,paused:!!s.paused,seed:s.seed||0,p,now,tick:s.time,day:s.day,w:s.worlds[p.k],colonies:Object.keys(s.worlds).filter(k=>s.worlds[k]&&counts(s.worlds[k],p.id).land).map(Number),crew:s.players.map(({id,k,mode,shared,pos,rival,seen})=>({id,k,mode,shared,rival,online:now-seen<14000,pos:k===p.k?pos:null})),error})
+ // Only reuse a snapshot from this exact save revision and planet.
+ const snapshot=code+':'+(row.rev+Number(changed))+':'+p.k
+ const unchanged=a.op==='sync'&&!changed&&a.snapshot===snapshot
+ return reply({code,snapshot,paused:!!s.paused,seed:s.seed||0,p,now,tick:s.time,day:s.day,w:unchanged?undefined:s.worlds[p.k],colonies:Object.keys(s.worlds).filter(k=>s.worlds[k]&&counts(s.worlds[k],p.id).land).map(Number),crew:s.players.map(({id,k,mode,shared,pos,rival,seen})=>({id,k,mode,shared,rival,online:now-seen<14000,pos:k===p.k?pos:null})),error})
  }
  return reply({error:'Busy world. Try again.'})
  }catch(e){return reply({error:e.message.slice(0,110)})}

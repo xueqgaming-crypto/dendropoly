@@ -1,0 +1,8 @@
+.git
+node_modules
+dist
+*.zip
+*.sqlite*
+.env*
+docs
+worker/index.js

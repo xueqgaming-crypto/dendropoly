@@ -129,9 +129,12 @@ async function send(op='sync',opts={}){
  busy=true
  let requestStart=performance.now();
  try{
- let res=await fetch('/play',{method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify({op,code,open:params.has('open'),key:localStorage['d-'+code],seq:P?.seq,...opts})})
+ const snapshot=op==='sync'&&S?.w?S.snapshot:undefined
+ let res=await fetch('/play',{method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify({op,code,snapshot,open:params.has('open'),key:localStorage['d-'+code],seq:P?.seq,...opts})})
  let data=await res.json()
  if(!data.p)throw Error(data.error)
+ const reused=!data.w&&snapshot&&data.snapshot===snapshot
+ if(reused)data.w=S.w
  let firstDay=op==='join'&&!code&&data.day===1
  if(op==='join'){
  valleySeed=data.seed||0
@@ -143,15 +146,18 @@ async function send(op='sync',opts={}){
  let changed=reborn||P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))!==JSON.stringify(data.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))
  if(data.w?.termites?.[data.p.id]&&!S?.w?.termites?.[data.p.id])tell('Termite invasion! Use LT or aim and press G.');
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
- if(JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
+ if(!reused&&JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
- let landChanged=JSON.stringify(S?.w?.erased)!==JSON.stringify(data.w?.erased)||JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
+ let landChanged=false
+ if(!reused){
+ landChanged=JSON.stringify(S?.w?.erased)!==JSON.stringify(data.w?.erased)||JSON.stringify(S?.w?.felled)!==JSON.stringify(data.w?.felled)||JSON.stringify(S?.w?.picked)!==JSON.stringify(data.w?.picked)||JSON.stringify(S?.w?.windfall)!==JSON.stringify(data.w?.windfall)||JSON.stringify(S?.w?.tiles)!==JSON.stringify(data.w?.tiles)
  if(reborn||landChanged||JSON.stringify(S?.w?.wildGrowth)!==JSON.stringify(data.w?.wildGrowth)||succession(S?.w)!==succession(data.w)||JSON.stringify(S?.w?.marks)!==JSON.stringify(data.w?.marks)){
  dirty=true;worldRevision++;terrainTiles={...data.w?.wildGrowth,...data.w?.marks,...data.w?.tiles}
  }
  if(JSON.stringify(S?.w?.miso)!==JSON.stringify(data.w?.miso))refresh=true
  if(S?.w?.miso&&P?.k===data.p.k&&data.w?.miso?.count>S.w.miso.count){let h=data.w.miso.history[0];tell('✦ Yuzu created '+gifts[h.effect]+' · '+sector(h.i))}
  if(landChanged||JSON.stringify(S?.w?.life)!==JSON.stringify(data.w?.life))refresh=true
+ }
  let before=S?.now
  if(P&&terrestrialTier(data.p)>terrestrialTier(P))tell('✦ Terrestrial milestone '+terrestrialTier(data.p)+' · Regional development supplies awarded');
  if(P&&P.era<data.p.era)tell(data.p.era===6?'✦ Discovery · Rocket engineering! Open Orbit to plan your first ship.':'✦ '+eras[data.p.era-1]+' · Awarded '+costText(grants[P.era]))
