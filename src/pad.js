@@ -606,13 +606,13 @@ function beamWavePoint(sx,sy,X,Y,f,now,kind,strand=0,quiet=false){
 // Short, asynchronous plasma packets rather than a single continuous ribbon.
 function beamStreamSegments(length,now,kind,quiet=false){
  const speed=({grow:.0016,harvest:.0022,excavate:.0028,flora:.0013,fauna:.0019})[kind]||.0018
- const count=quiet?3:Math.max(4,Math.min(10,Math.ceil(length/65)))
+ const count=quiet?3:Math.max(5,Math.min(13,Math.ceil(length/43)))
  const lanes=quiet?3:9,segments=[]
  for(let lane=0;lane<lanes;lane++){
   const offset=(lane*.61803398875)%1
   for(let n=0;n<count;n++){
-   const head=((quiet?0:now*speed*(.84+(lane%4)*.085))+n/count+offset)%1
-   const span=Math.min(.24,(.38+((n*7+lane*11)%13)/30)/count)
+   const head=((quiet?0:now*speed*(.84+(lane%4)*.085))+(n+((n*11+lane*7)%17)*.026)/count+offset)%1
+   const span=Math.min(.085,(.14+((n*7+lane*11)%13)/42)/count)
    const tail=head-span
    if(tail<0)segments.push({lane,a:tail+1,b:1})
    if(head>0)segments.push({lane,a:Math.max(0,tail),b:head})
@@ -620,8 +620,71 @@ function beamStreamSegments(length,now,kind,quiet=false){
  }
  return segments
 }
+// Stray plasma carries visual energy into neighboring ground, never a second
+// harvest or excavation action. Keep the particle budget independent of FPS.
+let beamScatter=[],beamScatterAt=0,beamScatterWorld=null
+function scatterArc(sx,sy,ex,ey,f,bend){
+ const dx=ex-sx,dy=ey-sy,len=Math.max(1,Math.hypot(dx,dy)),t=4*f*(1-f)
+ return [sx+dx*f-dy/len*bend*t,sy+dy*f+dx/len*bend*t]
+}
+function scatterTarget(point,random=Math.random){
+ if(!validPlot(point.i))return null
+ const i=point.i,candidates=[]
+ for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+  if(!dx&&!dz||dx*dx+dz*dz>5)continue
+  const x=tx(i)+dx,z=tz(i)+dz
+  if(inBounds(x+.5,z+.5))candidates.push([x,z])
+ }
+ if(!candidates.length)return null
+ const [x,z]=candidates[Math.min(candidates.length-1,Math.floor(random()*candidates.length))]
+ return {x:x+.18+random()*.64,z:z+.18+random()*.64}
+}
+function emitBeamScatter(now,b,sx,sy,X,Y,color,bright){
+ if(reduce||now<beamScatterAt)return
+ beamScatterAt=now+85+Math.random()*175
+ if(beamScatter.length>=14)return
+ const n=Math.random()<.24?2:1
+ for(let j=0;j<n&&beamScatter.length<14;j++){
+  const target=scatterTarget(b.point);if(!target)continue
+  const y=Math.max(0,surfaceY(target.x,target.z,P.k))+.012
+  const p=project(target.x,y,target.z);if(!p)continue
+  const f=.25+Math.random()*.66,origin=beamWavePoint(sx,sy,X,Y,f,now,b.kind,Math.floor(Math.random()*9))
+  const d=Math.hypot(p[0]-origin[0],p[1]-origin[1])
+  if(d<9||d>Math.max(W,H)*.85)continue
+  beamScatter.push({x:target.x,z:target.z,sx:origin[0],sy:origin[1],at:now,flight:110+Math.random()*220,bend:(Math.random()-.5)*Math.min(64,d*.48),color,bright,seed:Math.random()*1000})
+ }
+}
+function drawBeamScatter(g,now){
+ if(reduce){beamScatter=[];return}
+ beamScatter=beamScatter.filter(a=>now-a.at<a.flight+240)
+ if(!beamScatter.length)return
+ g.save();g.globalCompositeOperation='screen'
+ for(const a of beamScatter){
+  const p=project(a.x,Math.max(0,surfaceY(a.x,a.z,P.k))+.012,a.z)
+  if(!p)continue
+  const [X,Y]=p,f=(now-a.at)/a.flight
+  if(f<1){
+   const head=Math.max(0,f),tail=Math.max(0,head-.24)
+   function trace(){g.beginPath();for(let j=0;j<=5;j++){const q=scatterArc(a.sx,a.sy,X,Y,tail+(head-tail)*j/5,a.bend);if(j)g.lineTo(...q);else g.moveTo(...q)}g.stroke()}
+   g.strokeStyle=a.color;g.globalAlpha=.25;g.lineWidth=3.5;trace()
+   g.strokeStyle=a.bright;g.globalAlpha=.87;g.lineWidth=.85;trace()
+  }else{
+   const age=clamp((now-a.at-a.flight)/240,0,1),alpha=1-age
+   g.globalAlpha=alpha*.85;disk(g,X,Y,1.5+3*alpha,a.bright)
+   g.strokeStyle=a.color;g.globalAlpha=alpha*.55;g.lineWidth=.8;g.beginPath();g.ellipse(X,Y,2+age*12,1+age*5,0,0,tau);g.stroke()
+   for(let j=0;j<5;j++){
+    const angle=j*2.399+a.seed,r=(3+age*15)*(.5+rand(a.seed+j)*.5)
+    g.globalAlpha=alpha*.8;g.strokeStyle=j%2?a.color:a.bright;g.lineWidth=.75
+    g.beginPath();g.moveTo(X+cos(angle)*r*.6,Y+sin(angle)*r*.4);g.lineTo(X+cos(angle)*r,Y+sin(angle)*r*.65-age*4);g.stroke()
+   }
+  }
+ }
+ g.restore()
+}
 function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
+ const worldKey=String(code)+':'+P.k+':'+P.mode
+ if(beamScatterWorld!==worldKey){beamScatterWorld=worldKey;beamScatter=[];beamScatterAt=0}
  const b=stewardshipBeam||(rtPulse&&now-rtPulse.at<450?rtPulse:null),active=b&&now-b.at<(b===rtPulse?450:150)
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
@@ -651,8 +714,8 @@ function drawStewardshipBeam(g,now){
    }
   }
  }
- g.strokeStyle=color;g.globalAlpha=.12;g.lineWidth=5.8;packetPath();g.stroke()
- g.globalAlpha=.58;g.lineWidth=1.65;packetPath();g.stroke()
+ g.strokeStyle=color;g.globalAlpha=.095;g.lineWidth=3.6;packetPath();g.stroke()
+ g.globalAlpha=.58;g.lineWidth=1.3;packetPath();g.stroke()
  g.strokeStyle=bright;g.globalAlpha=.84;g.lineWidth=.72;packetPath(lane=>lane%3!==2);g.stroke()
  if(!reduce){
   g.globalAlpha=.62
@@ -661,6 +724,7 @@ function drawStewardshipBeam(g,now){
    disk(g,p[0],p[1],.65+(j%3)*.28,bright)
   }
  }
+ emitBeamScatter(now,b,sx,sy,X,Y,color,bright)
  drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,b.kind)
  if(b.point&&!grow&&b.kind!=='excavate')drawCutDebris(g,now,X,Y,bright,color)
  if(b.kind==='excavate')drawTerrainImpact(g,now,X,Y,b.point)
@@ -670,6 +734,7 @@ function drawStewardshipBeam(g,now){
  if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
  }
  }
+ drawBeamScatter(g,now)
  beamBursts=beamBursts.filter(a=>now-a.at<850&&a.k===P.k)
  if(!reduce)for(let a of beamBursts){
  let f=clamp((now-a.at)/850,0,1),color=({grow:'#baff8e',harvest:'#eac18a',flora:'#a5ef61',fauna:'#92dfff'})[a.kind],x=a.x,z=a.z
