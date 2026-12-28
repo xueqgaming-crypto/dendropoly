@@ -2,6 +2,9 @@ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),cache=
 canvas.before(cache);cache.style.pointerEvents='none'
 let angle=.68,mapTilt=Math.asin(.55),mapRoll=0,zoom=.89,cx=8.2,cz=8.3,dirty=true,hit=[],yaw=0,pitch=0,pos=[0,0,0],W,H,quality=1,overlay=false,hover=-1,selected=133
 const sin=Math.sin,cos=Math.cos,tau=2*Math.PI
+// Rendering only: keep world geometry, input, hit tests and server timers intact.
+const SPATIAL_FX_SCALE=.5
+function fxCount(n){return n>0?Math.max(1,Math.floor(n*SPATIAL_FX_SCALE)):0}
 let canvasResolution=1,canvasSamples=0,canvasElapsed=0,canvasLast=0,canvasAdjustAt=0
 function resize(){let d=Math.min(devicePixelRatio,1.5,1920/Math.max(1,innerWidth))*quality*canvasResolution;W=innerWidth;H=innerHeight;for(let g of [ctx,base]){g.canvas.width=W*d;g.canvas.height=H*d;g.scale(d,d)}dirty=true}
 onresize=resize;resize()
@@ -232,7 +235,7 @@ function ground(g){
 }
 function space(g){
  g.fillStyle='#081329';g.fillRect(0,0,W,H)
- for(let i=0;i<950;i++){let a=rand(i)*tau,b=rand(i+123)*3-1.5,p=project(pos[0]+sin(a)*cos(b),pos[1]+sin(b),pos[2]+cos(a)*cos(b));if(p)disk(g,p[0],p[1],rand(i+2)*1.3,'#c5ebff')}
+ for(let i=0;i<fxCount(950);i++){let a=rand(i)*tau,b=rand(i+123)*3-1.5,p=project(pos[0]+sin(a)*cos(b),pos[1]+sin(b),pos[2]+cos(a)*cos(b));if(p)disk(g,p[0],p[1],rand(i+2)*1.3,'#c5ebff')}
  let T=target(P.dest),p=project(...T),d=Math.hypot(...T.map((x,j)=>x-pos[j]))
  if(p)globe(g,p[0],p[1],Math.min(W,W*5/p[2]),P.dest,true)
  for(let side of [0,W])poly(g,[[side,H],[side,H*.38],[W*.5,H*1.1]],'#132834','#89aca9',3)
@@ -313,7 +316,7 @@ function draw(now){
  if(surface){
  if(!cleanHud){highlightParcel();gridOverlay(ctx)}
  if(breeze>.05){
- for(let j=0;j<(canvasResolution<.8?6:15);j++){
+ for(let j=0;j<fxCount(canvasResolution<.8?6:15);j++){
  let u=(now*.00055+rand(j))%1,X=W*(cos(breezeAngle)>0?u:1-u),Y=H*(.12+.82*rand(95+j))+.045*H*sin(u*5+j)
  ctx.strokeStyle='rgba(255,255,234,'+breeze*.48*sin(u*Math.PI)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(X,Y);ctx.quadraticCurveTo(X+25,Y-4,X+57,Y+3);ctx.stroke()
  }}
@@ -443,7 +446,7 @@ function blackHoleHeight(a,x,z){
 // Use intact silhouettes, then non-graphic glowing particles and dust.
 function drawGravityAnimals(g,a,day,e){
  const map=P.mode==='map',time=Date.now()+offset
- const budget=canvasResolution<.8?32:60
+ const budget=fxCount(canvasResolution<.8?32:60)
  for(const b of (a.animalInfall||[]).slice(-budget)){
   const t=clamp((day-b.day+.12)/1.9,0,1);if(t>=1||!b.type)continue
   const dx=b.x-e.x,dz=b.z-e.z,d=Math.hypot(dx,dz),q=Math.atan2(dz,dx)+t*t*5.4
@@ -467,7 +470,7 @@ function drawGravityAnimals(g,a,day,e){
   g.restore()
   if(!reduce){
    g.save();g.globalCompositeOperation='screen'
-   for(let j=0;j<12;j++){
+   for(let j=0;j<fxCount(12);j++){
     const v=rand(b.seed+j*19+7),u=(t*.82+v*.42)%1,aa=q+v*5+t*4
     const px=p[0]+cos(aa)*r*(.4+u)*(1-t),py=p[1]+sin(aa)*r*(.3+u)*(1-t)
     g.globalAlpha=(1-t)*(.25+.7*dissolve)
@@ -482,10 +485,10 @@ function drawGravityAnimals(g,a,day,e){
 function drawGravityParcels(g,a,day,e){
  if(reduce)return
  const map=P.mode==='map',cx0=Math.floor(e.x),cz0=Math.floor(e.z),range=Math.min(42,Math.ceil(e.radius+2.1))
- const ox=map?cx:pos[0],oz=map?cz:pos[2],limit=canvasResolution<.8?56:100
+ const ox=map?cx:pos[0],oz=map?cz:pos[2],limit=fxCount(canvasResolution<.8?56:100)
  let drawn=0
- for(let Z=Math.max(cz0-range,Math.floor(oz-12));Z<=Math.min(cz0+range,Math.ceil(oz+12));Z++)for(let X=Math.max(cx0-range,Math.floor(ox-12));X<=Math.min(cx0+range,Math.ceil(ox+12));X++){
-  if(drawn>=limit||!inBounds(X,Z))continue
+ for(let Z=Math.max(cz0-range,Math.floor(oz-12));Z<=Math.min(cz0+range,Math.ceil(oz+12))&&drawn<limit;Z++)for(let X=Math.max(cx0-range,Math.floor(ox-12));X<=Math.min(cx0+range,Math.ceil(ox+12))&&drawn<limit;X++){
+  if(!inBounds(X,Z))continue
   const i=indexAt(X,Z),dx=X+.5-e.x,dz=Z+.5-e.z,d=Math.hypot(dx,dz)
   const t=easeTravel(clamp((e.radius+2-d)/2,0,1))
   if(t<.04||S.w?.erased?.[i])continue
@@ -496,7 +499,7 @@ function drawGravityParcels(g,a,day,e){
   const points=rim(i);if(points.some(q=>!q))continue
   g.save();g.globalAlpha=t*.34;poly(g,points,'#291d24','#bc7755',Math.max(.6,t*1.6))
   const unit=map?scale():W*.66/Math.max(.35,p[2])
-  for(let j=0;j<3;j++){
+  for(let j=0;j<fxCount(3);j++){
    const k=i*17+j,phase=(day*.8+rand(k))%1,q=Math.atan2(dz,dx)+t*phase*2.8
    const rad=d*(1-t*phase*.32),x=e.x+cos(q)*rad,z=e.z+sin(q)*rad
    const lift=sin(phase*Math.PI)*t*.42
@@ -527,7 +530,7 @@ function drawInfall(g,X,Y,r,age,clock,a,day){
    if(!p)continue
    const dx=p[0]-X,dy=p[1]-Y,u=dx*cos(roll)+dy*sin(roll),v=dy*cos(roll)-dx*sin(roll)
    const foliage=kind==='grove'||kind==='bloom',soil=kind==='plot'||kind==='trail'
-   for(let j=0;j<(low?2:5);j++){
+   for(let j=0;j<fxCount(low?2:5);j++){
     const seed=i*13+j,t=clamp((since-rand(seed)*.19)/.8,0,1)
     if(!t||t===1)continue
     const f=t*t,theta=Math.atan2(v,u)+f*5+j*.32
@@ -546,7 +549,7 @@ function drawInfall(g,X,Y,r,age,clock,a,day){
   // Broad streamlines accelerate toward the throat. Fade in at their
   // origins and let the opaque shadow hide their inner ends.
   const reach=Math.min(Math.hypot(W,H)*.72,Math.max(r*5,H*(.32+age*.42)))
-  const count=Math.floor((low?42:86)*(1+age*.55))
+  const count=fxCount(Math.floor((low?42:86)*(1+age*.55)))
   g.globalCompositeOperation='lighter'
   for(let j=0;j<count;j++){
    const seed=rand(j+84),t=(seed+clock*(.096+.072*rand(j+123)))%1
@@ -575,13 +578,13 @@ function drawDiskFront(g,X,Y,r,clock){
  const gas=g.createLinearGradient(-2.2*r,0,2.2*r,0)
  gas.addColorStop(0,'#ac411000');gas.addColorStop(.3,'#ff852a');gas.addColorStop(.72,'#fff4c4');gas.addColorStop(1,'#ff9d3700')
  g.strokeStyle=gas
- for(let i=0;i<12;i++){
+ for(let i=0;i<12;i+=2){
   const d=1.04+i*.099
   g.globalAlpha=(.24+.14*cos(clock*1.8+i*2))*(1-i/14)
   g.lineWidth=r*(i===2?.085:.053)
   g.beginPath();g.arc(0,0,r*d,0,Math.PI);g.stroke()
  }
- for(let i=0;i<(canvasResolution<.8?24:52);i++){
+ for(let i=0;i<fxCount(canvasResolution<.8?24:52);i++){
   const d=1.04+rand(i+72)*1.45,phase=(clock*(1.85/d**1.5)+i*2.4)%tau
   if(phase>Math.PI)continue
   g.globalAlpha=(.16+.6*rand(i+55))*sin(phase)
@@ -629,7 +632,7 @@ function drawUnityEvent(g,now){
    g.fillStyle='#b7f4df';g.fillText(label,W/2,104)
   }
  }
- let c=w.compression;if(c&&c.mass>=DEMATERIALIZER_OVERHEAT&&c.overheatAt!=null&&!w.singularity&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j++){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore()}}
+ let c=w.compression;if(c&&c.mass>=DEMATERIALIZER_OVERHEAT&&c.overheatAt!=null&&!w.singularity&&Date.now()+offset-c.last<=3000){let p=project(c.x,Math.max(0,surfaceY(c.x,c.z,P.k))+.06,c.z);if(p){let [X,Y]=p,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.25,p[2]))*(.035+c.mass*.0018),3,55);g.save();g.globalCompositeOperation='screen';g.strokeStyle=c.mass>=60?'#ff8259':'#8deaff';g.lineWidth=1.5;for(let j=0;j<3;j+=2){let q=now*.002+j*tau/3;g.globalAlpha=.35+.45*c.mass/100;g.beginPath();g.ellipse(X,Y,r*(1+j*.32),r*(.38+j*.13),0,q,q+4.8);g.stroke()}g.restore()}}
  let a=w.singularity;
  if(a&&!a.done){
  const worldDay=S.day+clamp((Date.now()+offset-S.tick)/5000,0,1),envelope=gravityEnvelope(a,worldDay)
@@ -649,7 +652,7 @@ function drawUnityEvent(g,now){
  g.restore();
  if(w.aftermath){g.save();g.fillStyle='#a6c9ea22';g.fillRect(0,0,W,H);
  let fire=w.aftermath.fireUntil>S.day;if(fire){let haze=g.createLinearGradient(0,0,0,H);haze.addColorStop(0,'#7e241d55');haze.addColorStop(1,'#ff7c2533');g.fillStyle=haze;g.fillRect(0,0,W,H)}
- for(let j=0;j<(reduce?15:65);j++){let x=(rand(j*13)*W+now*.035)%W,y=(rand(j*31)*H+now*.045)%H;g.fillStyle='#eaf6ff99';g.beginPath();g.arc(x,y,1,0,Math.PI*2);g.fill()}for(let j=0;j<(reduce?12:fire?95:38);j++){let speed=.055+rand(j+9)*.12,x=(rand(j*73+17)*W+now*.018)%W,y=(rand(j*41+7)*H+now*speed)%H,r=.8+rand(j+2)*1.7;g.strokeStyle='#ff542c88';g.lineWidth=r*1.6;g.beginPath();g.moveTo(x-2,y-8-r*3);g.lineTo(x,y);g.stroke();g.fillStyle='#ffbb60';g.beginPath();g.arc(x,y,r,0,tau);g.fill();g.fillStyle='#fff0b9';g.fillRect(x-.5,y-.5,1,1)}g.restore()}
+ for(let j=0;j<fxCount(reduce?15:65);j++){let x=(rand(j*13)*W+now*.035)%W,y=(rand(j*31)*H+now*.045)%H;g.fillStyle='#eaf6ff99';g.beginPath();g.arc(x,y,1,0,Math.PI*2);g.fill()}for(let j=0;j<fxCount(reduce?12:fire?95:38);j++){let speed=.055+rand(j+9)*.12,x=(rand(j*73+17)*W+now*.018)%W,y=(rand(j*41+7)*H+now*speed)%H,r=.8+rand(j+2)*1.7;g.strokeStyle='#ff542c88';g.lineWidth=r*1.6;g.beginPath();g.moveTo(x-2,y-8-r*3);g.lineTo(x,y);g.stroke();g.fillStyle='#ffbb60';g.beginPath();g.arc(x,y,r,0,tau);g.fill();g.fillStyle='#fff0b9';g.fillRect(x-.5,y-.5,1,1)}g.restore()}
 }
 
 // Geometrized units G=c=M=1. Kerr spherical photon orbits determine the shadow.
@@ -706,12 +709,13 @@ function drawHorizonDistortion(g,now,target,gpu){
  if(reduce||wide||P.mode==='flight')return
  const strength=horizonStrength*horizonStrength,source=gpu?valley:cache
  if(!horizonCopy)horizonCopy=document.createElement('canvas')
- const w=Math.max(1,Math.round(W*.50)),h=Math.max(1,Math.round(H*.50))
+ // Half the previous offscreen copy pixel area; do not alter lens radius.
+ const copyScale=.5*Math.sqrt(SPATIAL_FX_SCALE),w=Math.max(1,Math.round(W*copyScale)),h=Math.max(1,Math.round(H*copyScale))
  if(horizonCopy.width!==w||horizonCopy.height!==h){horizonCopy.width=w;horizonCopy.height=h}
  const c=horizonCopy.getContext('2d');c.clearRect(0,0,w,h)
  try{c.drawImage(source,0,0,w,h);c.drawImage(canvas,0,0,w,h)}catch{return}
  const p=singularityHit||{x:W*.5,y:H*.5,r:Math.min(W,H)*.13}
- const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=canvasResolution<.8?16:28
+ const reach=Math.max(p.r*2.9,Math.min(W,H)*.25),bands=fxCount(canvasResolution<.8?16:28)
  g.save();g.beginPath();g.arc(p.x,p.y,reach,0,tau);g.clip();g.globalAlpha=.68*strength
  for(let j=0;j<bands;j++){
   const y=j*H/bands,bh=H/bands+1,dy=y+bh*.5-p.y
@@ -723,7 +727,7 @@ function drawHorizonDistortion(g,now,target,gpu){
  g.save();const vignette=g.createRadialGradient(W*.5,H*.5,Math.min(W,H)*.15,W*.5,H*.5,Math.hypot(W,H)*.56)
  vignette.addColorStop(0,'#120b2200');vignette.addColorStop(1,'rgba(19,8,36,'+strength*.58+')');g.fillStyle=vignette;g.fillRect(0,0,W,H)
  // Sparse, restrained tearing that recovers continuously as the player leaves.
- if(strength>.23){g.globalAlpha=strength*.22;for(let j=0;j<7;j++){let y=(rand(j+55)*H+now*.018)%H,dx=sin(now*.004+j)*W*.028*strength;g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,3),dx,y,W,4+strength*6)}}
+ if(strength>.23){g.globalAlpha=strength*.22;for(let j=0;j<fxCount(7);j++){let y=(rand(j+55)*H+now*.018)%H,dx=sin(now*.004+j)*W*.028*strength;g.drawImage(horizonCopy,0,y*h/H,w,Math.min(h-y*h/H,3),dx,y,W,4+strength*6)}}
  g.restore()
 }
 function singularityProximity(){
@@ -741,7 +745,7 @@ function drawRebirth(now){
  let f=clamp(1-(a.rebirthAt-Date.now()-offset)/16000,0,1),g=ctx,A=W/2,B=H/2;
  g.save();g.fillStyle='#03050b';g.fillRect(0,0,W,H);
  if(f<.67){let collapse=clamp((f-.12)/.55,0,1);
- for(let j=0;j<260;j++){let angle=rand(j+71)*tau+collapse*3,d=Math.pow(rand(j+3),.55)*Math.max(W,H)*.68*(1-collapse)**2;
+ for(let j=0;j<fxCount(260);j++){let angle=rand(j+71)*tau+collapse*3,d=Math.pow(rand(j+3),.55)*Math.max(W,H)*.68*(1-collapse)**2;
  g.globalAlpha=(1-collapse)*(.25+.75*rand(j+12));disk(g,A+cos(angle)*d,B+sin(angle)*d,Math.max(.5,(1-collapse)*rand(j+4)*2),'#e7d8b5')}
  g.globalAlpha=1;if(f<.25)globe(g,A,B,Math.max(3,H*.24*(1-f/.25)),P.k,true);drawKerrSingularity(g,A,B,Math.max(5,20*(1-collapse)),now);
  }else{let u=clamp((f-.67)/.33,0,1),r=u<.35?2+sin(now*.006):Math.max(2,H*.20*((u-.35)/.65)**2);
@@ -758,10 +762,10 @@ function drawTundraTransition(now){
  if(f<.62){
  let t=f/.62;globe(g,x,y,Math.max(5,H*.23*(1-t*.86)),P.k,true);
  drawKerrSingularity(g,x,y,Math.min(W,H)*(.045+.085*t),now);
- for(let j=0;j<80;j++){let ang=rand(j+12)*tau+t*3,r=rand(j+57)*H*.28*(1-t);g.globalAlpha=1-t;disk(g,x+cos(ang)*r,y+sin(ang)*r,1.6,'#ffd4a2')}
+ for(let j=0;j<fxCount(80);j++){let ang=rand(j+12)*tau+t*3,r=rand(j+57)*H*.28*(1-t);g.globalAlpha=1-t;disk(g,x+cos(ang)*r,y+sin(ang)*r,1.6,'#ffd4a2')}
  }else{
  let t=(f-.62)/.38;g.globalAlpha=1;g.fillStyle='#adc3d4';g.fillRect(0,0,W,H);g.fillStyle='#e2eaf0';g.beginPath();g.moveTo(0,H*.62);for(let j=0;j<=20;j++)g.lineTo(W*j/20,H*(.55-.08*rand(j+91)));g.lineTo(W,H);g.lineTo(0,H);g.fill();
- for(let j=0;j<70;j++){let xx=(rand(j+71)*W+now*.06)%W,yy=(rand(j+9)*H+now*.045)%H;disk(g,xx,yy,1.4,'#ffffffaa')}
+ for(let j=0;j<fxCount(70);j++){let xx=(rand(j+71)*W+now*.06)%W,yy=(rand(j+9)*H+now*.045)%H;disk(g,xx,yy,1.4,'#ffffffaa')}
  }
  if(!cleanHud){g.globalAlpha=1;g.textAlign='center';g.fillStyle=f<.62?'#ffe7c8':'#263e51';g.font='bold 18px system-ui';g.fillText(f<.62?'Black hole formed · Gravitational collapse':'Age of Ash and Ice',x,H*.83)}g.restore();
  if(f>=1&&!busy&&!tundraSending&&(a.owner??S.w.unity?.owner)===P.id){tundraSending=true;Promise.resolve(send('completeTundra')).finally(()=>{tundraSending=false})}return true

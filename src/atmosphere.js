@@ -88,7 +88,7 @@ let reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,front=false,pr
 function rainSheet(id){
  let c=document.createElement('canvas');c.width=480;c.height=480
  let g=c.getContext('2d')
- for(let j=0;j<(id?95:280);j++){
+ for(let j=0;j<fxCount(id?95:280);j++){
  let x=rand(j+32)*480,y=rand(j)*480,d=(id?35:14)*(rand(j+9)*.74+.26)
  g.strokeStyle='rgba(222,248,255,'+(.16+rand(j+8)*.46)+')';g.lineWidth=id?1.45:.7
  g.beginPath();g.moveTo(x,y);g.lineTo(x-d*.25,y+d);g.stroke()
@@ -101,8 +101,9 @@ function strike(g,x,y,len,width,seed){
  let n=seed*1000
  g.strokeStyle='#def8ff';g.lineWidth=width;g.beginPath();g.moveTo(x,y)
  let branches=[]
- for(let i=0;i<31;i++){
- x+=(rand(++n)-.55)*len*.095;y+=len/31;g.lineTo(x,y)
+ const segments=fxCount(31)
+ for(let i=0;i<segments;i++){
+ x+=(rand(++n)-.55)*len*.095;y+=len/segments;g.lineTo(x,y)
  if(width>1&&rand(++n)>.85)branches.push([x,y])
  }
  g.stroke()

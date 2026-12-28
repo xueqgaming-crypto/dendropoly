@@ -87,7 +87,7 @@ function systemView(g,now){
  let space=g.createRadialGradient(A,B,0,A,B,W*.7)
  space.addColorStop(0,'#1a3553');space.addColorStop(.54,'#091427');space.addColorStop(1,'#030711')
  g.fillStyle=space;g.fillRect(0,0,W,H)
- for(let i=0;i<580;i++)disk(g,W*rand(i),H*rand(i+1201),rand(i+17)*1.15,'#d7e5ffab')
+ for(let i=0;i<fxCount(580);i++)disk(g,W*rand(i),H*rand(i+1201),rand(i+17)*1.15,'#d7e5ffab')
  let r=unit*(.41-.32*f)
  globe(g,A,B,r,k,true,{yaw:orbitYaw,tilt:orbitTilt,roll:orbitRoll})
  g.textAlign='center';g.fillStyle='#fff9d7';g.font='bold 14px system-ui'

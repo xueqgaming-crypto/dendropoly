@@ -459,8 +459,9 @@ function drawFormation(g,now){
  let f=a.f,edge=.055+.72*f
  g.save();g.lineWidth=1.2;g.strokeStyle='#d6ffb1';g.globalAlpha=.75*Math.sin(Math.PI*f)
  let last=null
- for(let j=0;j<=48;j++){let t=j*tau/48,x=a.x+cos(t)*edge,z=a.z+sin(t)*edge;if(!inBounds(x,z)||indexAt(x,z)!==a.i){last=null;continue}let p=project(x,Math.max(0,surfaceY(x,z,P.k))+.018,z);if(p&&last){g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke()}last=p}
- if(!reduce)for(let j=0;j<40;j++){
+ const ringSteps=fxCount(48)
+ for(let j=0;j<=ringSteps;j++){let t=j*tau/ringSteps,x=a.x+cos(t)*edge,z=a.z+sin(t)*edge;if(!inBounds(x,z)||indexAt(x,z)!==a.i){last=null;continue}let p=project(x,Math.max(0,surfaceY(x,z,P.k))+.018,z);if(p&&last){g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke()}last=p}
+ if(!reduce)for(let j=0;j<fxCount(40);j++){
  let u=(now*.001+j*.071)%1,theta=j*2.399,r=(.05+.48*rand(a.i+j*9))*(1-u),x=a.x+cos(theta)*r,z=a.z+sin(theta)*r
  if(!inBounds(x,z)||indexAt(x,z)!==a.i)continue
  let y=Math.max(0,surfaceY(x,z,P.k))+.025+.32*u,p=project(x,y,z);if(!p)continue
@@ -475,11 +476,11 @@ function beamSuccess(kind,i,species,op,impact){
  beamRumble(performance.now(),true)
  if(kind==='harvest'&&!reduce){let p=impact&&indexAt(impact.x,impact.z)===i?impact:{x:tx(i)+.5,z:tz(i)+.5,y:Math.max(0,surfaceY(tx(i)+.5,tz(i)+.5,P.k))+.08};emitBurnBits(p,performance.now(),18)}
  if(species&&web[species]&&kind==='flora'){
-  const t=S.w.tiles[i];if(t?.seedCover&&!reduce){let plants=seededPlants(i,P.k,t);for(let p of plants.slice(-3)){let y=Math.max(0,surfaceY(p.x,p.z,P.k));seedGrowthFX.push({x:p.x,z:p.z,y,k:P.k,at:performance.now(),seed:p.seed})}seedGrowthFX=seedGrowthFX.slice(-36)}
+  const t=S.w.tiles[i];if(t?.seedCover&&!reduce){let plants=seededPlants(i,P.k,t);for(let p of plants.slice(-fxCount(3))){let y=Math.max(0,surfaceY(p.x,p.z,P.k));seedGrowthFX.push({x:p.x,z:p.z,y,k:P.k,at:performance.now(),seed:p.seed})}seedGrowthFX=seedGrowthFX.slice(-fxCount(36))}
  }
  const point=impact&&indexAt(impact.x,impact.z)===i?{...impact,i}:stewardshipBeam?.point
  beamBursts.push({kind,i,k:P.k,x:point?.i===i?point.x:tx(i)+.5,z:point?.i===i?point.z:tz(i)+.5,at:performance.now()})
- if(beamBursts.length>20)beamBursts.shift()
+ if(beamBursts.length>fxCount(20))beamBursts.shift()
 }
 // One continuous, low-profile sense meter. The strongest signal is the next campaign action.
 const senseChannels=[
@@ -533,11 +534,11 @@ function drawBalanceSense(g,now){
 }
 // Thermal fragments are transient world-space billboards, not persistent physics objects.
 function emitBurnBits(p,now,count=7){
- for(let j=0;j<count;j++){
- let a=Math.random()*tau,r=Math.random()*(demolition?.top ? .29:.15),type=j%7===0?'smoke':j%3===0?'spark':'cinder',v=.08+Math.random()*.38;
+ for(let j=0;j<fxCount(count);j++){
+ let a=Math.random()*tau,r=Math.random()*(demolition?.top ? .29:.15),slot=2*j+Math.floor(now/65),type=slot%7===0?'smoke':slot%3===0?'spark':'cinder',v=.08+Math.random()*.38;
  cutParticles.push({x:p.x+cos(a)*r,y:p.y+Math.random()*.07,z:p.z+sin(a)*r,vx:cos(a)*v,vz:sin(a)*v,vy:.18+Math.random()*.55,at:now,life:type==='smoke'?650+Math.random()*450:280+Math.random()*650,type,k:P.k,size:.006+Math.random()*.022,spin:Math.random()*tau});
  }
- if(cutParticles.length>144)cutParticles.splice(0,cutParticles.length-144)
+ if(cutParticles.length>fxCount(144))cutParticles.splice(0,cutParticles.length-fxCount(144))
 }
 function drawCutDebris(g,now,X,Y,bright,color){
  let f=cutProgress(now),p=demolition?demolitionField(demolition,f):cutAnchor;if(!p)return;
@@ -547,7 +548,7 @@ function drawCutDebris(g,now,X,Y,bright,color){
  let radius=(14+f*15)*visual,flare=g.createRadialGradient(X,Y,0,X,Y,radius);
  flare.addColorStop(0,'#ffffff');flare.addColorStop(.12,'#fffacb');flare.addColorStop(.32,'#ffbd48cc');flare.addColorStop(.62,'#f34e1266');flare.addColorStop(1,'#ff330000');
  g.globalAlpha=.9;g.fillStyle=flare;g.fillRect(X-radius,Y-radius,radius*2,radius*2);
- if(!reduce)for(let j=0;j<7;j++){
+ if(!reduce)for(let j=0;j<fxCount(7);j++){
  let a=j*2.399+now*.004,rr=(5+rand(j+Math.floor(now/85))*13)*visual;
  let xx=X+cos(a)*rr,yy=Y+sin(a)*rr*.43;
  g.globalAlpha=.45+.35*rand(j+77);g.strokeStyle=j%2?'#ff952d':'#fff4ba';g.lineWidth=1+rand(j)*1.5;
@@ -582,7 +583,7 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
  plasmaOrigin={x:sx,y:sy,kind}
  g.save();g.globalCompositeOperation='source-over'
  // Overlapping irregular billows give the emitter a softly shaded cloud silhouette.
- for(let j=0;j<12;j++){
+ for(let j=0;j<fxCount(12);j++){
  let phase=j*2.399+(reduce?0:a*(.55+j%3*.13)),r=radius*(.35+.2*rand(j+29)),size=radius*(.45+.27*rand(j+81))
  let x=sx+cos(phase)*r,y=sy+sin(phase)*r*.64
  let puff=g.createRadialGradient(x-size*.18,y-size*.24,size*.08,x,y,size)
@@ -594,12 +595,12 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
  if(!reduce){
  if(now>=plasmaNext){
  plasmaNext=now+35+Math.random()*125
- for(let j=0,n=1+Math.floor(Math.random()*4);j<n;j++){
+ for(let j=0,n=fxCount(1+Math.floor(Math.random()*4));j<n;j++){
  let theta=Math.random()*tau,velocity=26+Math.random()*83,life=260+Math.random()*570
  plasmaMotes.push({x:sx+cos(theta)*radius*.46,y:sy+sin(theta)*radius*.46,vx:cos(theta)*velocity+ux*13,vy:sin(theta)*velocity+uy*13,at:now,life,size:1.1+Math.random()*2.8,seed:Math.random()*tau})
  }
  }
- plasmaMotes=plasmaMotes.filter(m=>now-m.at<m.life).slice(-48)
+ plasmaMotes=plasmaMotes.filter(m=>now-m.at<m.life).slice(-fxCount(48))
  for(let m of plasmaMotes){
  let t=(now-m.at)/1000,f=(now-m.at)/m.life,x=m.x+m.vx*t,y=m.y+m.vy*t+14*t*t
  let tail=Math.min(.075,t),tx=x-m.vx*tail,ty=y-m.vy*tail
@@ -608,7 +609,7 @@ function drawPlasmaCloud(g,now,sx,sy,X,Y,color,bright,kind){
  disk(g,x,y,m.size*(1-f*.65),bright)
  }
  // Small, irregular electrical filaments remain near the cloud's surface.
- for(let j=0;j<5;j++){let seed=Math.floor(now/(75+j*17))+j*97,theta=rand(seed)*tau;if(rand(seed+17)<.35)continue;g.globalAlpha=.35+rand(seed+71)*.4;g.strokeStyle=j%2?color:bright;g.lineWidth=.8+rand(seed+3)*.75;g.beginPath();for(let k=0;k<5;k++){let q=theta+k*.27,r=radius*(.46+.47*rand(seed+k*13)),x=sx+cos(q)*r,y=sy+sin(q)*r*.8;if(k)g.lineTo(x,y);else g.moveTo(x,y)}g.stroke()}
+ for(let j=0;j<fxCount(5);j++){let seed=Math.floor(now/(75+j*17))+j*97,theta=rand(seed)*tau;if(rand(seed+17)<.35)continue;g.globalAlpha=.35+rand(seed+71)*.4;g.strokeStyle=j%2?color:bright;g.lineWidth=.8+rand(seed+3)*.75;g.beginPath();for(let k=0;k<5;k++){let q=theta+k*.27,r=radius*(.46+.47*rand(seed+k*13)),x=sx+cos(q)*r,y=sy+sin(q)*r*.8;if(k)g.lineTo(x,y);else g.moveTo(x,y)}g.stroke()}
  }else plasmaMotes=[]
  g.restore()
 }
@@ -629,11 +630,14 @@ function beamWavePoint(sx,sy,X,Y,f,now,kind,strand=0,quiet=false){
 function beamStreamSegments(length,now,kind,quiet=false){
  const speed=({grow:.0016,harvest:.0022,excavate:.0028,flora:.0013,fauna:.0019})[kind]||.0018
  const count=quiet?3:Math.max(5,Math.min(13,Math.ceil(length/43)))
- const lanes=quiet?3:9,segments=[]
- for(let lane=0;lane<lanes;lane++){
+ // Preserve the original outer lanes and fragmented look; half the packet
+ // budget, rather than halving beam range or changing contact timing.
+ const lanes=quiet?[0,2]:[0,1,2,7,8],segments=[]
+ for(const lane of lanes){
   const offset=(lane*.61803398875)%1
-  for(let n=0;n<count;n++){
-   const head=((quiet?0:now*speed*(.84+(lane%4)*.085))+(n+((n*11+lane*7)%17)*.026)/count+offset)%1
+  const laneCount=lane===lanes.at(-1)?fxCount(count):count
+  for(let n=0;n<laneCount;n++){
+   const head=((quiet?0:now*speed*(.84+(lane%4)*.085))+(n+((n*11+lane*7)%17)*.026)/laneCount+offset)%1
    const span=Math.min(.085,(.14+((n*7+lane*11)%13)/42)/count)
    const tail=head-span
    if(tail<0)segments.push({lane,a:tail+1,b:1})
@@ -663,10 +667,10 @@ function scatterTarget(point,random=Math.random){
 }
 function emitBeamScatter(now,b,sx,sy,X,Y,color,bright){
  if(reduce||now<beamScatterAt)return
- beamScatterAt=now+85+Math.random()*175
- if(beamScatter.length>=14)return
+ beamScatterAt=now+170+Math.random()*350
+ if(beamScatter.length>=fxCount(14))return
  const n=Math.random()<.24?2:1
- for(let j=0;j<n&&beamScatter.length<14;j++){
+ for(let j=0;j<n&&beamScatter.length<fxCount(14);j++){
   const target=scatterTarget(b.point);if(!target)continue
   const y=Math.max(0,surfaceY(target.x,target.z,P.k))+.012
   const p=project(target.x,y,target.z);if(!p)continue
@@ -694,7 +698,7 @@ function drawBeamScatter(g,now){
    const age=clamp((now-a.at-a.flight)/240,0,1),alpha=1-age
    g.globalAlpha=alpha*.85;disk(g,X,Y,1.5+3*alpha,a.bright)
    g.strokeStyle=a.color;g.globalAlpha=alpha*.55;g.lineWidth=.8;g.beginPath();g.ellipse(X,Y,2+age*12,1+age*5,0,0,tau);g.stroke()
-   for(let j=0;j<5;j++){
+   for(let j=0;j<fxCount(5);j++){
     const angle=j*2.399+a.seed,r=(3+age*15)*(.5+rand(a.seed+j)*.5)
     g.globalAlpha=alpha*.8;g.strokeStyle=j%2?a.color:a.bright;g.lineWidth=.75
     g.beginPath();g.moveTo(X+cos(angle)*r*.6,Y+sin(angle)*r*.4);g.lineTo(X+cos(angle)*r,Y+sin(angle)*r*.65-age*4);g.stroke()
@@ -713,7 +717,7 @@ function drawSeedGrowth(g,now){
   const p=project(a.x,a.y+.014,a.z),q=project(a.x,a.y+.13*f,a.z);if(!p||!q)continue
   const r=clamp((P.mode==='map'?scale():W*.66/p[2])*.045,2,20)*(.35+.65*f)
   g.globalAlpha=fade*.9;g.strokeStyle='#9fe27d';g.lineWidth=Math.max(1,r*.14);g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()
-  for(let j=0;j<5;j++){const theta=j*2.4+a.seed*6,xx=q[0]+cos(theta)*r,yy=q[1]+sin(theta)*r*.45;g.fillStyle=j%2?'#79ba47':'#d0f59c';g.beginPath();g.moveTo(q[0],q[1]);g.quadraticCurveTo(xx,q[1]-r*.65,xx,yy);g.quadraticCurveTo(q[0],yy+r*.25,q[0],q[1]);g.fill()}
+  for(let j=0;j<fxCount(5);j++){const theta=j*2.4+a.seed*6,xx=q[0]+cos(theta)*r,yy=q[1]+sin(theta)*r*.45;g.fillStyle=j%2?'#79ba47':'#d0f59c';g.beginPath();g.moveTo(q[0],q[1]);g.quadraticCurveTo(xx,q[1]-r*.65,xx,yy);g.quadraticCurveTo(q[0],yy+r*.25,q[0],q[1]);g.fill()}
  }
  g.restore()
 }
@@ -751,12 +755,13 @@ function drawStewardshipBeam(g,now){
   }
  }
  g.strokeStyle=color;g.globalAlpha=.095;g.lineWidth=3.6;packetPath();g.stroke()
- g.globalAlpha=.58;g.lineWidth=1.3;packetPath();g.stroke()
+ // The current path survives stroke(); reuse its coordinates for the core.
+ g.globalAlpha=.58;g.lineWidth=1.3;g.stroke()
  g.strokeStyle=bright;g.globalAlpha=.84;g.lineWidth=.72;packetPath(lane=>lane%3!==2);g.stroke()
  if(!reduce){
   g.globalAlpha=.62
-  for(let j=0;j<7;j++){
-   const f=(now*.0023+j/7)%1,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,(j*5)%9)
+  for(let j=0,n=fxCount(7);j<n;j++){
+   const f=(now*.0023+j/n)%1,p=beamWavePoint(sx,sy,X,Y,f,now,b.kind,(j*5)%9)
    disk(g,p[0],p[1],.65+(j%3)*.28,bright)
   }
  }
@@ -767,7 +772,7 @@ function drawStewardshipBeam(g,now){
 
  if(b.point&&grow){
  g.globalAlpha=.76;g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(X,Y,12+3*sin(phase),phase,phase+4.7);g.stroke();g.beginPath();g.arc(X,Y,19+3*cos(phase),-phase,-phase+3.8);g.stroke();let flare=g.createRadialGradient(X,Y,0,X,Y,24);flare.addColorStop(0,bright);flare.addColorStop(.2,color);flare.addColorStop(1,'transparent');g.fillStyle=flare;g.fillRect(X-24,Y-24,48,48)
- if(!reduce)for(let j=0;j<18;j++){let f=(now*.0014+j/18)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
+ if(!reduce)for(let j=0,n=fxCount(18);j<n;j++){let f=(now*.0014+j/n)%1,flow=grow?1-f:f,px=X+(sx-X)*flow,py=Y+(sy-Y)*flow;g.globalAlpha=(1-flow)*.7+.2;disk(g,px+sin(j*5+phase)*5,py+cos(j*3+phase)*5,1.5+(j%3)*.55,color)}
  }
  }
  drawBeamScatter(g,now)
@@ -776,8 +781,8 @@ function drawStewardshipBeam(g,now){
  if(!reduce)for(let a of beamBursts){
  let f=clamp((now-a.at)/850,0,1),color=({grow:'#baff8e',harvest:'#eac18a',flora:'#a5ef61',fauna:'#92dfff'})[a.kind],x=a.x,z=a.z
  g.globalAlpha=(1-f)*.85;g.strokeStyle=color;g.lineWidth=2
- let prev=null;for(let j=0;j<=40;j++){let angle=j*tau/40,r=.07+.55*f,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz)){prev=null;continue}let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.018,zz);if(p&&prev){g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(p[0],p[1]);g.stroke()}prev=p}
- for(let j=0;j<16;j++){let angle=j*2.399,r=.06+f*.35,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz))continue;let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.015+sin(f*Math.PI)*(.12+(j%5)*.045),zz);if(p)disk(g,p[0],p[1],clamp(2.2/p[2],1,5)*(1-f),color)}
+ let prev=null,ringSteps=fxCount(40);for(let j=0;j<=ringSteps;j++){let angle=j*tau/ringSteps,r=.07+.55*f,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz)){prev=null;continue}let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.018,zz);if(p&&prev){g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(p[0],p[1]);g.stroke()}prev=p}
+ for(let j=0;j<fxCount(16);j++){let angle=j*2.399,r=.06+f*.35,xx=x+cos(angle)*r,zz=z+sin(angle)*r;if(!inBounds(xx,zz))continue;let p=project(xx,Math.max(0,surfaceY(xx,zz,P.k))+.015+sin(f*Math.PI)*(.12+(j%5)*.045),zz);if(p)disk(g,p[0],p[1],clamp(2.2/p[2],1,5)*(1-f),color)}
  }
  g.restore()
 }
@@ -1102,6 +1107,6 @@ function equipTerrainTool(tool,controller=false){
 function drawTerrainImpact(g,now,X,Y,p){
  let t=now*.008,r=clamp((P.mode==='map'?scale():W*.66/Math.max(.15,project(p.x,p.y,p.z)?.[2]||1))*.09,5,21);
  g.save();g.globalCompositeOperation='screen';let glow=g.createRadialGradient(X,Y,0,X,Y,r);glow.addColorStop(0,'#f1ffff');glow.addColorStop(.25,'#7fe5ffb0');glow.addColorStop(1,'#2bc4ff00');g.fillStyle=glow;g.fillRect(X-r,Y-r,r*2,r*2);
- if(!reduce){if(now-lastCutParticle>65){lastCutParticle=now;emitBurnBits(p,now,5)}for(let j=0;j<9;j++){let a=j*2.4+t,rad=r*(.2+.65*rand(j+Math.floor(t)));g.fillStyle=j%2?'#a6f5ff':'#e4fbff';let xx=X+cos(a)*rad,yy=Y+sin(a)*rad*.5-r*rand(j+12)*.4;g.fillRect(xx,yy,2,2)}}
+ if(!reduce){if(now-lastCutParticle>65){lastCutParticle=now;emitBurnBits(p,now,5)}for(let j=0;j<fxCount(9);j++){let a=j*2.4+t,rad=r*(.2+.65*rand(j+Math.floor(t)));g.fillStyle=j%2?'#a6f5ff':'#e4fbff';let xx=X+cos(a)*rad,yy=Y+sin(a)*rad*.5-r*rand(j+12)*.4;g.fillRect(xx,yy,2,2)}}
  g.strokeStyle='#a5edff';g.lineWidth=1.4;g.beginPath();g.ellipse(X,Y,r*.75,r*.35,0,t,t+Math.PI*1.65);g.stroke();g.restore();
 }

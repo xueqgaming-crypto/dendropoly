@@ -68,7 +68,7 @@ function showSpecimen(i){
  portrait.hidden=true;plate.hidden=false
  document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted 3D poses used in the valley. Drag to rotate, or select a pose to preview its animation.</p>':'<p>Drag to turn the model.</p>')
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted 3D poses used in the valley. Rotate 360° or select an animation.</p>':'<p>Drag to turn the model.</p>')
  azimuth=-.44;altitude=.16
 }
 function openFieldGuide(){
@@ -78,7 +78,7 @@ function openFieldGuide(){
  let last=performance.now()
  function loop(t){
  if(!fieldGuide.open)return
- if(autorotate&&!manualTurn){if(records[bookIndex][0]==='miso')azimuth=Math.sin(t*.00048)*.78;else azimuth+=Math.min(80,t-last)*.00037}
+ if(autorotate&&!manualTurn)azimuth=(azimuth+Math.min(80,t-last)*.00037)%(Math.PI*2)
  last=t
  let type=records[bookIndex][0],activity=type==='heron'?'Fishing':type==='bear'?'Foraging':'Roaming'
  let height={miso:1,deer:1.4,bear:.98,worm:.15,rabbit:.88,bee:0,insects:0,fish:0,bird:0,heron:1.27,flea:1.06}[type]??.72

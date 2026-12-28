@@ -40,7 +40,7 @@ function fieldEffects(g,map,time){
  if(t){
  let {x,z,f}=funnelAt(t,Math.min(day,t.end??day)),h=Math.max(0,surfaceY(x,z,P.k))
  let dissolve=clamp((day-(t.end??day))*2,0,1),s=time*.001*(reduce?.35:1)
- let density=reduce?24:map?64:90;
+ let density=fxCount(reduce?24:map?64:90);
  for(let j=0;j<density&&dissolve<1;j++){
  let u=j/density,a=s*(5-u*2)+j*2.4,r=(.065+.29*u*u+.08*(1-u)**9)*(1+dissolve*2)
  let X=x+.24*u+.065*sin(6*u+s)*u,Z=z+.15*u
@@ -73,7 +73,7 @@ function fieldEffects(g,map,time){
  if(p&&u<1){
  let b=map?scale():Math.min(W,W*.66/Math.max(.1,p[2]))
  g.save();g.globalAlpha=(1-u)*.72
- for(let j=0;j<16;j++){
+ for(let j=0;j<fxCount(16);j++){
  let x=p[0]+(rand(j)-.5)*b*(.45+.4*u),y=p[1]-b*(.13+.24*rand(j+70))*(1-u*u)
  disk(g,x,y,b*.016,j%2?'#89582f':'#d7b17b',b*.009)
  if(j%3===0)disk(g,x,p[1]-b*.09*u,b*.13*u,'#e5d8b288')
@@ -85,7 +85,7 @@ function fieldEffects(g,map,time){
  let x=clamp(p?.[0]??W*.5,64,W-64),y=clamp(p?.[1]??H*.55,120,H-75)
  if(!map){x=W*.5;y=H*.57}
  let keys=Object.keys(yieldBag)
- for(let j=0;j<keys.length*6;j++){
+ for(let j=0;j<keys.length*fxCount(6);j++){
  let f=(time-at-j*32)/830
  if(f<0||f>1)continue
  let a=j%keys.length,X=x+(W*.5+(a-(keys.length-1)*.5)*75-x)*f+sin(f*Math.PI)*cos(j*7)*95
