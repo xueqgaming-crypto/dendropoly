@@ -35,6 +35,16 @@ const actorFactory=new Function('THREE','clone','source',actorCode.replace('expo
 for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  const data=gunzipSync(Buffer.concat(parts.map(p=>readFileSync('src/models/'+p))))
  const gltf=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
+ const catBody=gltf.scene.getObjectByName('Tabby')
+ assert(catBody.geometry.attributes.position.count<100000,'illustrated body exceeds mesh budget')
+ const counts=[];gltf.scene.traverse(o=>{if(o.isMesh)counts.push(o.name)})
+ assert(counts.length<=10,'illustrated props should share drawables')
+ assert(!counts.some(n=>n.startsWith('Silk')),'obsolete photoreal fur cards')
+ const pigment=catBody.geometry.attributes.color
+ assert(pigment&&pigment.count===catBody.geometry.attributes.position.count)
+ let red=0,blue=0;for(let i=0;i<pigment.count;i++){red+=pigment.getX(i);blue+=pigment.getZ(i)}
+ assert(red>blue*2,'warm original anime palette')
+ assert(gltf.scene.getObjectByName('Amber'),'authored eyes are missing')
  const actor=actorFactory(THREE,clone,gltf)
  let t=0
  for(const mode of ['idle','walk','trot','run','watch','rest','sleep','groom','eat','jump','alert']){

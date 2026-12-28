@@ -27,9 +27,9 @@ let bookPainter,bookIndex=new URLSearchParams(location.search).has("miso")?recor
 const plate=fieldGuide.querySelector('canvas')
 const portrait=document.createElement('canvas')
 portrait.width=850;portrait.height=490;portrait.hidden=true
-portrait.setAttribute('aria-label','Yuzu original anime artwork')
+portrait.setAttribute('aria-label','Yuzu animated 3D guardian')
 plate.after(portrait)
-// The guardian journal displays the same original anime atlas as gameplay.
+// The guardian journal displays the same stylized 3D asset as map and terrain.
 let inspectMode='auto',lastInspectorUpdate=0,inspectorTile=null
 const guardianInspector=document.createElement('div')
 guardianInspector.hidden=true
@@ -43,7 +43,9 @@ guardianInspector.onclick=e=>{
 function misoPortrait(t){
  const g=portrait.getContext('2d'),m=S?.w?.miso,state=m?catLocation():null,time=Date.now()+offset
  const mode=inspectMode==='auto'?(state?yuzuPoseState(state,0,time)[0]:'idle'):inspectMode
- const tile=yuzuSkin(yuzuSpriteFrame(mode,time,state?.speed))
+ loadGuardian()
+ const model=guardianEngine?.preview(mode,azimuth,altitude,0,time,{inspection:true,speed:state?.speed||.4,detail:coatDetail})
+ const tile=model||yuzuSkin(yuzuSpriteFrame(mode,time,state?.speed))
  inspectorTile=tile
  g.clearRect(0,0,850,490)
  if(tile){
@@ -53,7 +55,7 @@ function misoPortrait(t){
  if(t-lastInspectorUpdate>450||!tile){
   lastInspectorUpdate=t
   const needs=m?.mind?.needs,percent=x=>Math.round(Math.max(0,Math.min(1,x))*100)+'%'
-  guardianInspector.querySelector('#guardianMetrics').textContent=needs?'Current behavior: '+m.mind.intent+' · Energy '+percent(1-needs.fatigue)+' · Comfort '+percent(needs.comfort)+' · Curiosity '+percent(needs.curiosity)+' · Attachment '+percent(needs.attachment)+' · Hunger '+percent(needs.hunger):'Original illustrated guardian · behavior stats appear after awakening.'
+  guardianInspector.querySelector('#guardianMetrics').textContent=needs?'Current behavior: '+m.mind.intent+' · Energy '+percent(1-needs.fatigue)+' · Comfort '+percent(needs.comfort)+' · Curiosity '+percent(needs.curiosity)+' · Attachment '+percent(needs.attachment)+' · Hunger '+percent(needs.hunger):'Animated guardian · behavior stats appear after awakening.'
  }
 }
 function showSpecimen(i){
@@ -64,9 +66,9 @@ function showSpecimen(i){
  guardianInspector.hidden=!guardian
  inspectorTile=null
  portrait.hidden=true;plate.hidden=false
- document.getElementById('rotate').hidden=guardian
+ document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Original illustrated poses and live behavior.</p>':'<p>Drag to turn the model.</p>')
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Same animated model as the valley; original illustrated fallback while loading.</p>':'<p>Drag to turn the model.</p>')
  azimuth=-.44;altitude=.16
 }
 function openFieldGuide(){

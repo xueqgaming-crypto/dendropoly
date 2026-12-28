@@ -4,33 +4,8 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('guardianDetail')==='ultra'?'/yuzu-ultra.glb?v=tabby1':'/yuzu.glb?v=tabby1'
+const MODEL_URL=localStorage.getItem('guardianDetail')==='ultra'?'/yuzu-ultra.glb?v=anime2':'/yuzu.glb?v=anime2'
 let source,loading,retryAt=0
-let furDetailMap
-const referenceFur=Uint8Array.from(atob('cXWKgXh3amZqfn6XrpyAZW5mZmhdbI6rlYykjGFWYXN8aGiKh3dsd3N3g4GXrqCBaGpudXFhbIeilYCgnHdfcaWSYWaFgHFleHx8kpCQpaV6VGFxfm5jeJCkinicqXdfiZyHWGF1bGVhg353pKmZqXxTXGFleHh6k6KigW6JjmybkJJ3WmVsamNvnod3raeXpGxLX2ZsjIyZoKKOZWiJh7CckpNuVGxzd3eJq5B+p4dzjmVRbHiDmYeTspxvU26Krq11dY5uWHp+h4OcqZKFknVxkG9fgIOJnnWTtIVhWHeTtpxlWnpoaH6JiXyenpeMhW93hWNoiYqZnmiQmXFsb1yem4lYVHFld4mOfH6rpZmbgF91fl+AkqKcg12Oh3F+Y3GckHxWZWFujJOKeoW0oomOblNzc3eKlaSMcWyQb4elY4ebhW9fbmaBnqSXfomckmqKZVhzboWVpJyAZXxsh7abXImAelxmfG6Qq7CThX6QZmV8XW9qdaWiopVjb2xxiqV8U19sY1aBinqbsLCOioFoTWZsZnVxnKuJpH5jbm+TgJ5jSlxmY3ickI6QsKJ8gGVaXWxmaHyTqYyFk2Vqd7KiipdRWF9vb5OinoOApJd8d2NvY3NmgJmlk2iHZmp4ererm3NGVGhzd5mcpXiHp5d+bGxmb3pskqmgbGpvZnx1ermlilRGVm+Bg5Wwnnp3k5J+bHFqinF4nJmAXGpqioWQgaCnfk1KY5KVgK62imNNjKJuc2WBiX6TeodaYWqZeJ6gWJWpZk9ciquTkLmXd1FjkHhmZXOXjJdvfGhdaqBWjp5vQZmJXFR4nqeBoK18WmF1b2FzbJCKl4Bud1x1mVhomYNKXI54VmqOqZJ4rYdcYXVzZnx8h4yKjF13ZomTjFiJomNTc4dzaH6irmiFjFhaeHVveIWZlYeJU2x1kJOrcWytfkpmeI5zfJO5iV+HX1x1c293haCriYdNaIeMl6KVZpWgTVxzgYl3g6uiWndlXHFqc3iHkquQfFRxl4eJkK1vc6JdRmqBiYpvjKtmbmZhZWZ3kIWJl5JvX36cgXh4rpthkHxGXYeHmYFvonFfY3FjaHqijo6FkGFjk5yAbmqZonNxlUtaiZOZm2+TgVZlfHFfeKCXm4eHXWygk3Vdc4mrZmOgX1iAm46nfH6KWGyBemZ6mZOcinhodaSHamWHfraDVpN4WHGbjpyJZX5hdYF6bIGciZeJb3V+nHhxfpeBpZVTdY5daoeblZVmb2+Ah3pxgJyFm4pogIWVg3x6gJKXoGNlk29zfJ6eoHhofIqbfnyApImbinOQg4Obd4BhlZewemqZg4GDoK2liW+QkqeJhYGnkpyJeqKHfpOFkg=='),c=>c.charCodeAt(0))
-// Mipmapped microcoat from the actual reference's high-frequency fur crop.
-// Multiple fine strands are represented per texel, not as added geometry.
-function makeFurDetail(){
- if(furDetailMap)return furDetailMap
- const c=document.createElement('canvas');c.width=c.height=512
- const g=c.getContext('2d'),im=g.createImageData(512,512)
- const sample=(x,y)=>{
-  const X=Math.floor(x),Y=Math.floor(y),u=x-X,v=y-Y
-  const p=(a,b)=>referenceFur[((b%32+32)%32)*32+((a%32+32)%32)]
-  return (p(X,Y)*(1-u)+p(X+1,Y)*u)*(1-v)+(p(X,Y+1)*(1-u)+p(X+1,Y+1)*u)*v
- }
- for(let y=0;y<512;y++)for(let x=0;x<512;x++){
-  const i=(y*512+x)*4,u=x/512,v=y/512
-  const grain=sample(u*32,v*32)-128
-  const bend=3*Math.sin(v*6.283)+1.4*Math.sin(v*12.566+u*6.283)
-  const strand=6*Math.sin(u*6.283*81+bend)+3.5*Math.sin(u*6.283*143+bend*1.7)+2.2*Math.sin(u*6.283*211-v*12.566)
-  const value=128+grain*.48+strand*.55
-  im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255
- }
- g.putImageData(im,0,0)
- furDetailMap=new THREE.CanvasTexture(c);furDetailMap.colorSpace=THREE.NoColorSpace;furDetailMap.wrapS=furDetailMap.wrapT=THREE.RepeatWrapping;furDetailMap.anisotropy=8
- return furDetailMap
-}
 const emptyIris=[0,0,0,0]
 const pupilState={value:1}
 const pupilGLSL=`
@@ -77,29 +52,14 @@ const guardianLightingGLSL=`
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
 vec3 toDisplay(vec3 c){return pow(max(c,vec3(0.)),vec3(1./2.2));}
 vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,float fur,float eye,float card,float storm){
- vec3 l=normalize(vec3(-.45,.74,-.48));
- vec3 h=normalize(l+v+vec3(.00001));
- float nl=max(0.,dot(n,l)),nv=max(.001,dot(n,v)),nh=max(.001,dot(n,h)),vh=max(0.,dot(v,h));
- float hemi=.5+.5*clamp(n.y,-1.,1.);
- vec3 ambient=mix(vec3(.24,.25,.26),vec3(.53,.60,.67),hemi);
- ambient=mix(ambient,vec3(.29,.36,.46),storm*.65);
- float wrap=mix(nl,clamp((dot(n,l)+.34)/1.34,0.,1.),fur);
- wrap=mix(wrap,.32+.30*abs(dot(n,l)),card*.65);
- vec3 incident=mix(vec3(1.05,.91,.75),vec3(.46,.54,.64),storm*.75);
- float a=max(.045,rough*rough),a2=a*a;
- float denom=nh*nh*(a2-1.)+1.;
- float distribution=a2/max(.001,3.14159*denom*denom);
- float k=(rough+1.)*(rough+1.)*.125;
- float visibility=nv/(nv*(1.-k)+k)*nl/max(.001,nl*(1.-k)+k);
- float fresnel=.04+.96*pow(1.-vh,5.);
- float spec=min(1.8,distribution*visibility*fresnel/max(.015,4.*nv*nl))*nl;
- float th=clamp(dot(hair,h),-1.,1.);
- float anis=pow(max(0.,1.-th*th),mix(18.,7.,rough));
- float sheen=anis*pow(1.-nv,2.)*.16*fur;
- vec3 base=color*(ambient*ao+incident*wrap*.77);
- base+=incident*spec*mix(.38,1.,eye);
- base+=incident*sqrt(max(color,vec3(0.)))*sheen*(.4+.6*ao);
- return base;
+ if(eye>.5)return color;
+ vec3 light=normalize(vec3(-.45,.74,-.48));
+ float d=dot(n,light);
+ // Soft-edged cel bands retain the illustrated shapes without grain or shiny fur.
+ float shade=.62+.22*smoothstep(-.16,-.07,d)+.21*smoothstep(.40,.48,d);
+ vec3 hue=mix(vec3(1.04,.93,.87),vec3(.80,.88,1.),storm*.55);
+ float rim=.08*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
+ return color*shade*hue+color*rim;
 }
 `;
 
@@ -141,16 +101,24 @@ function makeActor(renderer){
  root.add(model);scene.add(root)
  const mixer=new THREE.AnimationMixer(model)
  mixer.clipAction(source.animations[0]).play()
+ const ramp=new THREE.DataTexture(new Uint8Array([105,157,218,255]),4,1,THREE.RedFormat)
+ ramp.minFilter=ramp.magFilter=THREE.NearestFilter;ramp.needsUpdate=true
+ const palette=new Map()
  model.traverse(o=>{
   if(o.isBone)bones[o.name]=o
   if(!o.isMesh)return
   const n=o.material.name
-  o.material.userData.yuzuRole=n==='Amber'?'eye':/Tabby|Silk/.test(n)?'fur':'detail'
+  if(!palette.has(n)){
+   const material=n==='Amber'?new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}):
+    new THREE.MeshToonMaterial({vertexColors:true,gradientMap:ramp,side:THREE.DoubleSide})
+   material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':'detail';palette.set(n,material)
+  }
+  o.material=palette.get(n)
   if(n.startsWith('Silk'))layers.push(o)
  })
- const key=new THREE.DirectionalLight(0xffecd5,1.93)
+ const key=new THREE.DirectionalLight(0xfff0df,1.28)
  key.position.set(3,6,4)
- scene.add(key,new THREE.HemisphereLight(0xfff9f1,0xe1c8bf,1.86))
+ scene.add(key,new THREE.HemisphereLight(0xfff9f1,0xc89f86,1.08))
  guardianTelemetry.asset=auditGuardianAsset(model,source.animations,true)
  let last,phase=0,travel=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0
  function animate(mode,time,o){
@@ -283,7 +251,7 @@ function nativeSurface(gl){
    }else if(coverageAlpha<.005)discard;
   }else if(c.a<cutoff)discard;
   c.rgb=pupilRegion(coat,t,c.rgb,irisA,pupilOpen,0.);c.rgb=pupilRegion(coat,t,c.rgb,irisB,pupilOpen,0.);
-  c.rgb=guardianPigment(c.rgb,texture2D(detailMap,t*vec2(4.,3.)).r,furFinish,max(eyeDetail,furFinish*.70));
+  // Authored clean anime colors are preserved without the photoreal microcoat.
   vec3 n=normalize(N);if(dot(n,V)>0.)n=-n;
   vec3 hair=vec3(0.,1.,0.);
   ${derivatives?`{
@@ -325,7 +293,7 @@ function nativeSurface(gl){
    if(error!==gl.NO_ERROR){gl.deleteTexture(t);throw Error('Imported texture upload failed: '+error)}
   }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]))
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,tex===furDetailMap?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,tex===furDetailMap?gl.REPEAT:gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
   const w=image?.width||1,h=image?.height||1,pot=x=>x>0&&(x&(x-1))===0
   if(pot(w)&&pot(h)){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
@@ -367,7 +335,7 @@ function nativeSurface(gl){
   for(let i=0;i<maxAttrs;i++){gl.disableVertexAttribArray(i);instancing?.vertexAttribDivisorANGLE(i,0)}
   gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true)
   gl.uniform4f(loc.view,Math.sin(o.yaw),Math.cos(o.yaw),Math.sin(o.pitch),Math.cos(o.pitch));gl.uniform1f(loc.aspect,o.aspect)
-  gl.uniform1f(loc.storm,o.storm?1:0);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,imageTexture(makeFurDetail()));
+  gl.uniform1f(loc.storm,o.storm?1:0);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,white);
   gl.uniform1i(loc.aoMap,2);gl.uniform1i(loc.roughMap,4);gl.uniform1i(loc.bones,5);gl.uniform1i(loc.coat,6);gl.uniform1i(loc.normalMap,7)
   gl.uniform1f(loc.pupilOpen,pupilState.value)
   let draws=0
@@ -455,9 +423,9 @@ export function preview(mode,heading,tilt,roll,time,options={}){
    previewActor.camera=new THREE.OrthographicCamera(-1/1.37,1/1.37,1/1.37,-1/1.37,.01,10)
   }
   const {renderer,scene,root,camera}=previewActor
-  const now=performance.now(),resolution=options.inspection?896:({low:192,medium:320,high:512,ultra:768}[options.detail]||384),key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
+  const now=performance.now(),resolution=options.inspection?896:({low:176,medium:256,high:384,ultra:512}[options.detail]||256),key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
   if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
-  if(key===previewKey&&now-previewAt<(options.inspection?16:66))return renderer.domElement
+  if(key===previewKey&&now-previewAt<33)return renderer.domElement
   root.rotation.y=heading;root.position.set(0,-.45,0)
   camera.rotation.set(-tilt,0,roll,'XYZ');camera.position.set(0,0,3).applyQuaternion(camera.quaternion);camera.updateMatrixWorld(true)
   previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key;previewAt=now

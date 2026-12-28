@@ -1,5 +1,6 @@
-"""Build from repository root with numpy, scipy, pillow and scikit-image.
-Landmarks in standing profile atlas pixels, depth positive toward viewer."""
+"""Build the rigged illustrated Yuzu from repository root with NumPy, SciPy, Pillow and scikit-image.
+The original anime atlas guides its warm ginger, cream and deep-amber palette.
+Landmarks are in standing profile pixels; all four legs, eyes, and tail remain rigged."""
 import numpy as np, json,struct,sys
 from PIL import Image
 from skimage.measure import marching_cubes
@@ -14,7 +15,7 @@ def smooth(x):
  x=np.clip(x,0,1)
  return x*x*(3-2*x)
 def mix(a,b,w):return a+(b-a)*w[:,None]
-step=float(sys.argv[1]) if len(sys.argv)>1 else 1.65
+step=float(sys.argv[1]) if len(sys.argv)>1 else 2.15
 X,Y,Z=np.ogrid[600:975:step,-5:330:step,-79:80:step]
 D=np.full((len(X),Y.size,Z.size),100,dtype='f')
 def union(d,k=5):
@@ -32,10 +33,10 @@ def bulge(x,y,z,a,b,c,k=4):
 loft([(693,180,0,2,2),(704,178,0,31,29),(728,181,0,45,40),(756,180,0,46,41),(790,181,0,46,38),(823,186,0,49,39),(852,187,0,52,45),(872,180,0,45,39),(892,177,0,28,25),(900,176,0,2,2)],10,True)
 loft([(80,893,0,18,17),(110,887,0,33,34),(141,879,0,38,39),(167,870,0,37,40),(205,853,0,26,30)],12)
 loft([(50,895,0,3,6),(56,895,0,22,25),(68,895,0,33,39),(84,896,0,38,44),(100,897,0,39,47),(111,897,0,35,43),(122,900,0,22,26),(128,909,0,6,9)],5)
-bulge(930,99,0,14,12,10,4)
+bulge(930,99,0,11,10,12,5)
 for s in [-1,1]:
- bulge(929,108,s*8,13,10,11)
- bulge(926,89,s*15,10,9,10,2)
+ bulge(926,108,s*11,14,12,14,5)
+ bulge(924,93,s*18,14,12,14,4)
  loft([(22,890,s*36,1,1),(31,889,s*34,5,5),(50,888,s*28,11,14),(67,886,s*25,16,19),(80,886,s*23,14,15)],3)
  loft([(154,851,s*23,12,9),(187,853,s*26,23,19),(222,850,s*25,20,16),(242,850,s*24,16,13),(272,855,s*24,12,10),(294,859,s*24,10,10),(308,863,s*24,9,8)],9)
  loft([(151,731,s*21,10,9),(188,733,s*22,30,22),(215,735,s*24,30,21),(237,735,s*24,24,18),(255,719,s*24,19,14),(270,708,s*24,13,11),(292,709,s*24,10,10),(305,713,s*24,9,9)],10)
@@ -43,9 +44,9 @@ for s in [-1,1]:
   bulge(x,303,24*s,13,10,12)
   for i in [-1,0,1]:bulge(x+11-2*abs(i),305,24*s+7.6*i,8,8,4.7,1.2)
 # curled plume as continuous bent loft, separate from back above root
-tail=np.array([[716,164,13],[690,164,20],[668,150,29],[663,121,36],[670,94,40],[697,74,39],[722,69,31],[745,76,16],[756,92,1]])
+tail=np.array([[716,164,12],[690,164,13],[668,150,15],[658,124,16],[660,96,16],[678,71,15],[705,61,13],[727,64,10],[740,81,2]])
 for a,b in zip(tail,tail[1:]):
- for x,y,r in np.linspace(a,b,7):bulge(x,y,0,r,r,r*.88,1.5)
+ for x,y,r in np.linspace(a,b,11):bulge(x,y,0,r,r,r*.88,2.0)
 v,f,n,_=marching_cubes(D,0,spacing=(step,)*3)
 v+= [600,-5,-79]
 del D
@@ -53,36 +54,47 @@ del D
 n=-n
 x,y,z=v.T
 a=abs(z)
-q=np.minimum(y,310)
-coat=paint(np.clip(x,632,939),q)
-# Wrap stripes through the underside and wrap socks around each leg.
-for front,c in [(False,710),(True,859)]:
- mask=(x>788)==front
- center=np.interp(y,[215,245,270,295,306],[852,850,855,859,866] if front else [735,731,709,710,717])
- leg=paint(center+(x-center)*.72,np.minimum(309,y))
- leg=mix(leg,np.array([246,226,208]),smooth((y-276)/22)*.50)
- coat=mix(coat,leg,mask*smooth((y-214)/28))
-face=smooth((x-898)/20)*smooth((127-y)/12)
-ear=smooth((72-y)/14)*smooth((x-882)/10)*(x>820)
-fy=82+(y-89)*1.16
-fx=175+z*1.30
-portrait=paint(fx,np.maximum(fy,13))
-eyeR=((a-15)/9.4)**2+((y-89+.17*(a-15))/7.5)**2
-portrait=mix(portrait,paint(fx,fy+12),smooth((1.5-eyeR)*2))
-coat=mix(coat,portrait,np.maximum(face,ear))
-# replace second painted profile eye on temples
-temple=smooth((x-881)/14)*smooth((109-y)/8)*smooth((y-66)/8)*(1-face)
-coat=mix(coat,paint(175+np.sign(z)*(44+(x-900)*.36),fy),temple)
-# Clear reference scarf before fitting dimensional collar
-ruff=smooth((x-815)/34)*smooth((y-105)/20)*smooth((194-y)/28)
-base=paint(175+np.clip(z*1.36,-56,56),186+abs(y-128)*.83)
-coat=mix(coat,base,ruff)
-# scarf and chest
-bib=smooth((x-869)/24)*smooth((y-115)/19)*smooth((236-y)/42)
-coat=mix(coat,paint(175+z*1.2,191+abs(y-171)*.76),bib)
+# Clean, warm hand-illustrated pigment, not projected photographs. Broad tapered
+# markings and cream socks remain legible at the game's overhead scale.
+ginger=np.array([223.,149.,93.]); light=np.array([250.,220.,171.]); stripe=np.array([161.,86.,54.])
+coat=np.broadcast_to(ginger,(len(x),3)).copy()
+# Bright back, warm sides and a cream underside that wraps in 3D.
+warm=smooth((y-125)/85)*.13
+coat=mix(coat,np.array([194.,117.,75.]),warm)
+bodyband=(.5+.5*np.cos((x-700+13*np.sin((y-135)/37)+7*np.cos(z/20))*np.pi/23))
+bandMask=smooth((bodyband-.58)/.23)*smooth((x-685)/28)*smooth((887-x)/36)*smooth((222-y)/15)
+coat=mix(coat,stripe,bandMask*.83)
+# Chest bib, chin, belly and ankle socks with a gently irregular boundary.
+belly=smooth((y-194+5*np.cos(x/14))/24)*smooth((y-165)/48)
+bib=smooth((x-843)/29)*smooth((y-110)/16)*smooth((240-y)/40)
+muzzle=smooth((x-912)/16)*smooth((y-94)/10)*smooth((145-y)/22)
+cream=np.maximum.reduce([belly*.78,bib,muzzle])
+coat=mix(coat,light,cream)
+legs=smooth((y-220)/25)
+legstripe=smooth((.5+.5*np.cos((y+3*np.sin(x/12))*np.pi/17)-.60)/.20)*legs*smooth((283-y)/12)
+coat=mix(coat,stripe,legstripe*.74)
+coat=mix(coat,light,smooth((y-278+5*np.sin(x/12))/11))
+# Distinct forehead M and temple stripes; keep the actual cheeks pale and clean.
+face=smooth((x-888)/20)*smooth((137-y)/19)
+foreheadMask=smooth((97-y)/13)*face
+foreMark=smooth((.50+.50*np.cos((z+4*np.sin(y/6))*np.pi/12)-.64)/.22)
+coat=mix(coat,stripe,foreheadMask*foreMark*.94)
+cheek=smooth((x-901)/19)*smooth((y-93)/15)*smooth((131-y)/12)
+coat=mix(coat,light,cheek)
+ear=smooth((72-y)/14)*smooth((x-872)/12)
+earPink=ear*smooth((x-889)/8)*smooth((69-y)/8)
+coat=mix(coat,np.array([217.,137.,129.]),earPink*.75)
+# Deliberate dark ginger tail rings and pale tip follow the curled centreline.
+dTail=((v[:,None,:2]-tail[None,:,:2])**2).sum(2)
+nt=np.argmin(dTail,axis=1)
+tailMask=smooth((727-x)/25)*smooth((151-y)/24)
+rings=smooth((.5+.5*np.cos(nt*np.pi*.78+(y%21)*.035)-.45)/.28)
+coat=mix(coat,stripe,tailMask*rings*.78)
+coat=mix(coat,light,tailMask*smooth((nt-6)/2))
+# Narrow burgundy scarf below the muzzle. Ribbon and bell are separate rigged parts.
 band=y-143-.53*(x-866)
 neck=smooth((x-812)/28)*smooth((y-107)/10)
-coat=mix(coat,np.array([99,39,43])+np.sin(band[:,None]*.6)*12,neck*smooth((12-abs(band))/3))
+coat=mix(coat,np.array([115.,44.,58.]),neck*smooth((12-abs(band))/3))
 # localized skeletal influences
 bones=[];nodes=[];weights=[]
 def bone(name,pos,parent=None,w=0):
@@ -128,26 +140,9 @@ parts=[]
 def part(name,pts,tri,norm,col,joints,blend):
  parts.append((name,np.array(pts),np.array(tri),np.array(norm),np.broadcast_to(col,(len(pts),3)),np.broadcast_to(joints,(len(pts),4)),np.broadcast_to(blend,(len(pts),4))))
 part('Tabby',v,f[:,::-1],n,coat,ids,wt)
-# Tapered locks, direction following the cheek, mane and plume.
-mask=(face<.1)&(y<252)&(ear<.3)&((abs(band)>17)|(x<815))
-ix=rng.permutation(np.where(mask)[0])
-for level,idx in enumerate(np.array_split(ix,3)):
- N=n[idx];V=v[idx];T=tw[idx,None]
- tangent=np.stack([-(y[idx]-95),x[idx]-697,np.zeros(len(idx))],1)/40
- G=np.array([-.5,1,0])+rng.normal(0,.19,N.shape)
- cheek=smooth((x[idx]-840)/32)*smooth((y[idx]-65)/20)*smooth((135-y[idx])/24)
- G[:,2]+=np.sign(z[idx])*(.25+cheek*1.8)
- G=G*(1-T)+tangent*T
- def unit(A):return A/np.maximum(.0001,np.linalg.norm(A,axis=1,keepdims=True))
- A=unit(G-N*(G*N).sum(1,keepdims=True))
- B=unit(np.cross(A,N))
- length=rng.uniform(4,14,(len(idx),1))*(1+.6*T)
- base=V-.8*N
- tip=base+length*(A+(.36+cheek[:,None]*.57)*N)
- edge=B*rng.uniform(.32,1.44,(len(idx),1))
- pts=np.stack([base-edge,base+edge,tip],1)
- color=coat[idx]*rng.uniform(.82,1.16,(len(idx),1))
- part('Silk'+str(level),pts.reshape(-1,3),np.arange(pts.size//3).reshape(-1,3)[:,::-1],N.repeat(3,0),color.repeat(3,0),ids[idx].repeat(3,0),wt[idx].repeat(3,0))
+# No strand-card geometry: the continuous sculpt is deliberately smooth like
+# painted cel animation. The existing articulated skeleton is preserved.
+def unit(A):return A/np.maximum(.0001,np.linalg.norm(A,axis=1,keepdims=True))
 def patch(name,xyz,col,bone):
  p=np.stack(np.broadcast_arrays(*xyz),-1)
  u,w=p.shape[:2]
@@ -171,14 +166,61 @@ for sign in [-1,1]:
  # Painted almond eyes with a convex corneal surface and independent blink pivots.
  eye=bone('Eye'+('L' if sign>0 else 'R'),[934,89,15*sign],head)
  a1,a2=np.mgrid[-1:1:42j,-1:1:29j]
- zz=15+8.4*a1
- yy=89-1.4*a1+6.1*a2*np.sqrt(1-a1**2)
- xx=938.7-2*a1-3*(a1*a1+a2*a2*(1-a1*a1))
- iris=paint(175+sign*zz.flatten()*1.3,82+(yy.flatten()-89)*1.16)
- iris=(iris-116)*1.23+116
- iris=mix(iris,np.array([35,19,16]),smooth((abs(a2.flatten())-.8)*6))
+ zz=16+10.7*a1
+ yy=88-.3*a1+9.0*a2*np.sqrt(1-a1**2)
+ xx=941.6-3.2*a1-2.1*(a1*a1+a2*a2*(1-a1*a1))
+ # Golden iris, wide almost-round pupil and two painted catchlights.
+ u=a1.flatten();q=a2.flatten();rr=np.sqrt(u*u+q*q)
+ iris=np.broadcast_to([230.,164.,56.],(len(u),3)).copy()
+ iris=mix(iris,np.array([170.,99.,31.]),smooth((rr-.63)/.30)*.82)
+ iris=mix(iris,np.array([30.,21.,25.]),1-smooth((np.sqrt((u/.58)**2+(q/.70)**2)-.91)/.10))
+ iris=mix(iris,np.array([69.,39.,29.]),smooth((rr-.84)/.13))
+ shine=1-smooth((np.sqrt(((u+.26)/.20)**2+((q+.32)/.22)**2)-.80)/.20)
+ small=1-smooth((np.sqrt(((u-.28)/.09)**2+((q-.29)/.13)**2)-.75)/.25)
+ iris=mix(iris,np.array([255.,248.,225.]),np.maximum(shine,small*.86))
  patch('Amber',(xx,yy,sign*zz),iris,eye)
-jewel('Nose',943,100,0,1.35,1.6,3.35,[162,83,76],head)
+jewel('Nose',942,100,0,1.5,1.8,3.6,[126,64,65],head)
+for sign in [-1,1]:
+ # Subtle, curved line from nose to cheek; stays attached to the head bone.
+ patch('Mouth',(942.7-5*t+0*s,104+4.8*np.sin(t*np.pi)+.42*s,sign*9.0*t),[108,59,53],head)
+# Anime silhouette: slightly oversized round cheeks and head with a
+# shorter muzzle, while all facial accessories and bones deform together.
+def stylize(P):
+ P=np.array(P,dtype=float,copy=True); xx,yy,zz=P.T
+ mask=smooth((xx-854)/33)*smooth((168-yy)/45)
+ P[:,0]=xx+(xx-889)*.055*mask
+ P[:,1]=yy+(yy-105)*.075*mask+8*mask+4*smooth((63-yy)/37)*mask
+ P[:,2]=zz*(1+.17*mask)
+ return P
+oldBones=np.array(bones)
+bones=list(stylize(oldBones))
+parents={}
+for parent,node in enumerate(nodes):
+ for child in node.get('children',[]):parents[child]=parent
+for i,node in enumerate(nodes):
+ node['translation']=((bones[i]-(bones[parents[i]] if i in parents else [790,314,0]))*[1,-1,1]/314).tolist()
+newParts=[]
+for name,p,tri,norm,col,j,b in parts:
+ p=stylize(p)
+ # Cross-product aggregate produces smooth normals after the deformation;
+ # keep the pre-existing orientation for small props and two-sided patches.
+ accN=np.zeros_like(p)
+ vectors=np.cross(p[tri[:,1]]-p[tri[:,0]],p[tri[:,2]]-p[tri[:,0]])
+ for i in range(3):np.add.at(accN,tri[:,i],vectors)
+ nn=unit(accN)
+ if np.sum(nn*norm)<0:nn=-nn
+ zero=np.linalg.norm(accN,axis=1)<1e-8;nn[zero]=norm[zero]
+ newParts.append((name,p,tri,nn,col,j,b))
+# Batch identical material names (especially twelve whisker patches) into
+# single drawables without losing per-vertex bone weights.
+grouped={}
+for part in newParts:grouped.setdefault(part[0],[]).append(part)
+parts=[]
+for name,group in grouped.items():
+ points=[];triangles=[];normals=[];colors=[];jointIds=[];blends=[];offset=0
+ for _,p,tri,norm,col,j,b in group:
+  points.append(p);triangles.append(tri+offset);normals.append(norm);colors.append(col);jointIds.append(j);blends.append(b);offset+=len(p)
+ parts.append((name,*[np.concatenate(a,axis=0) for a in [points,triangles,normals,colors,jointIds,blends]]))
 # Standard glTF skin with authored inverse bind matrices.
 buf=bytearray();views=[];acc=[]
 def put(arr,dtype,typ=None):
