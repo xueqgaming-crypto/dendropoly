@@ -103,7 +103,7 @@ function skyCatalogue(){
 }
 const skySites=skyCatalogue()
 function systemView(g,now){
- let A=cleanHud?W/2:W>740?(W-270)/2:W/2,B=H*(cleanHud?.5:W>740?.51:.36),unit=Math.min(A*1.85,H*(W>740?.68:.44))
+ let A=cleanHud?W/2:W>740?(W-270)/2:W/2,B=H*(cleanHud?.5:W>740?.47:.36),unit=Math.min(A*1.85,H*(W>740?.60:.44))
  let f=clamp((wide-.41)/.59,0,1),k=P.k
  starHits=[]
  g.save();g.globalAlpha=clamp(wide*3.4,0,1)
@@ -114,7 +114,7 @@ function systemView(g,now){
  let r=unit*(.41-.32*f)
  globe(g,A,B,r,k,true,{yaw:orbitYaw,tilt:orbitTilt,roll:orbitRoll})
  g.textAlign='center';g.fillStyle='#fff9d7';g.font='bold 14px system-ui'
- if(!cleanHud)g.fillText(planet(k).name+' · Home view',A,B+r+22)
+ if(!cleanHud&&f<.7)g.fillText(planet(k).name+' · Home view',A,B+r+22)
  starHits.push([A,B,r,k])
  if(f>.01){
  g.globalAlpha=f

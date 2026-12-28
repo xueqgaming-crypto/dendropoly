@@ -251,7 +251,7 @@ function drainRT(now){
    }
   }
  }
- const target=point?.i
+ let target=point?.i
  let state={...S,p:P.k===0&&!counts(w,P.id).land?{...P,mode:'map'}:P}
  let unity=typeof unityStep==='function'?unityStep():null
  if(unity){
@@ -259,6 +259,27 @@ function drainRT(now){
   if(typeof advanceUnity==='function'&&advanceUnity()){rtQueue=0;beamNext=now+300;return}
  }
  let a=recommend({...state,selected:validPlot(target)?target:undefined,directed:true})
+ // Taps may use the council's nearby site when the last plot is occupied.
+ // Direct mouse placement and sustained beams never redirect.
+ if(rtController&&validPlot(target)){
+  const local=i=>Math.hypot(tx(i)-tx(target),tz(i)-tz(target))<=2.25
+  let site=target
+  if(a?.op==='wait'&&w.tiles[target]?.id===P.id){
+   const next=recommend(state)
+   if(['buy','build','improve','mine'].includes(next?.op)&&validPlot(next.opts.i)&&local(next.opts.i)){
+    a=next;site=next.opts.i
+   }
+  }
+  if(['stock','nursery'].includes(a?.op)){
+   const habitat=i=>w.tiles[i]?.id===P.id&&lifeBeamHabitat(a.opts.v,w.tiles[i])
+   if(!habitat(target))site=Object.keys(w.tiles).map(Number).filter(local).find(habitat)??target
+  }
+  if(site!==target){
+   const x=tx(site)+.5,z=tz(site)+.5
+   point={i:site,x,z,y:Math.max(0,surfaceY(x,z,P.k))}
+   target=site
+  }
+ }
  rtQueue--
  if(!a||['wait','done'].includes(a.op)){rtQueue=0;beamHint(a?.label||'World growing',now);return}
  if(['ecologyPrompt','genesisPrompt'].includes(a.op)){rtQueue=0;openProgressPrompt(a.op);return}
