@@ -1,6 +1,6 @@
 # Dendropoly • public alpha
 
-Run with Node 24. From this folder run `npm run dev`, then visit http://localhost:8080. No dependencies. On Windows use Node 24 and run `node local.mjs`. The local server stores worlds in worlds.sqlite. Keep a backup with the server stopped. Host behind HTTPS for remote play. For Cloudflare Workers use `bash scripts/build.sh`, then `node scripts/validate-artifact.mjs`. Deploy dist/server/index.js as an ES module with a persistent D1 binding named DB and a current compatibility date. The worker creates its table on first play. Do not publish local saves. Run `node test.mjs` for the simulated-clock integration tour.
+Use Node 22.13 or newer in the 22.x line. Run `npm install --no-package-lock` and `npm run dev`, then visit http://localhost:8080. Run `npm test` for the full regression suite. Starting the server rebuilds the tracked worker from source. The local server stores worlds in worlds.sqlite. Keep a backup with the server stopped. Host behind HTTPS for remote play. For Cloudflare Workers use `bash scripts/build.sh`, then `node scripts/validate-artifact.mjs`. Deploy dist/server/index.js as an ES module with a persistent D1 binding named DB and a current compatibility date. The worker creates its table on first play. Do not publish local saves. Run `node test.mjs` for the simulated-clock integration tour.
 
 ## Play
 
