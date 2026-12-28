@@ -190,6 +190,17 @@ function ground(g){
  poly(g,[[A,B],[A-d*.48,B-d],[A+d*.22,B-d*.24],[A+d*.62,B-d*.88],[A+d*.42,B]],color)
  }
  }
+ if(t?.seedCover&&!S.w?.erased?.[i]&&(!cutting||cutting.f<.8)){
+  for(const plant of seededPlants(i,k,t)){
+   const y=surfaceY(plant.x,plant.z,k);if(plant.kind==='pad'&&basinDistance(i,plant.x,plant.z)>0||plant.kind!=='pad'&&y<=.025)continue
+   const q=project(plant.x,Math.max(0,y)+.012,plant.z);if(!q)continue
+   const r=(map?s:Math.min(W*.66/q[2],W))*(.038+.024*plant.seed),[A,B]=q
+   if(r<.7)continue
+   if(plant.kind==='pad'){disk(g,A,B,r,'#67954a',r*.44);continue}
+   for(let j=0;j<5;j++){let theta=j*2.399+plant.seed*6,xx=A+cos(theta)*r,yy=B+sin(theta)*r*.4-r*.65;poly(g,[[A,B],[xx-r*.23,yy],[xx,yy-r*.4],[xx+r*.23,yy]],j%2?'#4c8032':'#91b95b')}
+   if(plant.seed>.46)disk(g,A,B-r*.8,r*.19,plant.seed>.73?'#ffe9a5':'#f0c2db')
+  }
+ }
  if(t&&!['plot','grove','pool','bloom'].includes(kind)){
  let p=project(x+.5,h,z+.5);if(!p)continue
  let [A,B]=p,r=map?s:Math.min(W*.66/p[2],W),floors=1+Object.keys(plans).indexOf(kind)%4

@@ -405,6 +405,7 @@ function makeValley(){
  function emitParcel(){
  if(pool){
  let rows=shoreRings(i,k,t),mid=[x+.5,waterLevel(i,k,t),z+.5]
+ if(t?.seedCover&&!far)for(const p of seededPlants(i,k,t))if(basinDistance(i,p.x,p.z)<=0)undergrowth(p.x,mid[1],p.z,p.seed,'pad')
  for(let j=0;j<80;j++){
  let l=(j+1)%80
  tri(mid,rows[0][j],rows[0][l],[.13,.43,.44],1)
@@ -464,6 +465,9 @@ function makeValley(){
  return
  }
  if(S.w?.erased?.[i]||stress>=4)return
+ if(t?.seedCover)for(const [j,p] of seededPlants(i,k,t).entries()){
+  if(far&&j%3)continue;const y=surfaceY(p.x,p.z,k);if(y>.025&&y<2.6)undergrowth(p.x,y,p.z,p.seed,p.kind)
+ }
  if(!S.w?.picked?.[i]&&cover<.65&&R(66)>.72&&h<2)for(let j=0;j<3;j++){
  let X=x+.24+R(76)*.42+R(82+j)*.19,Z=z+.3+R(77)*.4+R(86+j)*.12,Y=surfaceY(X,Z,k),r=.019+.048*R(91+j)
  if(Y>.045){column(X,Y-r*.6,Z,r*1.3,r*.65,r,[.54,.43,.32]);column(X,Y+r*.4,Z,r*.65,0,r*.28,cover>.39?[.31,.43,.18]:[.75,.61,.42])}
