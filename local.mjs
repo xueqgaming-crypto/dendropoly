@@ -13,6 +13,13 @@ const pages=new Map()
 if(process.argv[1].endsWith('local.mjs'))http.createServer(async(req,res)=>{
  // The two archival chunks form a single gzip stream.
  const modelPath=req.url.split('?')[0]
+ if(req.method==='GET'&&/^\/yuzu-(coat|flank)\.webp$/.test(modelPath)){
+  res.setHeader('Content-Type','image/webp')
+  res.setHeader('Cache-Control','public,max-age=86400')
+  createReadStream(new URL('./src/models'+modelPath,import.meta.url))
+   .on('error',()=>{res.writeHead(404);res.end()}).pipe(res)
+  return
+ }
  if(req.method==='GET'&&(modelPath==='/yuzu.glb'||modelPath==='/yuzu-ultra.glb')){
   const names=modelPath==='/yuzu.glb'?['yuzu.glb.gz']:['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']
   res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Encoding':'gzip','Cache-Control':'public,max-age=86400'})
