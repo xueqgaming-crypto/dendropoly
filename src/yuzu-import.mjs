@@ -484,6 +484,92 @@ function polishGuardianSurface(model){
  })
 }
 
+// Choose authored motion clips, never relabel an idle as a missing animation.
+const guardianMotionAliases={
+ walk:['walk'],trot:['trot','walk'],run:['run','gallop','trot','walk'],sprint:['sprint','run','gallop','walk'],
+ stalk:['stalk','crouchwalk','walk'],crouch:['crouch','sit','idle'],jump:['jump','leap'],land:['land','idle'],
+ climb:['climb'],rest:['sit','rest','idle'],sleep:['sleep','liedown','lying','rest','sit','idle'],
+ groom:['groom','lick','sit','idle'],roll:['roll'],stretch:['stretch','idle'],scratch:['scratch','idle'],pounce:['pounce','jump'],
+ turn:['turn','walk'],watch:['look','alert','idle'],investigate:['sniff','look','idle'],alert:['alert','look','idle'],
+ play:['play','idle'],socialize:['meow','idle'],eat:['eat','drink','meow','idle'],idle:['idle','stand','sit']
+}
+const motionName=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'')
+function selectGuardianClip(names,mode){
+ for(const word of guardianMotionAliases[mode]||guardianMotionAliases.idle){
+  const exact=names.find(n=>motionName(n)===word)
+  if(exact)return exact
+  const fuzzy=names.find(n=>motionName(n).includes(word)&&!/transition|start|end/.test(motionName(n)))
+  if(fuzzy)return fuzzy
+ }
+ return names.find(n=>motionName(n).includes('idle'))||names[0]
+}
+function guardianAnimationHz(distance,inspection=false){return inspection||distance<3.2?60:distance<7?30:15}
+function guardianBlink(seconds){
+ const phase=((seconds%7.13)+7.13)%7.13
+ return Math.max(0,1-Math.abs(phase-6.7)/.12)
+}
+function createSecondaryRig(model){
+ const bones=[],blink=[],offsets=new Map()
+ model.traverse(o=>{
+  if(o.isBone)bones.push(o)
+  if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences){
+   for(const [name,i] of Object.entries(o.morphTargetDictionary)){
+    if(/^(blink|eyeblink|eyelidclose)(left|right|l|r)?$/i.test(motionName(name)))blink.push([o,i])
+   }
+  }
+ })
+ const safe=(pattern)=>bones.filter(b=>pattern.test(motionName(b.name))&&!/end|tip|nub|helper|ik|target/.test(motionName(b.name)))
+ const head=safe(/^(head|skull|head01|head1)$/)[0]
+ const ears=safe(/ear/).filter(b=>!bones.some(q=>q===b.parent&&/ear/.test(motionName(q.name)))).slice(0,2)
+ const tail=safe(/tail/).slice(0,6)
+ const chest=safe(/^(chest|spine2|spine02|spine3|spine03)$/)[0]
+ let lastYaw=0,tailLag=0
+ const apply=(bone,axis,angle)=>{
+  if(!bone||!Number.isFinite(angle))return
+  const q=new THREE.Quaternion().setFromAxisAngle(axis,angle)
+  bone.quaternion.multiply(q);offsets.set(bone,{q})
+ }
+ const X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0),Z=new THREE.Vector3(0,0,1)
+ function clear(){
+  for(const [bone,o] of offsets){if(o.q)bone.quaternion.multiply(o.q.clone().invert());if(o.scale)bone.scale.copy(o.scale)}
+  offsets.clear()
+ }
+ function step(seconds,mode,dt,options){
+  const resting=/sleep|rest|idle|watch|groom|investigate/.test(mode),distance=options.distance??0,detail=distance<7
+  const delta=Math.atan2(Math.sin((options.heading??lastYaw)-lastYaw),Math.cos((options.heading??lastYaw)-lastYaw))
+  tailLag+=(Math.max(-.35,Math.min(.35,delta*2))-tailLag)*(1-Math.exp(-dt*5));lastYaw=options.heading??lastYaw
+  if(chest&&detail){
+   offsets.set(chest,{scale:chest.scale.clone()})
+   const b=.009*Math.sin(seconds*(resting?2.5:4.5))
+   chest.scale.multiply(new THREE.Vector3(1+b,1+b*.45,1+b))
+  }
+  if(head&&resting&&detail){
+   const look=Number.isFinite(options.lookYaw)?Math.atan2(Math.sin(options.lookYaw),Math.cos(options.lookYaw)):Math.sin(seconds*.72)*.25
+   apply(head,Y,Math.max(-.19,Math.min(.19,look*.25))+.025*Math.sin(seconds*.9))
+  }
+  if(detail)for(let i=0;i<ears.length;i++)apply(ears[i],Z,.045*Math.sin(seconds*1.7+i*2.4)+.035*Math.sin(seconds*3.1+i))
+  if(tail.length)for(let i=0;i<tail.length;i++)apply(tail[i],Y,tailLag*(.09+.025*i)+.035*Math.sin(seconds*1.8-i*.54))
+  for(const [mesh,i] of blink)mesh.morphTargetInfluences[i]=guardianBlink(seconds)
+ }
+ return {clear,step,capabilities:{head:!!head,ears:ears.length,tail:tail.length,chest:!!chest,blink:blink.length}}
+}
+const guardianTelemetry={asset:null,pose:null,surfaceMs:0,previewMs:0,surfaceDraws:0}
+export function diagnostics(){
+ return {...guardianTelemetry,asset:guardianTelemetry.asset?{...guardianTelemetry.asset}:null}
+}
+function auditGuardianAsset(model,clips,secondary){
+ let vertices=0,triangles=0,meshes=0,skinned=0;const bones=new Set(),textures=new Set()
+ model.traverse(o=>{
+  if(o.isBone)bones.add(o.name)
+  if(!o.isMesh)return
+  meshes++;if(o.isSkinnedMesh)skinned++
+  vertices+=o.geometry.attributes.position?.count||0
+  triangles+=(o.geometry.index?.count||o.geometry.attributes.position?.count||0)/3
+  for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const key of ['map','normalMap','roughnessMap','metalnessMap','aoMap'])if(m[key])textures.add(m[key])
+ })
+ return {vertices,triangles:Math.round(triangles),meshes,skinned,bones:bones.size,textures:textures.size,clips:clips.map(c=>c.name),secondary}
+}
+
 function makeActor(renderer){
  const scene=new THREE.Scene(),root=new THREE.Group(),model=clone(source.scene)
  materialize(model)
@@ -501,17 +587,34 @@ function makeActor(renderer){
  scene.add(new THREE.HemisphereLight(0xfff0df,0x8b8073,1.65))
  const key=new THREE.DirectionalLight(0xfff1db,1.75);key.position.set(-3,5,4);scene.add(key)
  const rim=new THREE.DirectionalLight(0xcddfff,.9);rim.position.set(3,2,-4);scene.add(rim)
- const mixer=new THREE.AnimationMixer(model),actions=new Map()
- for(const clip of source.animations)actions.set(clip.name.toLowerCase(),mixer.clipAction(clip))
- let action,last=0
- function animate(mode,time){
-  const wanted=({walk:'walk',rest:'sit',eat:'meow',jump:'jump',idle:'idle'})[mode]||'idle'
-  const next=actions.get(wanted)||[...actions].find(([n])=>n.includes(wanted))?.[1]||actions.get('idle')||actions.values().next().value
-  if(next!==action){next.reset().play();if(action)action.crossFadeTo(next,.18,false);action=next}
-  const now=performance.now(),dt=last?Math.min(.08,Math.max(0,(now-last)/1000)):0;last=now
-  mixer.update(dt)
-  pupilState.value=pupilOpenness((Number.isFinite(time)?time:Date.now())*.001)
+ const mixer=new THREE.AnimationMixer(model),actions=new Map(),secondary=createSecondaryRig(model)
+ for(const clip of source.animations)actions.set(clip.name,mixer.clipAction(clip))
+ const names=[...actions.keys()]
+ guardianTelemetry.asset=auditGuardianAsset(model,source.animations,secondary.capabilities)
+ let action,last=0,accumulator=0,rate=1,activeMode='',lastName=''
+ function animate(mode,time,options={}){
+  const now=performance.now(),dt=last?Math.min(.25,Math.max(0,(now-last)/1000)):0;last=now
+  const name=selectGuardianClip(names,mode),next=actions.get(name)
+  if(!next)return
+  const changed=next!==action||mode!==activeMode,seconds=(Number.isFinite(time)?time:Date.now())*.001
+  accumulator+=dt
+  const hz=guardianAnimationHz(options.distance??0,!!options.inspection)
+  pupilState.value=pupilOpenness(seconds)*(1-.13*Math.max(0,Math.min(1,options.light??.55)))
+  if(!changed&&accumulator<1/hz)return
+  secondary.clear()
+  if(changed){
+   if(next!==action){next.reset();next.setLoop(mode==='jump'||mode==='pounce'?THREE.LoopOnce:THREE.LoopRepeat,mode==='jump'||mode==='pounce'?1:Infinity);next.clampWhenFinished=mode==='jump'||mode==='pounce';next.play();if(action)action.crossFadeTo(next,.24,false);action=next}
+   activeMode=mode;lastName=name
+  }
+  const walking=/^(walk|trot|run|sprint|stalk)$/.test(mode),speed=options.speed??.36
+  const target=walking?Math.max(.55,Math.min(1.65,speed/(mode==='run'?.85:mode==='trot'?.58:.36))):1
+  rate+=(target-rate)*(1-Math.exp(-accumulator*7))
+  action.setEffectiveTimeScale(rate)
+  const step=Math.min(.25,accumulator);mixer.update(step);accumulator=0
+  secondary.step(seconds,mode,step,options)
+  guardianTelemetry.pose={requested:mode,clip:lastName,hz,rate,openness:pupilState.value}
  }
+
  return {renderer,scene,root,animate,forward}
 }
 // Direct valley pass: the existing WebGL 1 terrain renderer owns the context.
@@ -642,9 +745,11 @@ function nativeSurface(gl){
   const data={list,index,type,stride,count,uvChannels,hasColor:!!g.attributes.color};meshes.set(g,data);return data
  }
  const actor=makeActor(null),drawables=[];actor.root.traverse(o=>{if(o.isMesh)drawables.push(o)})
+ let frameSerial=0
  return o=>{
+  const started=performance.now();frameSerial++
   actor.root.position.set(o.dx,o.dy,-o.dz);actor.root.rotation.y=Math.PI/2+o.heading-actor.forward;actor.root.scale.setScalar(o.size)
-  actor.animate(o.mode,o.time);actor.root.updateMatrixWorld(true)
+  actor.animate(o.mode,o.time,{distance:Math.hypot(o.dx,o.dz),heading:o.heading,lookYaw:o.lookYaw,light:o.light,speed:o.speed});actor.root.updateMatrixWorld(true)
   // Do not inherit attribute divisors or alpha/depth state from wildlife.
   vao?.bindVertexArrayOES(null)
   for(let i=0;i<maxAttrs;i++){gl.disableVertexAttribArray(i);instancing?.vertexAttribDivisorANGLE(i,0)}
@@ -662,12 +767,14 @@ function nativeSurface(gl){
     gl.uniformMatrix4fv(loc.world,false,mesh.matrixWorld.elements)
     gl.activeTexture(gl.TEXTURE5)
     if(mesh.isSkinnedMesh){
-     const skeleton=mesh.skeleton;let boneTex=skeletons.get(skeleton)
-     if(!boneTex){boneTex=gl.createTexture();skeletons.set(skeleton,boneTex)}
-     gl.bindTexture(gl.TEXTURE_2D,boneTex);skeleton.update()
-     const count=skeleton.bones.length
-     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,4,count,0,gl.RGBA,gl.FLOAT,skeleton.boneMatrices)
-     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+     const skeleton=mesh.skeleton,count=skeleton.bones.length;let entry=skeletons.get(skeleton)
+     if(!entry){
+      entry={texture:gl.createTexture(),frame:-1};skeletons.set(skeleton,entry);gl.bindTexture(gl.TEXTURE_2D,entry.texture)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,4,count,0,gl.RGBA,gl.FLOAT,null)
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+     }
+     gl.bindTexture(gl.TEXTURE_2D,entry.texture)
+     if(entry.frame!==frameSerial){skeleton.update();gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,count,gl.RGBA,gl.FLOAT,skeleton.boneMatrices);entry.frame=frameSerial}
      gl.uniform1f(loc.skinned,1);gl.uniform1f(loc.boneCount,count)
      gl.uniformMatrix4fv(loc.bind,false,mesh.bindMatrix.elements);gl.uniformMatrix4fv(loc.unbind,false,mesh.bindMatrixInverse.elements)
     }else{
@@ -705,6 +812,7 @@ function nativeSurface(gl){
    for(let i=1;i<maxAttrs;i++)gl.disableVertexAttribArray(i)
    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.activeTexture(gl.TEXTURE0);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.depthMask(true)
   }
+  guardianTelemetry.surfaceDraws=draws;guardianTelemetry.surfaceMs=guardianTelemetry.surfaceMs*.9+(performance.now()-started)*.1
   return draws>0
  }
 }
@@ -718,7 +826,7 @@ export function surface(gl,o){
  }catch(e){surfaceErrors.set(gl,performance.now()+30000);console.warn('Yuzu native valley renderer:',e.message);return false}
 }
 let previewActor,previewAt=0,previewKey=''
-export function preview(mode,heading,tilt,roll,time){
+export function preview(mode,heading,tilt,roll,time,options={}){
  requestModel()
  if(!source)return null
  try{
@@ -730,11 +838,13 @@ export function preview(mode,heading,tilt,roll,time){
    previewActor.camera=new THREE.OrthographicCamera(-1/1.37,1/1.37,1/1.37,-1/1.37,.01,10)
   }
   const {renderer,scene,root,camera}=previewActor
-  const now=performance.now(),key=[mode,Math.round(heading*16),Math.round(tilt*16),Math.round(roll*16)].join(':')
+  const now=performance.now(),resolution=options.inspection?896:512,key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
+  if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
   if(key===previewKey&&now-previewAt<66)return renderer.domElement
   root.position.set(0,-.45,0);root.rotation.y=Math.PI/2-heading-previewActor.forward
   camera.rotation.set(-tilt,0,roll,'XYZ');camera.position.set(0,0,3).applyQuaternion(camera.quaternion);camera.updateMatrixWorld(true)
-  previewActor.animate(mode,time);renderer.render(scene,camera);previewKey=key;previewAt=now
+  previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key;previewAt=now
+  guardianTelemetry.previewMs=guardianTelemetry.previewMs*.9+(performance.now()-now)*.1
   return renderer.domElement
  }catch(e){console.warn('Yuzu preview model:',e.message);return null}
 }
