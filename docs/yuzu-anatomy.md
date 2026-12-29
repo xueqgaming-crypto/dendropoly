@@ -21,3 +21,22 @@ PY
 `npm test` verifies the continuous watertight mesh, skin weights, paired eyes, foot contacts, actual deformed skin, leap apex and recovery, animation, projection and map triangle budgets. Standard and ultra share identical gameplay logic. Runtime gait remains procedural rather than baked into GLB clips; the GLBs include the breathing clip.
 
 Original code and assets remain in repository history for rollback.
+
+## Raja-specific realistic appearance
+The latest appearance was reconstructed specifically from Raja's photographs
+on [her owner's official reference page](https://www.outdoorsavannah.com/raja/),
+including the close-up, cat shelf, outdoor harness and feather-wand views.
+No image from the prior anime cat is used for the active Yuzu renderer.
+Her green eyes, darker agouti coat, three neck bands, asymmetric dense spots,
+striped legs, tawny pads, pale lower muzzle, black tail tip and upright,
+pink-beige cupped ears are authored on the new anatomical geometry. Fine
+directions of short hair are added by a shared mipmapped 256×256 texture in
+the valley and guide. No fur cards or additional draw calls are needed.
+This is an original 3D reference-based approximation, not a photographic
+scan or extraction of proprietary video frames.
+
+The 2D compatibility fallback is also rendered from the exact current rig:
+```sh
+node art/render_raja_fallback.mjs /tmp/raja-atlas
+python art/render_raja_fallback.py /tmp/raja-atlas
+```

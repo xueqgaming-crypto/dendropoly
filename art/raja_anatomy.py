@@ -1,5 +1,7 @@
-"""Original, continuous Savannah/Bengal-inspired feline sculpt for Yuzu.
+"""Raja-referenced realistic feline sculpt for Yuzu.
 
+Reference: Raja’s own OutdoorSavannah portraits and full-body photographs.
+No legacy anime atlas, old cat pigment, or stock cat is used.
 Generate from the repository root:
   PYTHONPATH=... python art/raja_anatomy.py .0060 /tmp/yuzu-new.glb
 Uses an anatomical signed-distance sculpt, not the previous mesh or sprite.
@@ -46,37 +48,47 @@ def taper_segment(a,b,r0,r1,k=.008):
 # Main rib cage and pelvis. The dorsal line stays level, the abdomen lifts
 # toward the lumbar spine and the sternum is noticeably deep.
 loft([(-.431,.445,0,.006,.012),(-.410,.442,0,.046,.067),
- (-.365,.443,0,.108,.090),(-.300,.443,0,.116,.099),
+ (-.365,.443,0,.108,.098),(-.300,.443,0,.116,.107),
  (-.235,.465,0,.092,.081),(-.160,.474,0,.081,.067),
  (-.080,.471,0,.085,.064),(0,.456,0,.102,.081),
- (.10,.443,0,.127,.091),(.19,.439,0,.139,.093),
- (.252,.444,0,.134,.088),(.301,.458,0,.107,.070),
+ (.10,.443,0,.127,.100),(.19,.439,0,.139,.103),
+ (.252,.444,0,.134,.100),(.301,.458,0,.107,.070),
  (.342,.482,0,.063,.048),(.367,.496,0,.010,.015)],k=.021)
 # Shorter, strong feline neck with a visible shoulder-to-poll transition.
-ell(.307,.499,0,.105,.080,.077,.024,.83)
-ell(.359,.546,0,.083,.067,.072,.019,.95)
-ell(.391,.574,0,.073,.065,.069,.015,.95)
+ell(.307,.499,0,.105,.080,.086,.024,.83)
+ell(.359,.546,0,.083,.072,.080,.019,.95)
+ell(.391,.574,0,.073,.069,.078,.015,.95)
 # Rounded adult cat skull, prominent infraorbital cheekbones, short
 # broad muzzle and real jawline. Unlike a canine, no long narrow snout.
-ell(.441,.626,0,.091,.083,.087,.018,.09)
-ell(.480,.607,0,.077,.057,.076,.016,-.03)
-ell(.524,.615,0,.050,.045,.051,.014,-.08)
-ell(.554,.614,0,.028,.027,.035,.009,-.10)
-ell(.534,.586,0,.035,.024,.041,.010,.05)
+ell(.441,.630,0,.101,.088,.100,.018,.09)
+ell(.480,.610,0,.080,.060,.087,.016,-.03)
+ell(.524,.615,0,.047,.045,.059,.014,-.08)
+ell(.554,.612,0,.029,.025,.040,.009,-.10)
+ell(.534,.585,0,.037,.027,.048,.010,.05)
+ell(.578,.611,0,.014,.015,.023,.005)
 for s in (-1,1):
- ell(.528,.607,s*.030,.035,.028,.034,.011)
- ell(.477,.637,s*.061,.046,.042,.028,.013,-.06)
+ ell(.528,.607,s*.035,.035,.029,.038,.011)
+ ell(.477,.637,s*.072,.047,.044,.028,.013,-.06)
  # Broad Savannah ears with rounded tips and a genuinely cupped pinna.
- loft([(.682,.415,s*.049,.029,.041),(.709,.405,s*.061,.029,.046),
-       (.743,.400,s*.074,.022,.035),(.773,.403,s*.083,.016,.024),
-       (.798,.412,s*.087,.009,.013),(.807,.415,s*.088,.003,.004)],axis='y',k=.013)
- cut=(np.sqrt(((X-.435)/.032)**2+((Y-.738)/.052)**2+((Z-s*.074)/.027)**2)-1)*.025
+ loft([(.685,.415,s*.051,.031,.045),(.710,.410,s*.064,.031,.048),
+       (.754,.407,s*.071,.024,.041),(.790,.408,s*.077,.019,.030),
+       (.825,.412,s*.081,.013,.018),(.838,.413,s*.081,.006,.010),(.842,.414,s*.081,.002,.003)],axis='y',k=.013)
+ cut=(np.sqrt(((X-.435)/.032)**2+((Y-.761)/.064)**2+((Z-s*.073)/.032)**2)-1)*.025
  D=np.maximum(D,-cut)
+ # Genuine shallow orbital recess: a rounded eye sits beneath its rim
+ # rather than riding on the outer cheek. Align with the fitted eye axis.
+ ex=X-.538;ey=Y-.655;ez=Z-s*.073
+ orbitalD=ex*.88+ez*.48*s
+ orbitalU=-ex*.48+ez*.88*s
+ socket=(np.sqrt(((orbitalD-.018)/.025)**2+(orbitalU/.033)**2+(ey/.025)**2)-1)*.025
+ D=np.maximum(D,-socket)
+ cutN=(np.sqrt(((X-.588)/.010)**2+((Y-.607)/.005)**2+((Z-s*.013)/.008)**2)-1)*.005
+ D=np.maximum(D,-cutN)
  # Scapular muscle to the elbow, slender radius/ulna to wrist and toes.
  loft([(.012,.275,s*.081,.016,.024),(.045,.276,s*.081,.032,.027),
-       (.077,.290,s*.082,.025,.022),(.110,.282,s*.082,.021,.020),
-       (.168,.270,s*.078,.021,.020),(.235,.252,s*.077,.025,.022),
-       (.290,.245,s*.074,.029,.026),(.346,.250,s*.073,.045,.037),
+       (.077,.290,s*.082,.027,.025),(.110,.282,s*.082,.024,.023),
+       (.168,.270,s*.078,.025,.024),(.235,.252,s*.077,.029,.025),
+       (.290,.245,s*.074,.033,.029),(.346,.250,s*.073,.045,.037),
        (.409,.260,s*.068,.060,.048),(.462,.248,s*.046,.056,.049),
        (.505,.235,s*.035,.025,.026)],axis='y',k=.021)
  ell(.270,.397,s*.071,.057,.095,.040,.014,-.20)
@@ -90,7 +102,7 @@ for s in (-1,1):
  ell(-.313,.406,s*.065,.074,.094,.047,.015,.36)
  # Soft paw pads, with subtle separate toes tied into the continuous foot.
  for px in (.288,-.313):
-  ell(px,.025,s*.081,.037,.025,.032,.010)
+  ell(px,.025,s*.081,.039,.025,.035,.010)
   for j in (-1,0,1):
    ell(px+.025-.007*abs(j),.020,s*.081+j*.017,.019,.017,.012,.004)
 # Long, natural tapering tail. It is built in neutral extension and posed
@@ -110,72 +122,102 @@ if np.mean(sampler(v+n*.002)-sampler(v-n*.002))<0:n=-n
 cross=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]])
 if np.sum(cross*n[f].mean(1))<0:f=f[:,::-1]
 x,y,z=v.T;a=np.abs(z)
-# Raja-like short coat: golden tawny base, varied natural dark rosettes,
-# dark back and tail bands, cream chin and ventral fur. All pigments wrap
-# the entire geometry; the design has no photographic projection or seam.
-warm=np.broadcast_to([202.,144.,77.],(len(v),3)).copy()
-warm=blend(warm,[226,174,112],smooth(.28,.52,y)*.42)
-warm=blend(warm,[157,111,57],smooth(.48,.57,y)*(1-smooth(.025,.095,a))*.60)
-# Dense pigment mottling approximates the appearance of a short coat.
-fine=(np.sin(x*1240+y*789+z*552)+np.cos(x*571-y*1100+a*808))*.5
-warm=blend(warm,[251,205,144],.095*(.5+.5*fine))
-under=1-smooth(.325,.405,y)
-flank=smooth(-.415,-.36,x)*(1-smooth(.27,.35,x))*smooth(.26,.36,y)
-warm=blend(warm,[237,218,175],(.77*under*(1-smooth(.075,.12,a)))*smooth(-.38,-.27,x)*(1-smooth(.29,.37,x)))
-# Curving lanes of non-periodic oval spots, with irregular orientations.
-# Jittered centers are generated once and mirrored as natural markings.
-rng=np.random.default_rng(46)
+# Raja's actual colour pattern is not an orange tabby. The source portraits
+# show a muted brown/grey ticked ground coat, near-black neck collars and leg
+# bracelets, dark crown and nose bridge, black-tipped ringed tail, warm cheeks,
+# pale chin only and green eyes. Paint all sides using the anatomical field.
+warm=np.broadcast_to([155.,121.,83.],(len(v),3)).copy()
+warm=blend(warm,[183,145,99],smooth(.24,.42,y)*(1-smooth(.50,.58,y))*.33)
+warm=blend(warm,[100,83,64],smooth(.45,.57,y)*(.55+.45*(1-smooth(.03,.11,a))))
+# Ticked agouti variation at vertices; subpixel fibres are added by a
+# mipmapped short-fur material that follows the rest-space animal.
+fine=(np.sin(x*895+y*723+z*553)+np.cos(x*463-y*906+a*671))*.5
+warm=blend(warm,[211,175,122],.17*(.5+.5*fine))
+warm=blend(warm,[99,83,65],.10*(.5-.5*fine))
+under=(1-smooth(.33,.40,y))*(1-smooth(.07,.13,a))
+warm=blend(warm,[193,169,133],under*.60*smooth(-.41,-.30,x)*(1-smooth(.29,.37,x)))
+# Raja's flank has dense, irregular vertical broken spots/rosettes, rather
+# than orderly leopard dots. Deterministic stagger and varied black centres.
+rng=np.random.default_rng(146)
 pattern=np.zeros(len(v))
-for row,cy in enumerate([.345,.402,.466,.524]):
- for i,cx in enumerate(np.linspace(-.36,.26,8)):
-  u=cx+.025*(row%2)+rng.uniform(-.012,.012)
-  w=cy+rng.uniform(-.012,.012)
-  rx=rng.uniform(.017,.032);ry=rng.uniform(.012,.022)
-  t=rng.uniform(-.7,.7)
+for row,cy in enumerate([.332,.382,.431,.481,.527]):
+ for i,cx in enumerate(np.linspace(-.38,.28,10)):
+  u=cx+.024*(row%2)+rng.uniform(-.018,.018)
+  w=cy+rng.uniform(-.015,.015)
+  rx=rng.uniform(.011,.024);ry=rng.uniform(.020,.039)
+  t=rng.uniform(-.72,.72)
   dx=(x-u)*np.cos(t)+(y-w)*np.sin(t)
   dy=-(x-u)*np.sin(t)+(y-w)*np.cos(t)
-  q=np.hypot(dx/rx,dy/ry)*(1+.095*np.sin(np.arctan2(dy,dx)*3+i+row))
-  rim=1-smooth(.76,1.08,q)
-  center=smooth(.24,.48,q)
-  pattern=np.maximum(pattern,rim*(.78+.22*center))
-warm=blend(warm,[87,59,37],pattern*flank*smooth(.039,.081,a)*.92)
-# Dark spine streak, shoulder and leg bars; a lighter chest/muzzle.
-spine=smooth(.52,.57,y)*(1-smooth(.016,.035,a))*flank
-warm=blend(warm,[104,70,40],spine*.85)
-leg=(1-smooth(.29,.37,y))*smooth(.035,.075,a)
-bars=smooth(.62,.88,.5+.5*np.cos((y+.015*np.sin(x*45))*2*np.pi/.115))
-warm=blend(warm,[107,73,45],leg*bars*.65*smooth(.075,.13,y))
-socks=(1-smooth(.043,.081,y))*smooth(.026,.05,a)
-warm=blend(warm,[242,226,190],socks*.8)
-throat=smooth(.24,.39,x)*(1-smooth(.08,.115,a))*(1-smooth(.555,.595,y))*smooth(.318,.365,y)
-chin=smooth(.45,.54,x)*(1-smooth(.609,.643,y))
-warm=blend(warm,[243,224,188],np.maximum(throat*.95,chin*.92))
-# Face: slender tabby forehead marks and dark tear-lines, muted pale
-# orbital rim, whisker follicles, and naturally pink-brown nose leather.
-fx=x+.032
-fy=y+.008
-head=smooth(.37,.46,fx)*smooth(.578,.615,fy)
-brow=head*smooth(.662,.70,fy)
-fore=smooth(.63,.89,.5+.5*np.cos((a+.007*np.cos(fy*68))*2*np.pi/.041))
-warm=blend(warm,[97,67,37],brow*fore*.83)
-temple=head*smooth(.05,.065,a)*smooth(.603,.626,fy)*(1-smooth(.665,.69,fy))
-warm=blend(warm,[100,66,40],temple*smooth(.63,.86,.5+.5*np.cos((fy+.036*np.cos(a*40))*2*np.pi/.044))*.77)
-muzzle=smooth(.53,.58,fx)*(1-smooth(.63,.651,fy))
-warm=blend(warm,[247,231,202],muzzle*.83)
-nose=smooth(.603,.613,fx)*(1-smooth(.007+.010*smooth(.610,.625,fy),.015+.011*smooth(.610,.625,fy),a))*smooth(.605,.613,fy)*(1-smooth(.628,.637,fy))
-warm=blend(warm,[114,73,65],nose)
-lip=smooth(.600,.616,fx)*np.exp(-((fy-.592-.005*smooth(0,.035,a))/.0038)**2)*(1-smooth(.030,.048,a))
-warm=blend(warm,[97,65,55],lip*.88)
-for u,w in [( .585,.607),(.574,.613),(.583,.620),(.596,.613)]:
- pt=np.exp(-((fx-u)/.0027)**2-((fy-w)/.0027)**2)*smooth(.028,.043,a)
- warm=blend(warm,[101,66,48],pt*.8)
-inner=smooth(.709,.737,fy)*smooth(.421,.440,fx)*smooth(.041,.052,a)*(1-smooth(.087,.112,a))
-warm=blend(warm,[184,130,113],inner*.87)
-# Tail rings, follows axial stations rather than global Y.
-tailMask=(1-smooth(-.455,-.395,x))*smooth(.410,.465,y)
-ring=smooth(.48,.76,.5+.5*np.cos((x+.005*np.sin(y*120))*2*np.pi/.093))
-warm=blend(warm,[87,57,36],tailMask*ring*.88)
-warm=blend(warm,[78,54,35],1-smooth(-.923,-.888,x))
+  q=np.hypot(dx/rx,dy/ry)*(1+.17*np.sin(np.arctan2(dy,dx)*3+i+row))
+  rim=1-smooth(.74,1.12,q)
+  center=smooth(.22,.55,q)
+  solid=.88 if (i+row)%3 else .57
+  pattern=np.maximum(pattern,rim*(solid+(1-solid)*center))
+flank=smooth(-.416,-.358,x)*(1-smooth(.262,.345,x))*smooth(.25,.33,y)
+warm=blend(warm,[40,31,25],pattern*flank*smooth(.027,.075,a)*.91)
+spine=smooth(.51,.56,y)*(1-smooth(.027,.060,a))*flank
+warm=blend(warm,[47,37,28],spine*.86)
+# Thick black bands around her neck and shoulders, visible on the official
+# shelf and forest portraits. The curves wrap beneath and around the throat.
+collar=smooth(.20,.30,x)*(1-smooth(.42,.49,x))*smooth(.34,.40,y)*(1-smooth(.58,.62,y))
+axis=y+.52*(x-.32)+.028*np.cos(a*25)
+for cy,width in [(.432,.019),(.485,.021),(.536,.017)]:
+ band=1-smooth(width*.73,width*1.25,np.abs(axis-cy))
+ warm=blend(warm,[36,27,22],collar*band*.96)
+# Legs are tawny, not white socks. Real thick asymmetrical black bracelets
+# above the wrists and narrow broken bars down to the paws.
+leg=(1-smooth(.29,.38,y))*smooth(.032,.070,a)
+phase=(y+.017*np.sin(x*45)+.012*np.cos(a*31))/.064
+bars=smooth(.48,.84,.5+.5*np.cos(phase*2*np.pi))
+warm=blend(warm,[41,30,24],leg*bars*.88*smooth(.027,.07,y))
+paws=(1-smooth(.04,.075,y))*smooth(.035,.05,a)
+warm=blend(warm,[171,124,74],paws*.62)
+# Actual Raja face: dark bridge from nose toward the forehead, dark tear
+# markings, deep black eyelid rim, M-shaped crown with warm tawny cheek fur.
+face=smooth(.365,.435,x)*smooth(.555,.607,y)
+warm=blend(warm,[177,131,84],face*.67)
+crown=face*smooth(.660,.706,y)
+fore=smooth(.49,.82,.5+.5*np.cos((a+.008*np.cos(y*65))*2*np.pi/.036))
+warm=blend(warm,[34,27,23],crown*fore*.94)
+bridge=smooth(.495,.535,x)*smooth(.609,.630,y)*(1-smooth(.674,.704,y))*(1-smooth(.015,.039,a))
+warm=blend(warm,[77,59,47],bridge*.88)
+# Continuous black cheek flashes, not cartoon stripes around the full head.
+cheek=face*smooth(.054,.071,a)*smooth(.591,.615,y)*(1-smooth(.655,.686,y))
+tiger=(y+.027*np.sin((x-.48)*22)+.016*np.cos(a*23))/.037
+warm=blend(warm,[43,31,25],cheek*smooth(.49,.80,.5+.5*np.cos(tiger*2*np.pi))*.95)
+eyeU=(x-.523)*(-.48)+(a-.077)*.88
+eyeV=y-.655
+eyeRadius=np.hypot(eyeU/.039,eyeV/.028)
+orbit=(1-smooth(1.13,1.43,eyeRadius))*smooth(.466,.50,x)*smooth(.042,.057,a)
+warm=blend(warm,[39,32,26],orbit*.90)
+# Ivory confined to the chin, lips and small whisker pads. Raja has no
+# bright white bib, no white legs, and no animated tabby blaze.
+lipClean=smooth(.508,.548,x)*(1-smooth(.605,.625,y))
+chin=face*(1-smooth(.590,.611,y))*smooth(.469,.514,x)
+warm=blend(warm,[223,205,170],np.maximum(lipClean*.86,chin*.86))
+# Raised triangular salmon-pink nose with charcoal leather rim and nostrils.
+nw=.009+.012*smooth(.603,.621,y)
+nose=smooth(.578,.587,x)*(1-smooth(nw,nw+.007,a))*smooth(.596,.603,y)*(1-smooth(.622,.629,y))
+warm=blend(warm,[55,41,36],nose)
+pink=smooth(.582,.590,x)*(1-smooth(nw*.66,nw*.88,a))*smooth(.601,.607,y)*(1-smooth(.619,.625,y))
+warm=blend(warm,[179,108,83],pink)
+nostril=np.exp(-((a-.013)/.006)**2-((y-.607)/.005)**2)*smooth(.581,.59,x)
+warm=blend(warm,[26,21,19],nostril*.94)
+mouth=smooth(.540,.566,x)*np.exp(-((y-.583-.010*smooth(0,.038,a))/.0035)**2)*(1-smooth(.034,.055,a))
+philtrum=smooth(.562,.580,x)*(1-smooth(.002,.006,a))*smooth(.581,.588,y)*(1-smooth(.596,.601,y))
+warm=blend(warm,[54,39,31],np.maximum(mouth*.68,philtrum)*.85)
+for u,w in [(.543,.601),(.534,.608),(.549,.612),(.555,.604),(.539,.616),(.559,.616),(.526,.601)]:
+ pt=np.exp(-((x-u)/.0035)**2-((y-w)/.0035)**2)*smooth(.032,.049,a)
+ warm=blend(warm,[57,40,30],pt*.89)
+# Tall tawny ears, warm grey/pink cup interiors, dark backs and edging.
+earback=smooth(.704,.75,y)*(1-smooth(.385,.408,x))
+warm=blend(warm,[99,77,58],earback*.62)
+inner=smooth(.706,.730,y)*smooth(.392,.412,x)*smooth(.030,.048,a)*(1-smooth(.102,.126,a))
+warm=blend(warm,[173,135,112],inner*.93)
+tailMask=(1-smooth(-.449,-.403,x))*smooth(.410,.465,y)
+ring=smooth(.43,.76,.5+.5*np.cos((x+.007*np.sin(y*120))*2*np.pi/.086))
+warm=blend(warm,[40,30,23],tailMask*ring*.94)
+warm=blend(warm,[30,25,22],1-smooth(-.912,-.85,x))
 # Rig fitted to the new sculpt. All joints have authored neutral transforms.
 bones=[];nodes=[];W=[]
 def joint(name,at,parent=None,w=0):
@@ -230,11 +272,11 @@ joint('Bell',[.390,.478,0],neck)
 # Convex eye surface fitted by ray sampling the new cranium (never floating
 # through a cheek). Almond outline and golden olive irises, dark eyelid rim.
 for side,s in [('R',-1),('L',1)]:
- direction=unit(np.array([.84,.045,.54*s]))
- horizontal=unit(np.array([-.54,0,.84*s]))
+ direction=unit(np.array([.88,.040,.48*s]))
+ horizontal=unit(np.array([-.48,0,.88*s]))
  vertical=unit(np.cross(direction,horizontal))*s*-1
  if vertical[1]<0:vertical=-vertical
- center=np.array([.487,.649,.051*s])
+ center=np.array([.505,.655,.047*s])
  def surface(u,w):
   base=center+horizontal*u+vertical*w
   lo=-.03;hi=.13
@@ -245,15 +287,15 @@ for side,s in [('R',-1),('L',1)]:
   return base+direction*(lo+hi)/2
  eyeCenter=surface(0,0)
  eid=joint('Eye'+side,eyeCenter,head)
- pts=[eyeCenter+direction*.006];col=[];tr=[]
- rings=16;segments=56
+ pts=[eyeCenter+direction*.0023];col=[];tr=[]
+ rings=24;segments=72
  uv=[(0.,0.)]
  for i in range(1,rings+1):
   rr=i/rings
   for j in range(segments):
    th=j*2*np.pi/segments
    u=rr*np.cos(th);w=rr*np.sin(th)
-   pt=surface(u*.032,w*.0205*(1-.24*abs(u)))+direction*(.0017+.0045*(1-rr*rr))
+   pt=surface(u*.0315,w*.0225*(1-.16*abs(u)))+direction*(.0011+.0018*(1-rr*rr))
    pts.append(pt);uv.append((u,w))
  for j in range(segments):tr.append([0,1+j,1+(j+1)%segments])
  for i in range(1,rings):
@@ -262,29 +304,35 @@ for side,s in [('R',-1),('L',1)]:
    k=(j+1)%segments
    tr.extend([[base+j,outer+j,outer+k],[base+j,outer+k,base+k]])
  uv=np.asarray(uv);u,w=uv.T;r=np.hypot(u,w)
- iris=np.broadcast_to([165.,165.,81.],(len(u),3)).copy()
- iris=blend(iris,[213,173,82],smooth(.03,.80,r)*.66)
- iris=blend(iris,[65,78,44],smooth(.65,.90,r)*.7)
+ iris=np.broadcast_to([100.,144.,104.],(len(u),3)).copy()
+ iris=blend(iris,[147,161,104],smooth(.03,.80,r)*.62)
+ iris=blend(iris,[37,70,51],smooth(.65,.91,r)*.79)
  # Fine iris radial fibres and a medium-wide pupil.
  fibres=.5+.5*np.sin(np.arctan2(w,u)*53+3*np.cos(r*22))
- iris=blend(iris,[244,193,90],fibres*.13*smooth(.35,.55,r)*(1-smooth(.70,.94,r)))
- pupil=np.hypot((u+.025)/.46,(w-.015)/.76)
- iris=blend(iris,[25,24,20],1-smooth(.88,1.07,pupil))
- iris=blend(iris,[58,40,31],smooth(.84,1,r))
- shine=1-smooth(.72,1,np.hypot((u+.24)/.16,(w-.39)/.21))
- iris=blend(iris,[255,249,228],shine)
- part('Amber',pts,tr,np.broadcast_to(direction,(len(pts),3)),iris,[eid,0,0,0],[1,0,0,0])
+ iris=blend(iris,[197,212,145],fibres*.20*smooth(.35,.55,r)*(1-smooth(.70,.94,r)))
+ pupil=np.hypot((u+.015)/.43,(w-.012)/.78)
+ iris=blend(iris,[12,17,17],1-smooth(.88,1.07,pupil))
+ iris=blend(iris,[28,24,20],smooth(.84,1,r))
+ shine=1-smooth(.72,1,np.hypot((u+.24)/.11,(w-.39)/.16))
+ iris=blend(iris,[239,244,239],shine*.93)
+ pts=np.asarray(pts);tr=np.asarray(tr)
+ accN=np.zeros_like(pts)
+ vectors=np.cross(pts[tr[:,1]]-pts[tr[:,0]],pts[tr[:,2]]-pts[tr[:,0]])
+ for k in range(3):np.add.at(accN,tr[:,k],vectors)
+ nn=unit(accN)
+ if np.mean(nn@direction)<0:nn=-nn;tr=tr[:,::-1]
+ part('Amber',pts,tr,nn,iris,[eid,0,0,0],[1,0,0,0])
 # Real tapered whisker tubes, not flat cards. Four per side, tiny on the game.
 for s in [-1,1]:
- for j in range(4):
+ for j in range(8):
   pts=[];ns=[];tri=[];rows=18;sides=6
   path=[]
   for t in np.linspace(0,1,rows):
-   path.append([.547-.057*t*t-.008*j,.597+.004*j+(j-1.5)*.017*t-.016*t*t,s*(.038+.123*t)])
+   path.append([.549-.052*t*t-.004*j,.589+.004*j+(j-3.5)*.010*t-.020*t*t,s*(.047+(.125+.007*np.sin(j*2))*t)])
   path=np.asarray(path)
   for i in range(rows):
    t=i/(rows-1);tg=unit(path[min(i+1,rows-1)]-path[max(i-1,0)])
-   u=unit(np.cross([0,1,0],tg));w=unit(np.cross(tg,u));rad=.0012*(1-t)+.00014
+   u=unit(np.cross([0,1,0],tg));w=unit(np.cross(tg,u));rad=.0008*(1-t)+.00010
    for k in range(sides):
     d=u*np.cos(k*2*np.pi/sides)+w*np.sin(k*2*np.pi/sides)
     pts.append(path[i]+d*rad);ns.append(d)
@@ -327,7 +375,7 @@ for name,p,tri,norm,col,j,b in parts:
  roots.append(len(nodes));nodes.append(dict(name=name,mesh=len(meshes)-1,skin=0))
  print(name,len(p),len(tri),flush=True)
 anim=dict(name='Breath',samplers=[dict(input=put([0,1.8,3.6],'f'),output=put([[1,1,1],[1,1.009,1.017],[1,1,1]],'f'))],channels=[dict(sampler=0,target=dict(node=ch,path='scale'))])
-doc=dict(asset=dict(version='2.0',generator='Yuzu anatomical sculpt v1'),scene=0,scenes=[dict(nodes=roots,extras=dict(yuzuAnatomy=1))],animations=[anim],skins=[skin],nodes=nodes,meshes=meshes,materials=materials,buffers=[dict(byteLength=len(buf))],bufferViews=views,accessors=acc)
+doc=dict(asset=dict(version='2.0',generator='Raja-referenced realistic sculpt v2'),scene=0,scenes=[dict(nodes=roots,extras=dict(yuzuAnatomy=2,reference="OutdoorSavannah Raja"))],animations=[anim],skins=[skin],nodes=nodes,meshes=meshes,materials=materials,buffers=[dict(byteLength=len(buf))],bufferViews=views,accessors=acc)
 js=json.dumps(doc,separators=(',',':')).encode();js+=b' '*(-len(js)%4)
 dest.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(js)+len(buf),len(js),0x4e4f534a)+js+struct.pack('<I4s',len(buf),b'BIN\0')+buf)
 print(dest,len(buf),flush=True)

@@ -1,6 +1,6 @@
 const catImage=new Image()
-catImage.src='/miso'
-// Original anime atlas: retain the painted pixels and alpha without filters.
+catImage.src='/miso?v=raja-real21'
+// Compatibility atlas rendered from Raja’s actual current 3D rig.
 const yuzuSkins=[]
 function yuzuSkin(frame){
  if(!catImage.naturalWidth)return null
@@ -12,7 +12,7 @@ function yuzuSkin(frame){
  g.drawImage(catImage,(frame%4)*w,Math.floor(frame/4)*h,w,h,0,0,tile.width,tile.height)
  return yuzuSkins[frame]=tile
 }
-// Actual hand-painted atlas direction is LEFT. Contact frames, crouch,
+// Current rig atlas faces LEFT. Contact frames, crouch,
 // stretched airborne pose and landing form a deliberate gallop cycle.
 const yuzuWalkCycle=[0,1,2,3,4,5,6,7],yuzuDashCycle=[13,6,14,14,1,5]
 function yuzuSpriteFrame(mode,time,speed=.36,travel=null){
@@ -301,5 +301,5 @@ function drawYuzuHarvest(g,time,map){
  }
 }
 
-const catFootAnchors=[.864,.857,.860,.857,.856,.853,.853,.856,.971,.971,.968,.968,.908,.837,.746,.801]
+const catFootAnchors=Array(16).fill(.833)
 function catFootLine(frame){return catFootAnchors[frame]??.86}

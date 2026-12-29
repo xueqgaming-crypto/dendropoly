@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=anatomy20':'/yuzu.glb?v=anatomy20'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-real21':'/yuzu.glb?v=raja-real21'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -12,17 +12,21 @@ const guardianLightingGLSL=`
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
 vec3 toDisplay(vec3 c){return pow(max(c,vec3(0.)),vec3(1./2.2));}
 vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,float fur,float eye,float card,float storm){
- if(eye>.5)return color;
+ if(eye>.5){
+  vec3 glancing=normalize(vec3(-.31,.76,-.56));
+  float wet=pow(max(0.,dot(n,normalize(v+glancing))),44.);
+  return color*.97+vec3(.55,.63,.60)*wet*.19;
+ }
  vec3 light=normalize(vec3(-.45,.74,-.48));
  float d=dot(n,light);
  // Soft sky fill, diffuse sun and a grazing highlight on the coat.
- float shade=.43+.26*(n.y*.5+.5)+.63*max(0.,d);
- float glint=pow(max(0.,dot(n,normalize(v+light))),18.)*.06;
- vec3 hue=mix(vec3(1.09,.985,.95),vec3(.80,.88,1.),storm*.55);
+ float shade=.38+.24*(n.y*.5+.5)+.63*max(0.,d);
+ float glint=pow(max(0.,dot(n,normalize(v+light))),23.)*.018;
+ vec3 hue=mix(vec3(1.035,1.0,.95),vec3(.80,.88,1.),storm*.55);
  float rim=.11*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
  // Grazing light follows the fibres, with a softer lobe than the skin.
  float grazing=pow(clamp(1.-abs(dot(n,v)),0.,1.),2.);
- float sheen=fur*grazing*(.035+.065*max(0.,d))*(1.-.48*abs(dot(v,hair)));
+ float sheen=fur*grazing*(.025+.075*max(0.,d))*(1.-.48*abs(dot(v,hair)));
  return color*shade*hue+color*rim+sqrt(color)*sheen+vec3(glint);
 }
 `;
@@ -34,7 +38,7 @@ function requestModel(){
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  if(gltf.scene.userData.yuzuAnatomy!==1)throw Error("Expected the anatomical Yuzu model")
+  if(gltf.scene.userData.yuzuAnatomy!==2)throw Error("Expected the anatomical Yuzu model")
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
@@ -60,6 +64,63 @@ function auditGuardianAsset(model,clips,secondary){
  return {vertices,triangles:Math.round(triangles),meshes,skinned,bones:bones.size,textures:textures.size,clips:clips.map(c=>c.name),secondary}
 }
 
+// Deterministic, tileable short agouti fur. The texture is only 256²,
+// generated once, and mipmapped so distant cats do not sparkle or shimmer.
+// Its longitudinal fibres follow the *undeformed* anatomical coordinates.
+let rajaFurBytes,rajaFurTexture
+function rajaFurPixels(){
+ if(rajaFurBytes)return rajaFurBytes
+ const n=256,grain=new Float32Array(n*n),data=new Uint8Array(n*n*4)
+ let seed=0x52A7C91
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ for(let i=0;i<grain.length;i++)grain[i]=rnd()
+ const sample=(x,y)=>grain[((y&255)*n)+(x&255)]
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const yy=y+Math.round(0.7*Math.sin(x*Math.PI/64+y*Math.PI/96))
+  let hair=0,total=0
+  for(let i=-3;i<=3;i++){const w=1-Math.abs(i)/4;hair+=sample(x+i,yy)*w;total+=w}
+  hair/=total
+  const taper=.5+.35*Math.sin(x*.27+sample(x>>3,y)*6.283)
+  const value=Math.max(0,Math.min(1,.5+(hair-.5)*1.4+(sample(x,yy)-.5)*.34+(taper-.5)*.08))
+  const i=(y*n+x)*4
+  data[i]=Math.round(value*255);data[i+1]=Math.round(hair*255);data[i+2]=Math.round(grain[y*n+x]*255);data[i+3]=255
+ }
+ return rajaFurBytes=data
+}
+const rajaFurGLSL=`
+float rajaHair(sampler2D fibre,vec3 p){
+ float leg=1.-smoothstep(.235,.355,p.y);
+ float muzzle=smoothstep(.385,.53,p.x)*smoothstep(.54,.64,p.y);
+ vec2 along=mix(vec2(p.x,p.y+.19*p.z),vec2(-p.y,p.x+.23*p.z),leg);
+ vec2 face=vec2(p.x+.25*p.y,p.z+.12*p.y);
+ float side=texture2D(fibre,along*vec2(4.8,6.3)).r;
+ float head=texture2D(fibre,face*vec2(5.4,7.0)).r;
+ float shortGrain=mix(side,head,muzzle*.82);
+ float ear=smoothstep(.705,.78,p.y)*smoothstep(.35,.42,p.x);
+ float nose=smoothstep(.575,.589,p.x)*(1.-smoothstep(.021,.036,abs(p.z)))*(1.-smoothstep(.623,.641,p.y));
+ return mix(shortGrain,.5,max(ear*.74,nose));
+}
+`
+function rajaTexture(){
+ if(!rajaFurTexture){
+  const t=new THREE.DataTexture(rajaFurPixels(),256,256,THREE.RGBAFormat)
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true
+  rajaFurTexture=t
+ }
+ return rajaFurTexture
+}
+function rajaFurMaterial(material){
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.rajaFiber={value:rajaTexture()}
+  shader.vertexShader='varying vec3 rajaRest;\n'+shader.vertexShader
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrajaRest=position;')
+  shader.fragmentShader='varying vec3 rajaRest; uniform sampler2D rajaFiber;\n'+rajaFurGLSL+shader.fragmentShader
+  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat rajaStrand=rajaHair(rajaFiber,rajaRest); diffuseColor.rgb*=pow(mix(.85,1.17,rajaStrand),2.2);')
+ }
+ material.customProgramCacheKey=()=> 'raja-short-agouti-fur-v1'
+ return material
+}
 function makeActor(renderer){
  const model=clone(source.scene),root=new THREE.Group(),scene=new THREE.Scene(),bones={},layers=[]
  root.add(model);scene.add(root)
@@ -72,8 +133,9 @@ function makeActor(renderer){
   if(!o.isMesh)return
   const n=o.material.name
   if(!palette.has(n)){
-   const material=n==='Amber'?new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}):
-    new THREE.MeshStandardMaterial({vertexColors:true,roughness:n==='Gold'?.32:.76,metalness:n==='Gold'?.46:0,side:THREE.DoubleSide})
+   const material=n==='Amber'?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.24,clearcoat:.45,clearcoatRoughness:.13,metalness:0,side:THREE.DoubleSide}):
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0,side:THREE.DoubleSide})
+   if(n==='Tabby')rajaFurMaterial(material)
    material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':n==='Tabby'?'fur':'detail';palette.set(n,material)
   }
   o.material=palette.get(n)
@@ -86,11 +148,11 @@ function makeActor(renderer){
  const neutralWorld={}
  root.updateMatrixWorld(true)
  for(const [name,bone] of Object.entries(bones))neutralWorld[name]=bone.getWorldPosition(new THREE.Vector3())
- const key=new THREE.DirectionalLight(0xffeedb,2.05)
+ const key=new THREE.DirectionalLight(0xfff1dd,1.65)
  key.position.set(3,6,4)
- const rimLight=new THREE.DirectionalLight(0xffdfac,.78)
+ const rimLight=new THREE.DirectionalLight(0xf0ebdf,.55)
  rimLight.position.set(-3,4,-4)
- scene.add(key,rimLight,new THREE.HemisphereLight(0xfffaff,0xe7cabd,1.35))
+ scene.add(key,rimLight,new THREE.HemisphereLight(0xe9f2ff,0xb2a08b,1.05))
  guardianTelemetry.asset=auditGuardianAsset(model,source.animations,true)
  let last,phase=0,travel=0,gallop=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0,jumpStart=0,previousMode
  function animate(mode,time,o){
@@ -187,7 +249,7 @@ function makeActor(renderer){
    const alert=1-Math.max(gallop,rest,sleep,stomp)
    b.rotation.y=.035*sin(t*2.1-i*.43)+.026*stride+(.17+.022*i)*sleep+.07*rest
    b.rotation.x=i===0?.035*nod:0
-   b.rotation.z=.025*sin(t*2-i*.39)-alert*(i===0?.32:i<3?.06:i<6?.14:.20)+(i===0?-.28*rest+.20*sleep:0)
+   b.rotation.z=.025*sin(t*2-i*.39)-alert*(i===0?.11:i<3?.035:i<6?.065:.085)+(i===0?-.28*rest+.20*sleep:0)
   }
   guardianTelemetry.pose=mode
  }
@@ -231,12 +293,14 @@ function nativeSurface(gl){
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap,aoMap,roughMap,detailMap;uniform float hasAO,hasRough,aoStrength,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV,aoUV,roughUV;uniform vec4 tint;
  uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
- varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
+ varying mediump vec3 N,V;varying mediump vec3 restPoint;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  ${guardianLightingGLSL}
+ ${rajaFurGLSL}
  void main(){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
   // glTF COLOR_0 is linear RGB, while the sampled coat and tint are sRGB.
   c.rgb*=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));c.a*=pigment.a;
+  if(furFinish>.5)c.rgb*=mix(.85,1.17,rajaHair(detailMap,restPoint));
   float coverageAlpha=1.;
   if(softCard>.5){
    float width=${derivatives?'clamp(fwidth(c.a)*1.15,.045,.19)':'0.055'};
@@ -299,6 +363,12 @@ function nativeSurface(gl){
   if(key)textures.set(key,t);return t
  }
  gl.activeTexture(gl.TEXTURE6);const white=imageTexture(null)
+ // Dedicated mipmapped fibre tile costs a single texture sample per projection.
+ gl.activeTexture(gl.TEXTURE3);const fibres=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,fibres)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,rajaFurPixels())
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+ gl.generateMipmap(gl.TEXTURE_2D)
  function buffer(attr,size,count,defaults){
   const data=new Float32Array(count*size)
   for(let i=0;i<count;i++)for(let j=0;j<size;j++)data[i*size+j]=attr&&j<attr.itemSize?[attr.getX,attr.getY,attr.getZ,attr.getW][j].call(attr,i):defaults[j]
@@ -333,7 +403,7 @@ function nativeSurface(gl){
   gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true)
   gl.uniform4f(loc.view,Math.sin(o.yaw),Math.cos(o.yaw),Math.sin(o.pitch),Math.cos(o.pitch));gl.uniform1f(loc.aspect,o.aspect)
   gl.uniform1f(loc.storm,o.storm?1:0);
-  gl.uniform1i(loc.aoMap,2);gl.uniform1i(loc.roughMap,4);gl.uniform1i(loc.bones,5);gl.uniform1i(loc.coat,6);gl.uniform1i(loc.normalMap,7)
+  gl.uniform1i(loc.aoMap,2);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,fibres);gl.uniform1i(loc.roughMap,4);gl.uniform1i(loc.bones,5);gl.uniform1i(loc.coat,6);gl.uniform1i(loc.normalMap,7)
   let draws=0
   try{
    for(const mesh of drawables){
