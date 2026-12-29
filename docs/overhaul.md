@@ -63,7 +63,7 @@ A separate run of the updated harness against the final local Docker image at se
 
 ## Three-dimensional Yuzu
 
-The Railway server streams the existing guardian rig in two revised resolutions. The standard mesh uses 36 bones, three visible meshes and 96,654 triangles. The small map view shares the same skeleton and textures with a clustered 4,468-triangle version. Close views retain the full mesh. Select Ultra before reloading to request the denser model. The illustrated atlas remains available during loading and on unsupported devices.
+The Railway server streams the existing guardian rig in two revised resolutions. The standard mesh uses 36 bones, three visible meshes and 96,654 triangles. The small map view shares the same skeleton and textures with a clustered 4,424-triangle version. Close views retain the full mesh. Select Ultra before reloading to request the denser model. The illustrated atlas remains available during loading and on unsupported devices.
 
 The geometry derives from the repository's own Yuzu meshes. The two new WebP textures in `src/models` are generated front and side references for this project, converted to WebP for local serving. The face uses a separate projection in bind space with articulated eye surfaces. No third-party models or texture downloads are involved. The new material and geometry are accessible via the Node server. The standalone Worker has no model asset routes.
 

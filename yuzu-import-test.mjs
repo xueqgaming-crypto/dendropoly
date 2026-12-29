@@ -68,6 +68,18 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
   sockets[+(p.z>0)].expandByPoint(p.setZ(Math.abs(p.z)))
  }
  for(const bound of ['min','max'])assert(sockets[0][bound].distanceTo(sockets[1][bound])<.001)
+ for(const mode of ['walk','trot','run']){
+  const gait=actorFactory(THREE,clone,gltf)
+  const paw=gait.root.getObjectByName('FLPaw')
+  let previous,sweep=0
+  for(let i=0;i<=100;i++){
+   gait.animate(mode,i*20,{heading:0,speed:mode==='run'?.64:.46,distance:1})
+   const p=paw.getWorldPosition(new THREE.Vector3())
+   if(previous&&p.y<.07&&previous.y<.07)sweep+=p.x-previous.x
+   previous=p
+  }
+  assert(sweep<-.1,mode+' planted paw should sweep backwards, got '+sweep)
+ }
  const actor=actorFactory(THREE,clone,gltf)
  let t=0
  for(const mode of ['idle','walk','trot','run','watch','rest','sleep','groom','eat','jump','alert']){
@@ -100,3 +112,28 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  }
 }
 console.log('Both guardian assets load, animate and project in valley space.')
+
+// Project the model's forward axis through the overhead camera and compare
+// it with the direction of travel on the terrain, including camera roll.
+const drawMap=new Function('companionRig','angle','mapTilt','mapRoll',`
+ const {sin,cos}=Math,graphicsMode='High',treeHits=[],scale=()=>80;
+ ${bridge.slice(bridge.indexOf('function rigMotion'))}
+ return overheadCompanion
+`)
+for(const mode of ['walk','dash'])for(const angle of [0,.68,-2.1])for(const tilt of [.22,.68,Math.PI/2])for(const roll of [0,.45]){
+ for(let i=0;i<8;i++){
+  const direction=i*Math.PI/4
+  const state={dx:Math.cos(direction),dz:Math.sin(direction)}
+  const rig={preview(action,yaw,pitch,bank){
+   assert.equal(action,mode==='dash'?'run':'walk')
+   const camera=new THREE.Euler(-pitch,0,bank,'XYZ')
+   const axis=new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),yaw)
+    .applyQuaternion(new THREE.Quaternion().setFromEuler(camera).invert())
+   const expected=new THREE.Vector2(Math.cos(direction+angle),Math.sin(direction+angle)*Math.sin(tilt))
+    .rotateAround(new THREE.Vector2(),roll)
+   assert(expected.distanceTo(new THREE.Vector2(axis.x,-axis.y))<1e-6,'reversed map heading')
+   return {}
+  }}
+  assert(drawMap(rig,angle,tilt,roll)({drawImage(){}},state,80,100,mode,0,0))
+ }
+}

@@ -1,6 +1,6 @@
 // One shared rig serves the valley, overhead camera and field guide.
 let companionRig=null
-import('/yuzu-engine.js?v=honey15').then(module=>{
+import('/yuzu-engine.js?v=stride16').then(module=>{
  companionRig=module
  module.preload()
 }).catch(error=>console.warn('Yuzu rig unavailable',error.message))
@@ -14,9 +14,10 @@ function rigDetail(){
 function companionHeading(state){
  return Math.atan2(state.dz,state.dx)
 }
-function companionGround(state,size,heading){
+function companionGround(state,size,heading,lateral=1){
  const c=cos(heading),s=sin(heading)
  return (forward,side)=>{
+  side*=lateral
   const x=state.x+size*(c*forward+s*side)
   const z=state.z+size*(s*forward-c*side)
   return clamp((Math.max(0,surfaceY(x,z,P.k))-state.y)/size,-.105,.105)
@@ -38,13 +39,16 @@ let companionMask
 function overheadCompanion(g,state,r,time,mode,X,Y){
  if(!companionRig)return false
  const heading=companionHeading(state)
- const tilt=clamp(mapTilt,.05,1.48)
- const model=companionRig.preview(rigMotion(mode),heading+angle,tilt,-mapRoll,time,
-  {pixels:r,speed:state.speed,detail:rigDetail(),ground:companionGround(state,r/scale(),heading)})
+ // A positive map Z projects down. Three rotates local +X toward -Z.
+ const theta=heading+angle,tilt=mapTilt
+ const model=companionRig.preview(rigMotion(mode),-theta,tilt,mapRoll,time,
+  {pixels:r,speed:state.speed,detail:rigDetail(),ground:companionGround(state,r/scale(),heading,-1)})
  if(!model)return false
  const span=2*r/(1.37*.72),offset=.45*r*cos(tilt)
- const shift=.056*r,theta=heading+angle
- const left=sin(mapRoll)*offset-span/2-shift*cos(theta),top=-cos(mapRoll)*offset-span/2+shift*sin(theta)*sin(tilt)
+ // Undo the inspection camera's framing offset in rolled screen space.
+ const u=-.056*r*cos(theta),v=-offset-.056*r*sin(theta)*sin(tilt)
+ const left=u*cos(mapRoll)-v*sin(mapRoll)-span/2
+ const top=u*sin(mapRoll)+v*cos(mapRoll)-span/2
  let source=model
  for(const treeHit of treeHits){
   const {A,B,Ht,id,loss}=treeHit

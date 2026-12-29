@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=honey14':'/yuzu.glb?v=honey14'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=stride16':'/yuzu.glb?v=stride16'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -20,7 +20,10 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
  float glint=pow(max(0.,dot(n,normalize(v+light))),18.)*.06;
  vec3 hue=mix(vec3(1.09,.985,.95),vec3(.80,.88,1.),storm*.55);
  float rim=.31*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
- return color*shade*hue+color*rim+vec3(glint);
+ // Grazing light follows the fibres, with a softer lobe than the skin.
+ float grazing=pow(clamp(1.-abs(dot(n,v)),0.,1.),2.);
+ float sheen=fur*grazing*(.1+.24*max(0.,d))*(1.-.48*abs(dot(v,hair)));
+ return color*shade*hue+color*rim+sqrt(color)*sheen+vec3(glint);
 }
 `;
 
@@ -125,7 +128,7 @@ function makeActor(renderer){
   const n=o.material.name
   if(!palette.has(n)){
    const material=n==='Amber'?new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}):
-    new THREE.MeshStandardMaterial({vertexColors:true,roughness:n==='Gold'?.32:.83,metalness:n==='Gold'?.46:0,side:THREE.DoubleSide})
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:n==='Gold'?.32:.76,metalness:n==='Gold'?.46:0,side:THREE.DoubleSide})
    if(o.geometry.userData.furReady&&(n==='Tabby'||n==='Amber'))fitFur(material,n==='Amber')
    material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':n==='Tabby'?'fur':'detail';palette.set(n,material)
   }
@@ -146,7 +149,7 @@ function makeActor(renderer){
   layers.forEach((item,i)=>item.visible=i<level)
   if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
   const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
-  bones.Head.scale.set(.985,.945,.97)
+  bones.Head.scale.set(.935,.90,.901)
   const moving=['walk','trot','run'].includes(mode)
   travel=ease(travel,moving)
   gallop=ease(gallop,mode==='run')
@@ -175,9 +178,9 @@ function makeActor(renderer){
   B.Pelvis.rotation.set(.02*stride,turn*.3,.32*rest+.027*stride-.245*extension+.12*(gallop-extension))
   B.Lumbar.rotation.set(0,.055*stride,.14*rest+.022*stride-.25*(gallop-extension))
   B.Chest.rotation.set(0,-.07*stride,-.34*rest+.126*extension-.08*feed-.26*stretch+.12*stomp)
-  B.Neck.rotation.set(0,turn,-.315-.418*gallop-.49*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
-  B.Head.position.y=.103+.024*rest+.024*gallop
-  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,.25+.5*gallop-.12*rest-.4*feed-.34*clean+.12*lick*clean+.028*nod)
+  B.Neck.rotation.set(0,turn,-.262-.471*gallop-.49*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
+  B.Head.position.y=.124+.024*rest+.024*gallop
+  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,.158+.592*gallop-.12*rest-.4*feed-.34*clean+.12*lick*clean+.028*nod)
   B.Jaw.rotation.z=-.12*(feed+clean)*(.5+.5*lick)
   B.Bell.rotation.x=.14*stride+.03*nod
   // Solve shoulder and elbow in the sagittal plane with a flexed hock.
@@ -193,7 +196,8 @@ function makeActor(renderer){
    for(const front of [false,true]){
     const id=(front?'F':'B')+side
     const a=phase+(sign<0?(run?.96:PI):0)+(front?(run?0:mode==='trot'?PI:1.84):run?PI:0)
-    const reach=(run?.84:.36)*cos(a)*travel,lift=Math.max(0,sin(a))*travel
+    // Lift on the forward swing. The planted paw sweeps back relative to the torso.
+    const reach=(run?.84:.36)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
     const flight=front?0:.135*extension
     const curl=front&&sign===1?clean:0
     const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
@@ -203,7 +207,7 @@ function makeActor(renderer){
     const ankle=(front?-.46:.64)*lift+(front?.04:1.01)*rest+(front?.32:.94)*sleep
     const lower=paw.position.clone().applyAxisAngle(new THREE.Vector3(0,0,1),ankle).add(hock.position)
     const l1=shin.position.length(),l2=lower.length()
-    const targetX=(front?.151+length:-.25-length)+reach*(front?.35:.32)+(front?.24:.072)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
+    const targetX=(front?.158+length:-.237-length)+reach*(front?.35:.32)+(front?.24:.072)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
     const ground=o.ground?.(targetX,sign*.076)||0
     const dx=targetX-joint.x,dy=(front?.052:.041)+ground+flight+.087*lift+.34*curl+.065*stomp-joint.y
     const reach2=dx*dx+dy*dy
