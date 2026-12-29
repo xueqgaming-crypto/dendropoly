@@ -32,7 +32,7 @@ import {gunzipSync} from 'node:zlib'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import * as THREE from 'three-yuzu'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
-import {refineYuzu,coatAt,eyeAt,felineShape} from './src/yuzu-refine.mjs'
+import {refineYuzu,coatAt,eyeAt,felineShape,ATHLETIC_HEIGHT} from './src/yuzu-refine.mjs'
 const actorCode=model.slice(model.indexOf('function guardianAnimationHz'),model.indexOf('// Direct valley pass'))
 const actorFactory=new Function('THREE','clone','source',actorCode.replace('export ','')+'\nreturn makeActor(null)')
 const mapCode=model.slice(model.indexOf('function mapGeometry('),model.indexOf('function prepareMapActor('))
@@ -79,7 +79,7 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  assert.deepEqual(catBody.geometry.attributes.skinWeight.array,originalWeights,'rig weights must not change')
  assert(pos.array.some((v,i)=>v!==originalPositions[i]),'physical silhouette refined')
  assert(pos.array.every(Number.isFinite)&&catBody.geometry.attributes.normal.array.every(Number.isFinite))
- for(let i=0;i<pos.count;i++)if(originalPositions[i*3+1]<.1)assert.equal(pos.getY(i),originalPositions[i*3+1],'ground-contact vertices are unchanged')
+ for(let i=0;i<pos.count;i++)if(originalPositions[i*3+1]<.1)assert(Math.abs(pos.getY(i)-originalPositions[i*3+1]*ATHLETIC_HEIGHT)<1e-6,'only proportional height change at paw pads')
  const painted=catBody.geometry.attributes.color
  assert(painted.array.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
  const reflected=new Set(Array.from({length:pos.count},(_,i)=>pt(pos,i,1)))
@@ -109,6 +109,20 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
   }
   assert(sweep<-.1,mode+' planted paw should sweep backwards, got '+sweep)
  }
+ // The actual bind rig (not merely vertices) is elongated and the
+ // leap has a finite apex, paired paw extension, and settles again.
+ const leap=actorFactory(THREE,clone,gltf)
+ const leapPaw=leap.root.getObjectByName('FLPaw')
+ leap.animate('idle',0,{distance:1,heading:0})
+ const baseline=leapPaw.getWorldPosition(new THREE.Vector3())
+ let peak=0
+ for(let i=1;i<60;i++){
+  leap.animate('jump',i*20,{distance:1,heading:0})
+  const v=leapPaw.getWorldPosition(new THREE.Vector3())
+  if(i<25)peak=Math.max(peak,v.y)
+ }
+ assert(peak>baseline.y+.12,'leap must visibly raise paws')
+ assert(Math.abs(leapPaw.getWorldPosition(new THREE.Vector3()).y-baseline.y)<.025,'leap settles rather than floating')
  const actor=actorFactory(THREE,clone,gltf)
  let t=0
  for(const mode of ['idle','walk','trot','run','watch','rest','sleep','groom','eat','jump','alert']){
@@ -141,9 +155,11 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  }
 }
 assert.deepEqual(coatAt(.1,.48,.11),coatAt(.1,.48,-.11),'coat is continuous and bilateral')
-assert(felineShape(.66,.65,0)[0]<.65,'compact feline muzzle')
-assert(felineShape(.52,.65,.093)[2]>.098,'rounded cheeks')
-assert(felineShape(.52,.89,.09)[1]<.876,'softened ear tips')
+assert(felineShape(.66,.65,0)[0]>.655,'natural adult feline muzzle')
+assert(felineShape(.52,.65,.093)[2]<.093,'lean adult cheek profile')
+assert(felineShape(.52,.89,.09)[1]>.89,'alert tall ear tips')
+assert(felineShape(-.06,.44,.13)[2]<.105,'sculpted athletic waist')
+assert(ATHLETIC_HEIGHT>1.08,'longer leg and skeleton proportions')
 assert.equal(felineShape(.29,.03,.08)[1],.03,'paw height unchanged')
 const a=felineShape(.43,.62,.10),b=felineShape(.43,.62,-.10)
 assert.deepEqual(a,[b[0],b[1],-b[2]],'face sculpt remains bilateral')

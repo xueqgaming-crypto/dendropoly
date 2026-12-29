@@ -64,6 +64,7 @@ function auditGuardianAsset(model,clips,secondary){
 function makeActor(renderer){
  const model=clone(source.scene),root=new THREE.Group(),scene=new THREE.Scene(),bones={},layers=[]
  root.add(model);scene.add(root)
+ const height=source.scene.userData.athleticHeight||1
  const mixer=new THREE.AnimationMixer(model)
  mixer.clipAction(source.animations[0]).play()
 
@@ -86,7 +87,7 @@ function makeActor(renderer){
  rimLight.position.set(-3,4,-4)
  scene.add(key,rimLight,new THREE.HemisphereLight(0xfffaff,0xe7cabd,1.35))
  guardianTelemetry.asset=auditGuardianAsset(model,source.animations,true)
- let last,phase=0,travel=0,gallop=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0
+ let last,phase=0,travel=0,gallop=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0,jumpStart=0,previousMode
  function animate(mode,time,o){
   const t=time*.001,dt=Math.min(.1,Math.max(0,t-(last??t)))
   const distance=o.distance||0
@@ -94,7 +95,7 @@ function makeActor(renderer){
   layers.forEach((item,i)=>item.visible=i<level)
   if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
   const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
-  bones.Head.scale.set(1.008,.976,1.012)
+  bones.Head.scale.set(1.008,.965,1.002)
   const moving=['walk','trot','run'].includes(mode)
   travel=ease(travel,moving)
   gallop=ease(gallop,mode==='run')
@@ -103,14 +104,18 @@ function makeActor(renderer){
   feed=ease(feed,mode==='eat'||mode==='investigate')
   clean=ease(clean,mode==='groom')
   stretch=ease(stretch,mode==='play'||mode==='stretch',3)
-  stomp=ease(stomp,mode==='jump',12)
+  if(mode==='jump'&&previousMode!=='jump')jumpStart=t
+  previousMode=mode
+  const leapPhase=Math.min(1,Math.max(0,(t-jumpStart)/.72))
+  const airborne=mode==='jump'?Math.sin(Math.PI*leapPhase):0
+  stomp=ease(stomp,airborne,16)
   const delta=(o.heading||0)-(heading??o.heading??0)
   turn=ease(turn,Math.max(-.18,Math.min(.18,Math.atan2(Math.sin(delta),Math.cos(delta))*2)))
   heading=o.heading||0
   last=t
   mixer.setTime(t)
   const {sin,cos,PI}=Math,B=bones,run=mode==='run'
-  const settle=o.ground?Math.min(0,o.ground(.284,.083),o.ground(.284,-.083),o.ground(-.36,.081),o.ground(-.36,-.081)):0
+  const settle=o.ground?Math.min(0,o.ground(.284,.079),o.ground(.284,-.079),o.ground(-.36,.078),o.ground(-.36,-.078)):0
   // Stop the gait clock when all four pads have settled.
   if(moving||travel>.012)phase+=dt*Math.min(3.7,Math.max(.48,(o.speed||.4)/(run?.64:.46)))*PI*2
   const nod=sin(t*1.5),lick=sin(9*t),stride=sin(phase)*travel
@@ -120,33 +125,35 @@ function makeActor(renderer){
   B.Pelvis.position.x=-.191-length
   B.Lumbar.position.x=.159+length
   B.Chest.position.x=.182+length
-  B.Pelvis.position.y=131/314+settle+.064*extension+(.006*cos(phase*2)*travel-.017*travel-.170*rest-.208*sleep-.019)
-  B.Pelvis.rotation.set(.02*stride,turn*.3,.38*rest+.027*stride-.245*extension+.12*(gallop-extension))
+  B.Pelvis.position.y=height*(131/314+.071*extension+(.006*cos(phase*2)*travel-.017*travel-.170*rest-.208*sleep-.019))+settle+.18*stomp
+  B.Pelvis.rotation.set(.02*stride,turn*.3,.38*rest+.027*stride-.245*extension+.12*(gallop-extension)+.09*stomp)
   B.Lumbar.rotation.set(0,.055*stride,.125*rest+.022*stride-.25*(gallop-extension))
-  B.Chest.rotation.set(0,-.07*stride,-.40*rest-.075*sleep+.126*extension-.08*feed-.26*stretch+.12*stomp)
+  B.Chest.rotation.set(0,-.07*stride,-.40*rest-.075*sleep+.126*extension-.08*feed-.26*stretch-.13*stomp)
   B.Neck.rotation.set(0,turn,-.262-.471*gallop-.49*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
-  B.Head.position.y=.124+.024*rest+.024*gallop
+  B.Head.position.y=height*(.128+.024*rest+.024*gallop)
   B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,.158+.592*gallop-.12*rest-.14*sleep-.4*feed-.34*clean+.12*lick*clean+.028*nod)
   B.Jaw.rotation.z=-.12*(feed+clean)*(.5+.5*lick)
   B.Bell.rotation.x=.14*stride+.03*nod
   // Solve shoulder and elbow in the sagittal plane with a flexed hock.
   // The target follows the local ground under each paw.
   // A slightly broader, stable four-paw stance; no change at ground height.
-  for(const side of ['L','R'])for(const front of ['F','B'])B[front+side+'Arm'].position.z=(side==='L'?1:-1)*(front==='F'?.083:.081)
+  for(const side of ['L','R'])for(const front of ['F','B'])B[front+side+'Arm'].position.z=(side==='L'?1:-1)*(front==='F'?.079:.078)
   root.updateMatrixWorld(true)
   const inv=new THREE.Matrix4().copy(root.matrixWorld).invert()
   for(const side of ['L','R']){
    const sign=side==='L'?1:-1
    B['Ear'+side].rotation.x=sign*(.04*nod+.31*Math.pow(Math.max(0,sin(3*t+sign)),18)+.3*sleep)
    const eye=B['Eye'+side]
-   eye.scale.set(1,1.14*(1-.97*Math.max(sleep,guardianBlink(t))),1.16)
+   eye.scale.set(1,1.09*(1-.97*Math.max(sleep,guardianBlink(t))),1.11)
    eye.rotation.y=0
    for(const front of [false,true]){
     const id=(front?'F':'B')+side
     const a=phase+(sign<0?(run?.96:PI):0)+(front?(run?0:mode==='trot'?PI:1.84):run?PI:0)
     // Lift on the forward swing. The planted paw sweeps back relative to the torso.
-    const reach=(run?.84:.36)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
-    const flight=front?0:.135*extension
+    // At speed the forelegs reach, the rear legs load and drive, and
+    // the spine alternates extension/recovery between the paired contacts.
+    const reach=(run?.93:.37)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
+    const flight=front?.025*extension:.143*extension
     const curl=front&&sign===1?clean:0
     const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
     const joint=arm.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
@@ -155,9 +162,9 @@ function makeActor(renderer){
     const ankle=(front?-.46:.64)*lift+(front?.04:1.01)*rest+(front?.32:.94)*sleep
     const lower=paw.position.clone().applyAxisAngle(new THREE.Vector3(0,0,1),ankle).add(hock.position)
     const l1=shin.position.length(),l2=lower.length()
-    const targetX=(front?.158+length:-.237-length)+reach*(front?.35:.32)+(front?.12:.101)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
-    const ground=o.ground?.(targetX,sign*(front?.083:.081))||0
-    const dx=targetX-joint.x,dy=(front?.052:.041)+ground+flight+.087*lift+.34*curl+.065*stomp-joint.y
+    const targetX=(front?.158+length:-.237-length)+reach*(front?.35:.32)+(front?.12:.101)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch+(front?.19:-.13)*stomp
+    const ground=o.ground?.(targetX,sign*(front?.079:.078))||0
+    const dx=targetX-joint.x,dy=height*(front?.052:.041)+ground+flight+.096*lift+.34*curl+(front?.185:.22)*stomp-joint.y
     const reach2=dx*dx+dy*dy
     const bend=(front?1:-1)*Math.acos(THREE.MathUtils.clamp((reach2-l1*l1-l2*l2)/(2*l1*l2),-.994,.9999))
     const upper=Math.atan2(dy,dx)-Math.atan2(l2*sin(bend),l1+l2*cos(bend))
@@ -172,7 +179,7 @@ function makeActor(renderer){
    const curled=[.72,.26,.38,.36,.32,.27,.22,.18,.14]
    B['Fan'+i].rotation.y=.061*sin(t*1.52-i*.42)+.04*stride+.20*rest+curled[i]*sleep
    B['Fan'+i].rotation.x=i===0?.30+.055*nod:0
-   B['Fan'+i].rotation.z=.028*sin(t*2-i*.45)+uncurl[i]*(gallop*.95+sleep*.84+rest*.68)-(i===0?.23:i===1?.09:0)*(1-Math.max(gallop,rest,sleep))
+   B['Fan'+i].rotation.z=.028*sin(t*2-i*.45)+uncurl[i]*(Math.max(gallop*1.06,stomp*.9)+sleep*.84+rest*.68+.14*(1-Math.max(gallop,rest,sleep,stomp)))-(i===0?.23:i===1?.09:0)*(1-Math.max(gallop,rest,sleep))
   }
   guardianTelemetry.pose=mode
  }

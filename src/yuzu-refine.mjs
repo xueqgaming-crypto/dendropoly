@@ -10,6 +10,7 @@ const rgb=(r,g,b)=>[r,g,b]
 const ginger=rgb(230,153,98),sun=rgb(252,192,130),stripe=rgb(172,94,64),cream=rgb(252,235,207)
 const ear=rgb(205,132,120),muzzle=rgb(255,245,218)
 const channels=['getX','getY','getZ','getW']
+export const ATHLETIC_HEIGHT=1.11
 const rad=(x,c,r)=>Math.exp(-(((x-c)/r)**2))
 const bands=(v)=>smooth(.40,.83,.5+.5*Math.cos(v*Math.PI*2))
 function tailStation(mesh,i){
@@ -33,7 +34,14 @@ export function coatAt(x,y,z,tail=0,station=0){
  const trunk=smooth(-.40,-.29,x)*(1-smooth(.18,.37,x))*smooth(.23,.38,y)*(1-smooth(.61,.69,y))
  const stripePhase=(x+.026*Math.cos(y*13)+.031*Math.sin((y-.45)*8)+.014*Math.sin(x*29+y*18)+.013*Math.cos(a*22))/.155
  const taper=.72+.22*Math.cos(y*13+x*11)
- blend(c,stripe,trunk*bands(stripePhase)*taper)
+ // Raja-inspired broken flank markings: retain Yuzu's warm ginger
+ // palette and dorsal tabby stripes, but break the side bands into spots.
+ const flank=smooth(.045,.100,a)*smooth(.25,.34,y)*(1-smooth(.52,.62,y))
+ const row=(y+.013*Math.sin(x*34))/.088
+ const column=(x+.032*Math.cos(row*Math.PI)+.009*Math.sin(y*35))/.098
+ const spotRadius=Math.hypot((column-Math.round(column))/.35,(row-Math.round(row))/.31)
+ const spots=1-smooth(.72,1.06,spotRadius)
+ blend(c,stripe,trunk*mix(bands(stripePhase)*taper,spots*.97,flank))
  blend(c,cream,trunk*smooth(.70,.93,.5+.5*Math.cos((stripePhase+.48)*Math.PI*2))*.16)
  const legs=(1-smooth(.22,.34,y))*smooth(.025,.09,a)
  const legPhase=(y+.014*Math.cos(x*18))/.115
@@ -83,7 +91,7 @@ export function eyeAt(x,y,z){
  blend(iris,rgb(232,190,83),smooth(.07,.73,irisR)*.72)
  blend(iris,rgb(94,111,54),smooth(.63,.95,irisR)*.82)
  blend(c,iris,1-smooth(.83,.99,irisR))
- const pupil=Math.hypot((u+.06)/.32,(v-.015)/.82)
+ const pupil=Math.hypot((u+.06)/.49,(v-.015)/.79)
  blend(c,rgb(39,32,30),1-smooth(.85,1,pupil))
  blend(c,rgb(71,44,32),smooth(.81,1,r))
  const light=1-smooth(.72,1,Math.hypot((u+.22)/.19,(v-.36)/.23))
@@ -95,27 +103,33 @@ export function eyeAt(x,y,z){
 // chest, withers, jaw and cheek all share C1-continuous falloffs.
 export function felineShape(x,y,z){
  const a=Math.abs(z)
- const trunk=smooth(.26,.41,y)*(1-smooth(.58,.69,y))*(1-smooth(.30,.49,x))*smooth(-.46,-.28,x)
- const waist=rad(x,-.04,.17)*.082,shoulder=rad(x,.21,.24)*.038
+ // Lean, deep-chested athletic cat: pronounced shoulder/thigh volumes,
+ // gently tucked abdomen and a narrower waist, rather than a round toy torso.
+ const trunk=smooth(.26,.40,y)*(1-smooth(.59,.70,y))*(1-smooth(.30,.46,x))*smooth(-.48,-.30,x)
+ const waist=rad(x,-.07,.19)*.22,shoulder=rad(x,.23,.17)*.09
  z*=1-trunk*(waist+shoulder)
  const throat=smooth(.18,.33,x)*(1-smooth(.42,.52,x))*smooth(.40,.49,y)*(1-smooth(.62,.70,y))
- z*=1-.145*throat
- // Rounded shoulder blade and hindquarters, and an organic dorsal arc.
+ z*=1-.21*throat
  const dorsum=smooth(.44,.56,y)*(1-smooth(.63,.71,y))*smooth(-.41,-.27,x)*(1-smooth(.23,.43,x))
- y+=.018*dorsum*(.48+.52*rad(x,-.16,.25))
- const tummy=smooth(-.23,-.13,x)*(1-smooth(.08,.18,x))*smooth(.22,.29,y)*(1-smooth(.35,.44,y))
+ y+=.009*dorsum*(.48+.52*rad(x,-.16,.25))
+ const tummy=smooth(-.29,-.15,x)*(1-smooth(.09,.21,x))*smooth(.20,.28,y)*(1-smooth(.36,.46,y))
  const breast=smooth(.13,.24,x)*(1-smooth(.34,.43,x))*smooth(.22,.28,y)*(1-smooth(.36,.48,y))*(1-smooth(.052,.105,a))
- y+=.026*tummy+.023*breast
- // A more compact face: broad round cheekbones, a short nose bridge and
- // small chin, with both ears tapering into the same underlying skin.
- const head=smooth(.34,.48,x)*smooth(.54,.61,y)*(1-smooth(.78,.85,y))
+ y+=.049*tummy+.017*breast
+ const chestLean=rad(x,.25,.14)*smooth(.23,.34,y)*(1-smooth(.48,.58,y))*smooth(.026,.095,a)
+ z*=1-.12*chestLean
+ // Preserve all paw pads and joints. Draw in the fleshy silhouette around
+ // each leg without pinching the feet or collapsing its centerline.
+ const leg=smooth(.095,.15,y)*(1-smooth(.29,.39,y))*smooth(.028,.063,a)
+ z=Math.sign(z)*(.078+(Math.abs(z)-.078)*(1-.20*leg))
+ // A smaller adult feline head, elegant muzzle and alert tall ears;
+ // retain the original chin, nose, expressive eyes and connected skin.
+ const head=smooth(.34,.48,x)*smooth(.54,.61,y)*(1-smooth(.79,.85,y))
  const cheeks=rad(y,.649,.070)*rad(x,.51,.14)
- z*=1+head*(.105*cheeks+.025)*(1-smooth(.112,.168,a))
- x-=.023*smooth(.57,.66,x)*smooth(.57,.62,y)*(1-smooth(.70,.75,y))
- y+=.007*head*rad(y,.62,.04)
+ z*=1-head*(.075*cheeks+.025)*(1-smooth(.112,.168,a))
+ x-=.004*smooth(.57,.66,x)*smooth(.57,.62,y)*(1-smooth(.70,.75,y))
  const pinna=smooth(.795,.9,y)*smooth(.36,.45,x)
- y-=.028*pinna
- z*=1+.035*pinna
+ y+=.014*pinna
+ z*=1-.025*pinna
  return [x,y,z]
 }
 export function refineYuzu(THREE,scene){
@@ -128,7 +142,7 @@ export function refineYuzu(THREE,scene){
   const [tw,ts]=tailStation(body,i)
   const c=coatAt(x,y,z,tw,ts);colors.set(c,3*i)
   ;[x,y,z]=felineShape(x,y,z)
-  p.setXYZ(i,x,y,z)
+  p.setXYZ(i,x,y*ATHLETIC_HEIGHT,z)
  }
  g.setAttribute('color',new THREE.BufferAttribute(colors,3));p.needsUpdate=true
  // Indexed connectivity and skin weights are preserved; rebuild continuous normals.
@@ -146,7 +160,7 @@ export function refineYuzu(THREE,scene){
   const [xx,yy,zz]=felineShape(x,y,z)
   // The same cheek warp keeps the convex eyes aligned with their lids.
   // A very small outward relief avoids coplanar z-fighting at grazing angles.
-  ep.setXYZ(i,xx+.0024,yy,zz)
+  ep.setXYZ(i,xx+.0024,yy*ATHLETIC_HEIGHT,zz)
  }
  ep.needsUpdate=true;eg.computeBoundingBox();eg.computeBoundingSphere()
  eg.setAttribute('color',new THREE.BufferAttribute(eyeColors,3));eg.userData.yuzuRefined=true
@@ -163,7 +177,8 @@ export function refineYuzu(THREE,scene){
    const path=[]
    for(let row=0;row<rows;row++){
     const i=(strip*24+row)*11+5
-    path.push(new THREE.Vector3(...felineShape(wp.getX(i),wp.getY(i),wp.getZ(i))))
+    const [x,y,z]=felineShape(wp.getX(i),wp.getY(i),wp.getZ(i))
+    path.push(new THREE.Vector3(x,y*ATHLETIC_HEIGHT,z))
    }
    const base=vertices.length/3
    const joint=wg.attributes.skinIndex.getX(strip*24*11)
@@ -191,6 +206,16 @@ export function refineYuzu(THREE,scene){
   strands.setIndex(indices);strands.computeBoundingBox();strands.computeBoundingSphere()
   whiskers.geometry=strands
  }
+ // The same longitudinal scale must be applied to the 36-bone bind
+ // skeleton and its inverse bind matrices. This lengthens the actual
+ // anatomical legs, not just the visible surface, and keeps the IK solver
+ // synchronized with both model resolutions and the map LOD.
+ const skeletons=new Set(),bones=new Set()
+ scene.traverse(o=>{if(o.isSkinnedMesh)skeletons.add(o.skeleton);if(o.isBone)bones.add(o)})
+ for(const bone of bones)bone.position.y*=ATHLETIC_HEIGHT
+ scene.updateMatrixWorld(true)
+ for(const skeleton of skeletons)skeleton.calculateInverses()
+ scene.userData.athleticHeight=ATHLETIC_HEIGHT
  // The source includes an old scarf and buried muzzle accessories.
  // Paint the face on the actual skin and retain legacy props invisibly so
  // moving poses cannot expose them.
