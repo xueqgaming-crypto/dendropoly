@@ -350,7 +350,7 @@ function draw(now){
  if(P.mode!=='flight'){
  for(let q of S.crew)if(!cleanHud&&q.id!==P.id&&q.k===P.k&&q.mode==='surface'){let b=project(...q.pos);if(b)disk(ctx,b[0],b[1],7,owners[q.id])}
  }
- if(P.mode!=='flight'){village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
+ if(P.mode!=='flight'){drawWalls(ctx,now);village(ctx,map,now);fauna(ctx,Date.now()+offset,map);fieldEffects(ctx,map,now);guardianView(ctx,Date.now()+offset,map);invaders(ctx);drawTermites(ctx);if(map)drawHeld(ctx)}
  if(surface){
  if(!cleanHud){highlightParcel();gridOverlay(ctx)}
  if(breeze>.05){

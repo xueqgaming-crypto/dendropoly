@@ -357,6 +357,9 @@ function animalCutScale(a,now){
  return 1
 }
 function operateBeam(kind,now){
+ if(kind==='harvest'&&terrainTool==='rematerialize'){
+  wallBeam(P.mode==='map'?mapBeamPoint():beamRay(true,false),now);return
+ }
  if(kind==='harvest'&&terrainTool==='excavate'){operateTerrainBeam(now);return}
  if(!S.w||!['surface','map'].includes(P.mode)||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
  let point=P.mode==='map'?mapBeamPoint():kind==='harvest'?harvestSurfaceRay():beamRay(true,false)
@@ -732,7 +735,8 @@ function drawStewardshipBeam(g,now){
  if(!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05)return
  const worldKey=String(code)+':'+P.k+':'+P.mode
  if(beamScatterWorld!==worldKey){beamScatterWorld=worldKey;beamScatter=[];beamScatterAt=0}
- const b=stewardshipBeam||(rtPulse&&now-rtPulse.at<450?rtPulse:null),active=b&&now-b.at<(b===rtPulse?450:150)
+ const pulse=typeof wallPulse!=='undefined'&&wallPulse&&wallPulse.k===P.k&&now-wallPulse.at<350?wallPulse:null
+ const b=stewardshipBeam||pulse||(rtPulse&&now-rtPulse.at<450?rtPulse:null),active=b&&now-b.at<(b===rtPulse||b===pulse?450:150)
  g.save();g.lineCap='round';g.lineJoin='round'
  drawCutParticles(g,now)
  drawFormation(g,now)
@@ -740,7 +744,7 @@ function drawStewardshipBeam(g,now){
 
  if(!active||!b.point){plasmaMotes=[];plasmaOrigin=null}
  if(active&&b.point){
- let grow=b.kind!=='harvest'&&b.kind!=='excavate',color=({excavate:'#65d7ff',grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=b.kind==='excavate'?'#dbfaff':grow?'#e5ffe0':'#fff0cd'
+ let grow=b.kind!=='harvest'&&b.kind!=='excavate',color=({rematerialize:'#83ffeb',excavate:'#65d7ff',grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=b.kind==='excavate'?'#dbfaff':grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
  if(b.point.swarm){color=P.laserLevel?'#5eeaff':'#ff9a4d';bright='#f4ffff'}
  else if(!grow){X=P.mode==='map'?mapPointerX:W/2;Y=P.mode==='map'?mapPointerY:H/2}
@@ -817,7 +821,14 @@ function drawStewardshipBeam(g,now){
  document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')desktopAim(e)},true)
  canvas.addEventListener('pointerdown',e=>{
  if(interiorRoom&&e.button===0&&!e.altKey){if(cabinGlass(e.clientX,e.clientY))greetAt(e.clientX,e.clientY);e.preventDefault();e.stopImmediatePropagation();return}
- if(lockTermite(e)){e.preventDefault();e.stopImmediatePropagation();return}
+ if(e.button===0&&!e.altKey&&desktopEligible()&&terrainTool==='rematerialize'&&!e.shiftKey){
+  const point=P.mode==='map'?surveyPoint(e.clientX,e.clientY):beamRay(true,false)
+  wallBeam(point,performance.now())
+  if(e.pointerType==='touch'){e.preventDefault();e.stopImmediatePropagation();return}
+ }else if(e.pointerType==='touch'&&terrainTool==='excavate'&&desktopEligible()){
+  operateTerrainBeam(performance.now(),P.mode==='map'?surveyPoint(e.clientX,e.clientY):beamRay(true,false))
+  e.preventDefault();e.stopImmediatePropagation();return
+ }else if(lockTermite(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.button===0&&typeof singularityClick==='function'&&singularityClick(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.button===0&&!e.altKey&&!buildMode&&!P?.weapon&&(e.shiftKey||desktopTool==="grow"||e.pointerType==="touch")&&greetAt(document.pointerLockElement?W/2:e.clientX,document.pointerLockElement?H/2:e.clientY)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
@@ -831,8 +842,8 @@ function drawStewardshipBeam(g,now){
  let point=tap?aimedDevelopmentPoint():null;desktopButton=null;stopBeam();hideMapPointer();if(tap)queueRT(now,point);
  },true)
  window.addEventListener('keydown',e=>{
- if(!desktopEligible()||!['KeyQ','KeyE','KeyV','Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(/^(Digit|Numpad)[123]$/.test(e.code)){let n=+e.code.slice(-1);equipTerrainTool(n===1?'develop':n===2?'harvest':'excavate');return}if(e.code==='KeyV'){equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ if(!desktopEligible()||!['KeyQ','KeyE','KeyV','Digit1','Digit2','Digit3','Digit4','Numpad4','Numpad1','Numpad2','Numpad3'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(/^(Digit|Numpad)[1234]$/.test(e.code)){let n=+e.code.slice(-1);equipTerrainTool(n===1?'develop':n===2?'harvest':n===3?'excavate':'rematerialize');return}if(e.code==='KeyV'){equipTerrainTool(terrainTool==='harvest'?'excavate':'harvest');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  },true)
  window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyE'&&desktopLife==='fauna')||(e.code==='KeyV'&&desktopLife==='excavate')){desktopLife=null;stopBeam();hideMapPointer()}},true)
  window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
@@ -939,7 +950,7 @@ function gamepad(dt,now,device){
  if(press(1)){tab=map?'Land':'Explore';padIndex=0;padArea='panel';render()}
  }
  if(quickEligible&&press(3)){
-  equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate',true)
+  equipTerrainTool(terrainTool==='harvest'?'excavate':'harvest',true)
  }
  if(map){
  if(press(10)){mapPointerMode=!mapPointerMode;if(!mapPointerMode)hideMapPointer();else{mapPointerMoved=true;updateMapPointer(0,0,dt)}}
@@ -965,7 +976,7 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface'&&P.weapon)send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- const toolHint=terrainTool==='excavate'?'LT dig · Y harvest':'LT harvest'
+ const toolHint=terrainTool==='rematerialize'?'LT wall · Y harvest':terrainTool==='excavate'?'LT dig · Y harvest':'LT harvest'
  let hint=map||P.mode==='surface'&&!P.weapon?
   (S.w?.termites?.[P.id]?'Aim at termites · Hold LT':'RT next step · '+toolHint)+(map?' · A select · Start walk':' · L3 sprint · Start map'):
   'LS move · RS look · X jump · RT attack · A select'
@@ -1114,17 +1125,33 @@ function controllerPlate(){
 
 function animalSliceProgress(a,now){let key=a.wild?'wild'+a.seed:a.type+':'+a.ordinal;return cutAnchor?.animalKey===key?(cutPending?1:cutProgress(now)):0}
 
-let terrainTool='harvest',desktopTool='grow',desktopMouseButton=-1;
-function operateTerrainBeam(now){
+let terrainTool='harvest',desktopTool='grow',desktopMouseButton=-1,wallPulse=null
+function wallBeam(point,now){
+ if(!desktopEligible()||interiorRoom||!point||busy||now<beamNext)return
+ const t=S.w.tiles[point.i]
+ if(t?.id!==P.id)return beamHint('Aim at your own parcel',now)
+ if(t.wall>=3)return beamHint('Wall at full strength',now)
+ if(!P.matter)return beamHint('Matter reserve empty',now)
+ clearCut()
+ stewardshipBeam=wallPulse={kind:'rematerialize',point,at:now,k:P.k}
+ beamNext=now+650
+ send('rematerialize',{i:point.i})
+}
+function operateTerrainBeam(now,aim){
  if(!S?.w||S.w.singularity&&!S.w.singularity.done||!['surface','map'].includes(P.mode)||wide||buildMode||P.weapon||travel||choosing||menu.open||frontierDialog||lift>.05){stopBeam();return}
- let point=P.mode==='map'?mapBeamPoint():beamRay(true,false);
+ let point=aim||(P.mode==='map'?mapBeamPoint():beamRay(true,false));
  clearCut();stewardshipBeam={kind:'excavate',point,at:now};
  if(!point||busy||now<beamNext)return;
  let t=S.w.tiles[point.i];if(t&&(t.id!=null&&t.id!==P.id&&!S.crew[t.id]?.shared||t.yard||S.w.houses?.[point.i]||!['plot','grove','bloom','trail','pool','den'].includes(t.kind)||(t.excavation||0)>=8)){beamHint('Aim at open terrain',now);return}
  beamNext=now+650;send('excavate',{i:point.i,x:point.x,z:point.z,precise:true});
 }
 function equipTerrainTool(tool,controller=false){
- terrainTool=tool==='excavate'?'excavate':'harvest';if(!controller||desktopTool!=='grow')desktopTool=tool==='develop'?'grow':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+ if(tool==='rematerialize'&&!P.matter){tell('Matter reserve empty');return}
+ terrainTool=tool==='rematerialize'?tool:tool==='excavate'?'excavate':'harvest';if(!controller||desktopTool!=='grow')desktopTool=tool==='develop'?'grow':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()
+ if(tool==='rematerialize'){
+  tell('Aim at your land · One matter per wall layer')
+  render();return
+ }
  if(controller){
   tell(terrainTool==='excavate'?'LT · Dematerializer equipped':'LT · Harvest laser equipped')
   render();return

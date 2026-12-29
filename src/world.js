@@ -419,6 +419,14 @@ function laserOffer(w,p){
 }
 function laserDamage(p){return 1+(p.laserLevel||0)}
 function laserDelay(p){return 350-35*(p.laserLevel||0)}
+function wallHeight(layers){return .071+.042*layers}
+function wallFloor(w,x,z){
+ const i=indexAt(x,z),layers=w?.tiles[i]?.wall
+ if(!layers)return 0
+ const dx=Math.abs(x-tx(i)-.5),dz=Math.abs(z-tz(i)-.5)
+ // Four central gaps remain traversable even on a fully reinforced parcel.
+ return Math.abs(Math.max(dx,dz)-.465)<.029&&Math.min(dx,dz)>.087?wallHeight(layers):0
+}
 function termiteWave(p,site,k,day,time){
  const rank=Math.min(10,Math.floor((p.era-1)/2)+(p.swarmWins||0))
  const count=Math.min(14,5+rank)
@@ -439,7 +447,8 @@ function termitePosition(a,j,time,w){
  const hit=clamp((time-(a.hits?.[j]??-Infinity))/450,0,1)
  const recoil=Math.sin(hit*Math.PI)*(1-hit)*(soldier?.26:.42)
  const theta=j*2.399+a.site+.32*Math.sin(phase*.74+j)*(1-f)+.38*f
- const radius=.22+.12*(j%3)+(1-f)*(2.2+.28*Math.cos(j)+.11*Math.sin(phase*2+j))+recoil
+ const rim=w.tiles[a.site]?.wall ? .56/Math.max(Math.abs(Math.cos(theta)),Math.abs(Math.sin(theta))):0
+ const radius=Math.max(rim,.22+.12*(j%3))+(1-f)*(2.2+.28*Math.cos(j)+.11*Math.sin(phase*2+j))+recoil
  const x=clamp(tx(a.site)+.5+Math.cos(theta)*radius,MIN+.02,MAX-.02)
  const z=clamp(tz(a.site)+.5+Math.sin(theta)*radius,MIN+.02,MAX-.02)
  return [x,Math.max(0,elevation(x,z,a.k,w.tiles))+.07+.16*recoil,z]

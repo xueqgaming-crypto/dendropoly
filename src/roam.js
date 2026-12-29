@@ -92,7 +92,7 @@ function collides(x,y,z){
  return false
 }
 function floorAt(x,z,y){
- let base=Math.max(0,surfaceY(x,z,P.k)),h=homeAt(S.w,x,z)
+ let base=Math.max(0,surfaceY(x,z,P.k))+wallFloor(S.w,x,z),h=homeAt(S.w,x,z)
  if(!h)return base
  for(let dx of [-.013,.013])for(let dz of [-.013,.013]){
  for(let j=Math.min(9,Math.floor((y-EYE-h.base+.024)/BLOCK));j>=0;j--){

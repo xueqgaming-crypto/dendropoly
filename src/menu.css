@@ -121,6 +121,9 @@ body :is(#welcomeMiso,#progressPrompt,#fieldChat,#compressionWarning,#interiorOf
 body #welcomeMiso button{color:#fff}
 body #feed{pointer-events:none}
 @media(max-width:740px){
- body #feed{bottom:calc(130px + env(safe-area-inset-bottom));width:max-content;max-width:85vw;padding:7px 11px;font-size:13px}
- body .haul{top:auto;bottom:46%}
+ body #feed{bottom:46%;width:max-content;max-width:85vw;padding:7px 11px;font-size:13px}
+ body .haul{top:auto;bottom:51%}
 }
+#panel .wall-tool{padding:10px 13px;background:#0e3f46bc;border-left:3px solid #88fce2;margin-bottom:10px;border-radius:12px}
+#panel .wall-tool :is(small,p){color:#e4fff3;margin:4px 0}
+#panel .wall-tool button{padding:6px 9px;margin:3px 0}

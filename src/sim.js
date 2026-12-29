@@ -172,9 +172,22 @@ function actCore(s,p,a,now){
  check(!t||t.id==null||t.id===p.id||s.players[t.id]?.shared,'Another steward owns this parcel');
  check(!t?.yard&&!w.houses?.[i]&&(!t||['plot','grove','bloom','trail','pool','den'].includes(t.kind)),'Harvest structures before excavating');
  let q=w.tiles[i]??(w.tiles[i]={kind:'plot'});
- let x=Number.isFinite(a.x)?clamp(a.x-tx(i),0,.999):.5,z=Number.isFinite(a.z)?clamp(a.z-tz(i),0,.999):.5,j=Math.floor(x*5)+5*Math.floor(z*5);q.cuts??={};q.cuts[j]=Math.min(8,(q.cuts[j]||0)+.08);q.kind='plot';
+ let x=Number.isFinite(a.x)?clamp(a.x-tx(i),0,.999):.5,z=Number.isFinite(a.z)?clamp(a.z-tz(i),0,.999):.5,j=Math.floor(x*5)+5*Math.floor(z*5);q.cuts??={}
+ check((q.cuts[j]||0)<8-1e-8,'This point is fully excavated')
+ // One cut stores one unit. Count each lost project and wall segment once.
+ p.matter=(p.matter||0)+1+(q.kind==='plot'?0:1)
+ q.cuts[j]=Math.min(8,(q.cuts[j]||0)+.08);q.kind='plot';
  for(let key of ['grade','flat','track','burrow','growth','seedCover','pond'])delete q[key];
  p.excavateAt=now;compressDematerializedMass(s,w,p,i,x+tx(i),z+tz(i),now);connectExcavations(w,p.k);return
+ }
+ if(op==='rematerialize'){
+  check(w&&['map','surface'].includes(m)&&validPlot(i)&&t?.id===p.id,'Aim at your own parcel')
+  check(!w.singularity||w.singularity.done,'Collapse already in progress')
+  check((t.wall||0)<3,'Wall at full strength')
+  check(p.matter>=1,'Matter reserve empty')
+  check(now-(p.wallAt||0)>=450,'Rematerializer recharging')
+  p.matter--;p.wallAt=now;t.wall=(t.wall||0)+1
+  return
  }
  if(op==='fortify'){
   check(w&&validPlot(i)&&t?.id===p.id&&t.kind==='barracks'&&['map','surface'].includes(m),'Select your own barracks');let level=t.fort||0;check(level<3,'Barracks fully fortified');pay({wood:6+level*4,ore:4+level*3});t.fort=level+1;return
@@ -624,7 +637,13 @@ function termiteDay(s,w,k,time){
     let shots=1+(def.fort||0);
     for(let j=0;j<a.hp.length&&shots;j++)if(a.hp[j]){a.hp[j]=0;shots--}
    }
-   if(a.hp.some(Boolean)&&(!def||(def.fort||0)<2)){
+   const exposed=a.hp.some(Boolean)&&(!def||(def.fort||0)<2)
+   if(exposed&&t.wall){
+    // A wall buys one assault per layer. Survivors regroup outside it.
+    t.wall--
+    if(!t.wall)delete t.wall
+    w.wallHit={day:s.day,site,owner:id,hp:t.wall||0}
+   }else if(exposed){
     w.lastBreach={day:s.day,site,owner:id}
     if(w.houses?.[site]&&Object.keys(w.houses[site].cells).length){
      const cells=w.houses[site].cells;for(const key of Object.keys(cells).slice(0,Math.ceil(Object.keys(cells).length/2)))delete cells[key]
@@ -766,6 +785,8 @@ function compressDematerializedMass(s,w,p,i,x,z,now){
  let X=tx(a.center)+dx,Z=tz(a.center)+dz;if(!inBounds(X,Z)||Math.hypot(X+.5-a.x,Z+.5-a.z)>radius)continue;
  let j=indexAt(X,Z),t=w.tiles[j];if(t?.id!=null&&t.id!==p.id&&!s.players[t.id]?.shared)continue;
  if(t?.kind==='home'){let owner=s.players[t.id];if(owner)owner.pop=Math.max(0,owner.pop-3)}
+ const blocks=Object.keys(w.houses?.[j]?.cells||{}).length
+ p.matter=(p.matter||0)+localTrees(w,j,p.k)+(t?.wall||0)+(t&&t.kind!=='plot'?1:0)+blocks
  if(t)w.tiles[j]={id:t.id,kind:'plot',ash:true,...(t.cuts?{cuts:t.cuts}:{})};
  if(w.houses)delete w.houses[j];clearHarvestParcel(w,j);
  }

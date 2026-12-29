@@ -91,3 +91,9 @@ The browser harness counts WebGL 1 calls only. It excludes the map companion's T
 - [x] Server-authoritative soldier and worker HP, shot timing, researcher calibration, escalating encounters, project damage and barracks defense. A workplace unlocks the first upgrade. Two and five wins unlock the others.
 - [x] Tested in local Chromium with an isolated SQLite save. Started through the guide, added a home and due wave to the test save, then focused the siege, spoke to Hikaru and installed level one through the UI. A desktop hold killed a four-HP soldier. A single touch on a 390 × 844 viewport left it at two HP. Controller checks are automated.
 - [x] Validate the embedded client script as well as the worker entry point.
+
+### Matter reserve and walls
+
+- [x] A new cut stores one matter. Projects removed by the beam and trees, blocks and wall layers lost to compression also contribute. The reserve lives on the player and is shared across their worlds. Old saves without a balance start at zero.
+- [x] Use **4** or select **Rematerializer** after collecting matter. Aim at an owned parcel. One matter adds one layer, up to three. The same action repairs the wall. A layer stops one termite assault after barracks fire. Surviving insects regroup. Enter on foot through the center gaps.
+- [x] Local desktop and touch browser checks each collected a unit, built a wall and verified the saved state after reload. [Desktop siege capture](comparison/defense.jpg) uses a local test save with a fortified home and an accelerated invasion start.

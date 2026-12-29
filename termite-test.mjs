@@ -68,3 +68,46 @@ tick()
 assert.equal(w.tiles[133].kind,'home')
 assert.equal(w.termites[0].hp.filter(x=>!x).length,3)
 console.log('Termite health, recoil, save roundtrip, upgrades, cooldown, waves and defenses passed')
+
+// Only successful cuts create matter. An existing save needs no schema upgrade.
+const valley=habitat(),owner=player(0,'owner'),other=player(1,'second')
+const state={worlds:{0:valley},day:12,players:[owner,other]}
+valley.tiles[133]={kind:'home',id:0}
+valley.tiles[134]={kind:'plot',id:0}
+valley.tiles[135]={kind:'home',id:1}
+const place=(i=133)=>act(state,owner,{op:'rematerialize',i},time)
+const cut=()=>act(state,owner,{op:'excavate',i:134},time)
+assert.throws(()=>place(),/empty/)
+cut()
+assert.throws(cut,/recharging/)
+assert.equal(owner.matter,1)
+assert.throws(()=>place(135),/own parcel/)
+assert.equal(owner.matter,1)
+for(let i=0;i<3;i++){time+=650;cut()}
+assert.equal(owner.matter,4)
+place()
+assert.throws(()=>place(),/recharging/)
+for(let i=0;i<2;i++){time+=650;place()}
+assert.throws(()=>place(),/full strength/)
+assert.equal(owner.matter,1)
+const saved=JSON.parse(JSON.stringify(state))
+assert.equal(saved.players[0].matter,1)
+assert.equal(saved.worlds[0].tiles[133].wall,3)
+valley.termites={0:termiteWave(owner,133,0,state.day,time)}
+for(let i=2;i>=0;i--){
+ time=valley.termites[0].due;owner.seen=time;owner.alerts=[];state.day+=5
+ termiteDay(state,valley,0,time)
+ assert.equal(valley.tiles[133].wall||0,i)
+ assert.equal(valley.tiles[133].kind,'home')
+ assert.equal(valley.wallHit.hp,i)
+}
+place()
+assert.equal(valley.tiles[133].wall,1)
+assert.equal(owner.matter,0)
+valley.tiles[134].cuts[12]=8
+assert.throws(cut,/fully excavated/)
+assert.equal(owner.matter,0)
+console.log('Matter accounting, ownership, wall layering, persistence, interception and repair passed')
+const {wallFloor}=new Function(modules.join('\n')+'\nreturn {wallFloor}')()
+assert.ok(wallFloor(valley,7.035,7.23)>.04)
+assert.equal(wallFloor(valley,7.035,7.5),0)

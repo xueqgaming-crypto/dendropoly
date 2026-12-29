@@ -33,6 +33,16 @@ function combatUpdate(data,op,opts){
   $('fieldChat')?.remove()
   heldPest=null;combatImpacts=[];combatGrace=0;return
  }
+ const hit=data.w.wallHit
+ if(hit?.owner===P.id&&hit.day!==S.w.wallHit?.day)
+  tell('Wall held at '+sector(hit.site)+' · '+(hit.hp?hit.hp+' layers left':'Last layer spent'))
+ if(!data.error&&op==='excavate'&&!P.matter&&data.p.matter)
+  tell('Matter stored · Rematerializer unlocked'+(navigator.maxTouchPoints||padActive?'':' · Press 4'))
+ if(!data.error&&op==='rematerialize'){
+  formingWall={i:opts.i,at:performance.now()}
+  tell('Wall '+data.w.tiles[opts.i].wall+'/3 · '+data.p.matter+' matter left')
+  if(!data.p.matter){desktopStop();stopBeam()}
+ }
  const breach=data.w.lastBreach
  if(breach?.owner===P.id&&breach.day!==S.w.lastBreach?.day){
   const x=tx(breach.site)+.5,z=tz(breach.site)+.5
@@ -216,4 +226,72 @@ function drawTermites(g){
  }
  g.restore()
  drawImpacts(g,now)
+}
+
+// Cache the protected parcels and their terrain samples until the world changes.
+let wallTiles,perimeters=[],formingWall=null
+function drawWalls(g,now){
+ if(interiorRoom||!S.w||wide)return
+ if(wallTiles!==terrainTiles){
+  wallTiles=terrainTiles;perimeters=[]
+  for(const [key,t] of Object.entries(wallTiles)){
+   if(!t.wall)continue
+   const i=+key,x=tx(i)+.5,z=tz(i)+.5
+   const posts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
+    const X=x+u*.465,Z=z+v*.465
+    return [X,Math.max(0,surfaceY(X,Z,P.k)),Z]
+   })
+   perimeters.push({i,x,z,posts,hp:t.wall})
+  }
+ }
+ if(!perimeters.length)return
+ const map=P.mode==='map',underAttack=activeSiege()?.site
+ g.save()
+ for(const {i,x,z,posts,hp} of perimeters){
+  if(!map&&Math.hypot(pos[0]-x,pos[2]-z)>8)continue
+  const center=project(x,posts[0][1],z)
+  if(!center)continue
+  const unit=map?scale():W*.66/center[2]
+  if(center[0]<-unit||center[0]>W+unit||center[1]<-unit||center[1]>H+unit)continue
+  const f=formingWall?.i===i&&!reduce?clamp((now-formingWall.at)/600,0,1):1
+  const height=wallHeight(hp-1+f)
+  const edge=f<1?'#fcfff1':hp===1?'#ffc680':hp===2?'#9ce9d1':'#68ffff'
+  for(let j=0;j<4;j++){
+   const a=posts[j],b=posts[(j+1)%4]
+   function at(t,h){
+    return project(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+h,a[2]+(b[2]-a[2])*t)
+   }
+   // Split the stone parapet at the gate. A charged field bridges the gap.
+   poly(g,[at(.39,0),at(.61,0),at(.61,height),at(.39,height)],edge+'66')
+   for(const lo of [0,.61]){
+    const hi=lo+.39
+    poly(g,[at(lo,-.025),at(hi,-.025),at(hi,height),at(lo,height)],j%2?'#244344de':'#416362de','#193834a6')
+    for(let n=1;n<=hp;n++){
+     const y=height*n/hp
+     poly(g,[at(lo,y-.017),at(hi,y-.017),at(hi,y),at(lo,y)],n===hp?edge:'#9ab6a5')
+    }
+    if(unit>55){
+     for(let m=1;m<=3;m++){
+      const u=lo+.0975*m
+      poly(g,[at(u,0),at(u,height-.018)],null,'#10232c99',1)
+      poly(g,[at(u-.025,height),at(u+.025,height),at(u+.025,height+.028),at(u-.025,height+.028)],'#627b76')
+     }
+     poly(g,[at(lo,height),at(hi,height)],null,edge,1.5)
+    }
+    for(const t of [lo,hi]){
+     const foot=at(t,0),cap=at(t,height+.034)
+     if(!foot||!cap)continue
+     const r=clamp(unit*.024,1,15)
+     poly(g,[foot,cap],null,'#345555',r*2)
+     disk(g,cap[0],cap[1],r*1.3,edge,r*.77)
+    }
+   }
+  }
+  if(!cleanHud&&(terrainTool==='rematerialize'||underAttack===i)){
+   const left=center[0]-16,top=center[1]+unit*.36+6
+   g.fillStyle='#102c32cc';g.fillRect(left-2,top-2,38,8)
+   for(let n=0;n<hp;n++){g.fillStyle=edge;g.fillRect(left+12*n,top,10,4)}
+  }
+ }
+ g.restore()
 }

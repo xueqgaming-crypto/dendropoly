@@ -498,13 +498,18 @@ function render(){
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis&&['Land','Era','Explore'].includes(tab)&&(!guide||tab==='Era'||P.era<2))body+='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main');
  if(!interiorRoom&&['Land','Build','Explore'].includes(tab)&&enterableBuilding(selected))body+=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main');
  let gate=ecologyGate(P,w);if(gate&&(!guide||tab==='Era')&&['Land','Build','Era','Explore','Life'].includes(tab)){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
- if(w&&c?.land&&tab==='Terrain')body+='<div class="tool-choice"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>';
+ if(w&&tab==='Terrain')body='<div class="tool-choice"><small>Tools · '+(P.matter||0)+' matter</small>'+
+  ['harvest','excavate',...(P.matter||terrainTool==='rematerialize'?['rematerialize']:[])].map((tool,j)=>btn(['Harvest laser','Dematerializer','Rematerializer'][j],'terrainTool',tool,terrainTool===tool?'active':'')).join('')+'</div>'+body
  if(w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
   let project=unityPanel(w)
   if(project)body=unityStep()?project+body:body+project
  }
  if(tab==='Land'&&(!guide||parcelOptions))body+=harvestButton(selected)
  if(w&&!interiorRoom&&!buildMode&&!P.weapon&&['Land','Build','Life','Explore','Era'].includes(tab))body=combatPanel()+body
+ if(w&&!interiorRoom&&!buildMode&&!P.weapon&&['Land','Explore','Build'].includes(tab)){
+  if(P.matter&&terrainTool!=='rematerialize')body+=btn('Rematerializer · '+P.matter+' matter','terrainTool','rematerialize','quiet')
+  if(terrainTool==='rematerialize')body='<div class="wall-tool"><small>Rematerializer · '+(P.matter||0)+' matter</small><p>'+(P.matter?'Tap your parcel or use LT. Each layer blocks one assault.':'Reserve empty. Switch tools to continue.')+'</p>'+btn('Return to harvest','terrainTool','harvest')+'</div>'+body
+ }
  if(secondary.includes(tab))body=btn('← More','tab','More','quiet')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
 }
@@ -515,7 +520,7 @@ document.onclick=e=>{
  if(turn){angle+=turn*Math.PI/4;dirty=true}
  if(z){zoom=clamp(zoom*z,.5,2.5);dirty=true}
  if(!op)return
- if(op==='terrainTool'){return equipTerrainTool(v)}
+ if(op==='terrainTool'){if(v==='rematerialize'){tab=P.mode==='map'?'Land':'Explore';panel.scrollTop=0}return equipTerrainTool(v)}
  if(op==='focusSiege'){
   const a=activeSiege()
   if(a){pointAtSite(a.site);equipTerrainTool('harvest')}
