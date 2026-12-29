@@ -32,6 +32,7 @@ import {gunzipSync} from 'node:zlib'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import * as THREE from 'three-yuzu'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
+import {refineYuzu,coatAt,eyeAt} from './src/yuzu-refine.mjs'
 const actorCode=model.slice(model.indexOf('function guardianAnimationHz'),model.indexOf('// Direct valley pass'))
 const actorFactory=new Function('THREE','clone','source',actorCode.replace('export ','')+'\nreturn makeActor(null)')
 const mapCode=model.slice(model.indexOf('function mapGeometry('),model.indexOf('function prepareMapActor('))
@@ -68,6 +69,25 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
   sockets[+(p.z>0)].expandByPoint(p.setZ(Math.abs(p.z)))
  }
  for(const bound of ['min','max'])assert(sockets[0][bound].distanceTo(sockets[1][bound])<.001)
+ // Exercise the exact shared, one-time production mesh refinement.
+ const originalPositions=pos.array.slice(),originalIndices=catBody.geometry.index.array.slice()
+ const originalWeights=catBody.geometry.attributes.skinWeight.array.slice()
+ refineYuzu(THREE,gltf.scene)
+ assert(catBody.geometry.userData.yuzuRefined)
+ assert.deepEqual(catBody.geometry.index.array,originalIndices,'topology must not change')
+ assert.deepEqual(catBody.geometry.attributes.skinWeight.array,originalWeights,'rig weights must not change')
+ assert(pos.array.some((v,i)=>v!==originalPositions[i]),'physical silhouette refined')
+ assert(pos.array.every(Number.isFinite)&&catBody.geometry.attributes.normal.array.every(Number.isFinite))
+ for(let i=0;i<pos.count;i++)if(originalPositions[i*3+1]<.1)assert.equal(pos.getY(i),originalPositions[i*3+1],'ground-contact vertices are unchanged')
+ const painted=catBody.geometry.attributes.color
+ assert(painted.array.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
+ const reflected=new Set(Array.from({length:pos.count},(_,i)=>pt(pos,i,1)))
+ for(let i=0;i<pos.count;i++)assert(reflected.has(pt(pos,i,-1)),'refined silhouette must stay bilateral')
+ const ep=gltf.scene.getObjectByName('Amber').geometry.attributes.color
+ assert(ep.array.some(n=>n<.1)&&ep.array.some(n=>n>.8),'authored iris, pupil and catchlights')
+ const done=pos.array.slice()
+ refineYuzu(THREE,gltf.scene)
+ assert.deepEqual(pos.array,done,'refinement applies once only')
  for(const mode of ['walk','trot','run']){
   const gait=actorFactory(THREE,clone,gltf)
   const paw=gait.root.getObjectByName('FLPaw')
@@ -111,7 +131,9 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
   }
  }
 }
-console.log('Both guardian assets load, animate and project in valley space.')
+assert.deepEqual(coatAt(.1,.48,.11),coatAt(.1,.48,-.11),'coat is continuous and bilateral')
+assert.deepEqual(eyeAt(.59,.70,.061),eyeAt(.59,.70,-.061),'matching eyes')
+console.log('Both guardian assets load, refine, animate and project in valley space.')
 
 // Project the model's forward axis through the overhead camera and compare
 // it with the direction of travel on the terrain, including camera roll.

@@ -97,3 +97,9 @@ The browser harness counts WebGL 1 calls only. It excludes the map companion's T
 - [x] A new cut stores one matter. Projects removed by the beam and trees, blocks and wall layers lost to compression also contribute. The reserve lives on the player and is shared across their worlds. Old saves without a balance start at zero.
 - [x] Use **4** or select **Rematerializer** after collecting matter. Aim at an owned parcel. One matter adds one layer, up to three. The same action repairs the wall. A layer stops one termite assault after barracks fire. Surviving insects regroup. Enter on foot through the center gaps.
 - [x] Local desktop and touch browser checks each collected a unit, built a wall and verified the saved state after reload. [Desktop siege capture](comparison/defense.jpg) uses a local test save with a fortified home and an accelerated invasion start.
+
+### Yuzu proportional illustrated model
+
+The original orange-and-cream atlas is now the color reference in all 3D views. A shared bind-space refinement runs once when either GLB loads. It preserves triangle connectivity, skeletal weights, bilateral symmetry and ground contact, while narrowing the chest and waist, graduating throat and ear shapes, and repainting the coat, cream bib, socks, face, iris and tail rings on the continuous skin. Removed two unused photo textures from the runtime load path. The hidden legacy scarf and muzzle accessories are not rendered in any LOD. Gallery, map, and surface use the same refined geometry and skin; the sprite fallback and game state remain untouched.
+
+The stance is slightly shorter, the blink uses a proportional cornea, the tail relaxes in idle/rest/sleep, and the gait clock stops once the cat settles. No new geometry or extra draw calls were introduced. The asset tests exercise both resolutions, topology preservation, symmetry, all bone transforms, paw sweep direction, and skin contact.
