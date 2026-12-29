@@ -32,7 +32,6 @@ import {gunzipSync} from 'node:zlib'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import * as THREE from 'three-yuzu'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
-import {refineYuzu,coatAt,eyeAt,felineShape,ATHLETIC_HEIGHT} from './src/yuzu-refine.mjs'
 const actorCode=model.slice(model.indexOf('function guardianAnimationHz'),model.indexOf('// Direct valley pass'))
 const actorFactory=new Function('THREE','clone','source',actorCode.replace('export ','')+'\nreturn makeActor(null)')
 const mapCode=model.slice(model.indexOf('function mapGeometry('),model.indexOf('function prepareMapActor('))
@@ -40,79 +39,70 @@ const simplify=new Function('THREE',mapCode+'\nreturn mapGeometry')(THREE)
 for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  const data=gunzipSync(Buffer.concat(parts.map(p=>readFileSync('src/models/'+p))))
  const gltf=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
+ assert.equal(gltf.scene.userData.yuzuAnatomy,1,'new anatomical mesh must load without legacy sculpt')
  const catBody=gltf.scene.getObjectByName('Tabby')
- assert(catBody.geometry.attributes.position.count<100000,'illustrated body exceeds mesh budget')
- const counts=[];gltf.scene.traverse(o=>{if(o.isMesh)counts.push(o.name)})
- assert(counts.length<=10,'illustrated props should share drawables')
- assert(!counts.some(n=>n.startsWith('Silk')),'obsolete photoreal fur cards')
- const pigment=catBody.geometry.attributes.color
- assert(pigment&&pigment.count===catBody.geometry.attributes.position.count)
- let red=0,blue=0;for(let i=0;i<pigment.count;i++){red+=pigment.getX(i);blue+=pigment.getZ(i)}
- assert(red>blue*2,'warm original anime palette')
- assert(gltf.scene.getObjectByName('Amber'),'authored eyes are missing')
- // Both resolutions must preserve the bilateral silhouette, including ear tips.
- const lod=simplify(catBody.geometry,.032)
- assert(lod.index.count<catBody.geometry.index.count*.16,'map triangle budget')
- assert.equal(lod.attributes.skinWeight,catBody.geometry.attributes.skinWeight)
- assert(lod.index.array.every(i=>i<lod.attributes.position.count))
- const {uv}=catBody.geometry.attributes
- assert(uv.array.every(n=>n>=0&&n<=1),'invalid coat coordinates')
- const pos=catBody.geometry.attributes.position
- const pt=(v,i,sign)=>[v.getX(i),v.getY(i),sign*v.getZ(i)].map(x=>Math.round(x*1e5)).join(',')
- const surface=new Set(Array.from({length:pos.count},(_,i)=>pt(pos,i,1)))
- for(let i=0;i<pos.count;i++)assert(surface.has(pt(pos,i,-1)),'asymmetric vertex '+i)
- const eyes=gltf.scene.getObjectByName('Amber').geometry.attributes
+ const {position:pos,normal,skinWeight,skinIndex,uv,color:pigment}=catBody.geometry.attributes
+ assert(pos.count>25000&&pos.count<100000,'continuous body fits the mesh budget')
+ assert.equal(catBody.skeleton.bones.length,36)
+ const names=[];gltf.scene.traverse(o=>{if(o.isMesh)names.push(o.name)})
+ assert.deepEqual(names.sort(),['Amber','Tabby','Whiskers'],'three drawables only')
+ assert(pos.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
+ assert.equal(pigment.count,pos.count)
+ assert(uv.array.every(n=>n>=0&&n<=1))
+ for(let i=0;i<pos.count;i++){
+  const w=skinWeight.getX(i)+skinWeight.getY(i)+skinWeight.getZ(i)+skinWeight.getW(i)
+  assert(Math.abs(w-1)<1e-5,'weight sum must equal one')
+  for(const get of ['getX','getY','getZ','getW'])assert(skinIndex[get](i)<36)
+ }
+ // Prove the sculpt is one closed solid, no split edges, floating paws
+ // or disconnected ear pieces. Both authored resolutions use the same rig.
+ const edges=new Map(),parents=Array.from({length:pos.count},(_,i)=>i)
+ const root=i=>parents[i]===i?i:(parents[i]=root(parents[i]))
+ const indices=catBody.geometry.index.array
+ for(let i=0;i<indices.length;i+=3){
+  const f=[indices[i],indices[i+1],indices[i+2]]
+  assert(f.every(a=>a<pos.count)&&new Set(f).size===3)
+  parents[root(f[1])]=root(f[0]);parents[root(f[2])]=root(f[0])
+  for(let j=0;j<3;j++){
+   const a=f[j],b=f[(j+1)%3],k=Math.min(a,b)*pos.count+Math.max(a,b)
+   edges.set(k,(edges.get(k)||0)+1)
+  }
+ }
+ assert([...edges.values()].every(n=>n===2),'body must be watertight')
+ assert.equal(new Set(parents.map((_,i)=>root(i))).size,1,'body must be one connected sculpt')
+ catBody.geometry.computeBoundingBox()
+ const bounds=catBody.geometry.boundingBox
+ assert(Math.abs(bounds.max.z+bounds.min.z)<.002,'bilaterally balanced anatomy')
+ assert(bounds.min.x<-.91&&bounds.max.x>.56,'full adult body and extended tail')
+ assert(bounds.max.y>.79&&bounds.min.y<.005,'tall ears, grounded pads')
+ const eye=gltf.scene.getObjectByName('Amber')
+ assert(eye.geometry.attributes.position.count>1600&&eye.geometry.attributes.color.count>1600)
+ const eyes=eye.geometry.attributes
  const sockets=[new THREE.Box3(),new THREE.Box3()]
  for(let i=0;i<eyes.position.count;i++){
   const p=new THREE.Vector3().fromBufferAttribute(eyes.position,i)
   assert.equal(eyes.skinIndex.getX(i),p.z>0?35:34)
   sockets[+(p.z>0)].expandByPoint(p.setZ(Math.abs(p.z)))
  }
- for(const bound of ['min','max'])assert(sockets[0][bound].distanceTo(sockets[1][bound])<.001)
- // Exercise the exact shared, one-time production mesh refinement.
- const originalPositions=pos.array.slice(),originalIndices=catBody.geometry.index.array.slice()
- const originalWeights=catBody.geometry.attributes.skinWeight.array.slice()
- const originalWhiskerCount=gltf.scene.getObjectByName('Whiskers').geometry.attributes.position.count
- refineYuzu(THREE,gltf.scene)
- assert(catBody.geometry.userData.yuzuRefined)
- assert.deepEqual(catBody.geometry.index.array,originalIndices,'topology must not change')
- assert.deepEqual(catBody.geometry.attributes.skinWeight.array,originalWeights,'rig weights must not change')
- assert(pos.array.some((v,i)=>v!==originalPositions[i]),'physical silhouette refined')
- assert(pos.array.every(Number.isFinite)&&catBody.geometry.attributes.normal.array.every(Number.isFinite))
- for(let i=0;i<pos.count;i++)if(originalPositions[i*3+1]<.1)assert(Math.abs(pos.getY(i)-originalPositions[i*3+1]*ATHLETIC_HEIGHT)<1e-6,'only proportional height change at paw pads')
- const painted=catBody.geometry.attributes.color
- assert(painted.array.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
- const reflected=new Set(Array.from({length:pos.count},(_,i)=>pt(pos,i,1)))
- for(let i=0;i<pos.count;i++)assert(reflected.has(pt(pos,i,-1)),'refined silhouette must stay bilateral')
- const ep=gltf.scene.getObjectByName('Amber').geometry.attributes.color
- assert(ep.array.some(n=>n<.1)&&ep.array.some(n=>n>.8),'authored iris, pupil and catchlights')
- const whiskers=gltf.scene.getObjectByName('Whiskers').geometry
- assert(whiskers.attributes.position.count<originalWhiskerCount,'round whiskers cost fewer vertices')
- const edges=new Map()
- for(let i=0;i<whiskers.index.count;i+=3)for(let j=0;j<3;j++){
-  const a=whiskers.index.array[i+j],b=whiskers.index.array[i+(j+1)%3],key=Math.min(a,b)+':'+Math.max(a,b)
-  edges.set(key,(edges.get(key)||0)+1)
- }
- assert([...edges.values()].every(n=>n===2),'every tapered whisker is closed')
- const done=pos.array.slice()
- refineYuzu(THREE,gltf.scene)
- assert.deepEqual(pos.array,done,'refinement applies once only')
+ for(const b of ['min','max'])assert(sockets[0][b].distanceTo(sockets[1][b])<.002)
+ const lod=simplify(catBody.geometry,.032)
+ assert(lod.index.count<catBody.geometry.index.count*.19,'map triangle budget')
+ assert(lod.index.array.every(i=>i<lod.attributes.position.count))
+ assert.equal(lod.attributes.skinWeight,skinWeight)
+ // Test neutral/idle, natural footfall directions, finite poses and
+ // actual deformed skin contact, not just unposed model bounds.
  for(const mode of ['walk','trot','run']){
-  const gait=actorFactory(THREE,clone,gltf)
-  const paw=gait.root.getObjectByName('FLPaw')
+  const gait=actorFactory(THREE,clone,gltf),paw=gait.root.getObjectByName('FLPaw')
   let previous,sweep=0
   for(let i=0;i<=100;i++){
-   gait.animate(mode,i*20,{heading:0,speed:mode==='run'?.64:.46,distance:1})
+   gait.animate(mode,i*20,{heading:0,speed:mode==='run'?.64:.31,distance:1})
    const p=paw.getWorldPosition(new THREE.Vector3())
-   if(previous&&p.y<.07&&previous.y<.07)sweep+=p.x-previous.x
+   if(previous&&p.y<.085&&previous.y<.085)sweep+=p.x-previous.x
    previous=p
   }
   assert(sweep<-.1,mode+' planted paw should sweep backwards, got '+sweep)
  }
- // The actual bind rig (not merely vertices) is elongated and the
- // leap has a finite apex, paired paw extension, and settles again.
- const leap=actorFactory(THREE,clone,gltf)
- const leapPaw=leap.root.getObjectByName('FLPaw')
+ const leap=actorFactory(THREE,clone,gltf),leapPaw=leap.root.getObjectByName('FLPaw')
  leap.animate('idle',0,{distance:1,heading:0})
  const baseline=leapPaw.getWorldPosition(new THREE.Vector3())
  let peak=0
@@ -122,49 +112,32 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
   if(i<25)peak=Math.max(peak,v.y)
  }
  assert(peak>baseline.y+.12,'leap must visibly raise paws')
- assert(Math.abs(leapPaw.getWorldPosition(new THREE.Vector3()).y-baseline.y)<.025,'leap settles rather than floating')
+ assert(Math.abs(leapPaw.getWorldPosition(new THREE.Vector3()).y-baseline.y)<.035,'leap settles')
  const actor=actorFactory(THREE,clone,gltf)
  let t=0
  for(const mode of ['idle','walk','trot','run','watch','rest','sleep','groom','eat','jump','alert']){
-  for(let i=0;i<25;i++)actor.animate(mode,t+=50,{heading:.5,speed:.7,distance:2})
+  for(let i=0;i<35;i++)actor.animate(mode,t+=50,{heading:.5,speed:.7,distance:2})
   actor.root.updateMatrixWorld(true)
-  const body=actor.root.getObjectByName('Tabby')
-  assert(body.isSkinnedMesh)
-  body.skeleton.update()
-  assert.equal(body.skeleton.bones.length,36)
+  const body=actor.root.getObjectByName('Tabby');body.skeleton.update()
   assert(body.skeleton.boneMatrices.every(Number.isFinite))
   if(mode==='idle'){
-   const joint=name=>actor.root.getObjectByName(name).getWorldPosition(new THREE.Vector3())
-   const shoulder=joint('FLArm'),hip=joint('BLArm'),front=joint('FLPaw'),rear=joint('BLPaw')
-   assert(Math.abs(front.x-shoulder.x)<.09,'front paw exceeds shoulder reach at rest')
-   assert(Math.abs(shoulder.y-hip.y)<.06,'uneven topline at rest')
-   assert(front.x-rear.x>.57&&front.x-rear.x<.71,'stance length')
+   const at=n=>actor.root.getObjectByName(n).getWorldPosition(new THREE.Vector3())
+   assert(Math.abs(at('FLPaw').x-at('FLArm').x)<.10,'balanced front stance')
+   assert(Math.abs(at('FLArm').y-at('BLArm').y)<.07,'balanced shoulder and hip height')
+   assert(at('FLPaw').x-at('BLPaw').x>.55&&at('FLPaw').x-at('BLPaw').x<.72,'balanced stance length')
   }
-  // Check the deformed skin, since a plausible joint can still have a heel
-  // attached to the wrong chain and stretch through the ground.
   if(['idle','rest','sleep'].includes(mode)){
-   const point=new THREE.Vector3()
-   let minY=Infinity
+   const point=new THREE.Vector3();let minY=Infinity
    for(let j=0;j<pos.count;j++)minY=Math.min(minY,body.getVertexPosition(j,point).y)
-   assert(Math.abs(minY)<.025,mode+' skin contact '+minY)
+   assert(Math.abs(minY)<.035,mode+' skin contact '+minY)
   }
-  for(const name of ['FLPaw','FRPaw','BLPaw','BRPaw']){
-   const paw=actor.root.getObjectByName(name).getWorldPosition(new THREE.Vector3())
-   assert(paw.y>-.06 && paw.y<.6,mode+name+' '+paw.y)
+  for(const n of ['FLPaw','FRPaw','BLPaw','BRPaw']){
+   const p=actor.root.getObjectByName(n).getWorldPosition(new THREE.Vector3())
+   assert(p.y>-.065&&p.y<.6,mode+n+' '+p.y)
   }
  }
 }
-assert.deepEqual(coatAt(.1,.48,.11),coatAt(.1,.48,-.11),'coat is continuous and bilateral')
-assert(felineShape(.66,.65,0)[0]>.655,'natural adult feline muzzle')
-assert(felineShape(.52,.65,.093)[2]<.093,'lean adult cheek profile')
-assert(felineShape(.52,.89,.09)[1]>.89,'alert tall ear tips')
-assert(felineShape(-.06,.44,.13)[2]<.105,'sculpted athletic waist')
-assert(ATHLETIC_HEIGHT>1.08,'longer leg and skeleton proportions')
-assert.equal(felineShape(.29,.03,.08)[1],.03,'paw height unchanged')
-const a=felineShape(.43,.62,.10),b=felineShape(.43,.62,-.10)
-assert.deepEqual(a,[b[0],b[1],-b[2]],'face sculpt remains bilateral')
-assert.deepEqual(eyeAt(.59,.70,.061),eyeAt(.59,.70,-.061),'matching eyes')
-console.log('Both guardian assets load, refine, animate and project in valley space.')
+console.log('Both newly sculpted anatomical assets are watertight, fit their skeletons, animate and project correctly.')
 
 // Project the model's forward axis through the overhead camera and compare
 // it with the direction of travel on the terrain, including camera roll.

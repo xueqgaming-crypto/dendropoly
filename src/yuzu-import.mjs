@@ -3,9 +3,8 @@
 import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
-import {refineYuzu} from './yuzu-refine.mjs'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=stride16':'/yuzu.glb?v=stride16'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=anatomy20':'/yuzu.glb?v=anatomy20'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -35,7 +34,7 @@ function requestModel(){
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  refineYuzu(THREE,gltf.scene)
+  if(gltf.scene.userData.yuzuAnatomy!==1)throw Error("Expected the anatomical Yuzu model")
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
@@ -64,7 +63,6 @@ function auditGuardianAsset(model,clips,secondary){
 function makeActor(renderer){
  const model=clone(source.scene),root=new THREE.Group(),scene=new THREE.Scene(),bones={},layers=[]
  root.add(model);scene.add(root)
- const height=source.scene.userData.athleticHeight||1
  const mixer=new THREE.AnimationMixer(model)
  mixer.clipAction(source.animations[0]).play()
 
@@ -81,6 +79,13 @@ function makeActor(renderer){
   o.material=palette.get(n)
   if(n.startsWith('Silk'))layers.push(o)
  })
+ // Bind landmarks are authored by the sculpt, not overwritten by
+ // the dimensions of the previous cat. Keep the neutral fit for every pose.
+ const neutral={}
+ for(const [name,bone] of Object.entries(bones))neutral[name]=bone.position.clone()
+ const neutralWorld={}
+ root.updateMatrixWorld(true)
+ for(const [name,bone] of Object.entries(bones))neutralWorld[name]=bone.getWorldPosition(new THREE.Vector3())
  const key=new THREE.DirectionalLight(0xffeedb,2.05)
  key.position.set(3,6,4)
  const rimLight=new THREE.DirectionalLight(0xffdfac,.78)
@@ -95,7 +100,7 @@ function makeActor(renderer){
   layers.forEach((item,i)=>item.visible=i<level)
   if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
   const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
-  bones.Head.scale.set(1.008,.965,1.002)
+  bones.Head.scale.set(1,1,1)
   const moving=['walk','trot','run'].includes(mode)
   travel=ease(travel,moving)
   gallop=ease(gallop,mode==='run')
@@ -115,36 +120,37 @@ function makeActor(renderer){
   last=t
   mixer.setTime(t)
   const {sin,cos,PI}=Math,B=bones,run=mode==='run'
-  const settle=o.ground?Math.min(0,o.ground(.284,.079),o.ground(.284,-.079),o.ground(-.36,.078),o.ground(-.36,-.078)):0
-  // Stop the gait clock when all four pads have settled.
-  if(moving||travel>.012)phase+=dt*Math.min(3.7,Math.max(.48,(o.speed||.4)/(run?.64:.46)))*PI*2
+  const settle=o.ground?Math.min(0,...['FLPaw','FRPaw','BLPaw','BRPaw'].map(n=>o.ground(neutralWorld[n].x,neutralWorld[n].z))):0
+  // Speed-dependent footfall clock, stopped when the cat stops travelling.
+  if(moving||travel>.012)phase+=dt*Math.min(3.7,Math.max(.5,(o.speed||.3)/(run?.25:.31)))*PI*2
   const nod=sin(t*1.5),lick=sin(9*t),stride=sin(phase)*travel
-  // Extension and recovery alternate once per stride. Shoulders lead the hips.
   const extension=(1+cos(phase+.35))*.5*gallop
-  const length=.091+.024*extension
-  B.Pelvis.position.x=-.191-length
-  B.Lumbar.position.x=.159+length
-  B.Chest.position.x=.182+length
-  B.Pelvis.position.y=height*(131/314+.071*extension+(.006*cos(phase*2)*travel-.017*travel-.170*rest-.208*sleep-.019))+settle+.18*stomp
-  B.Pelvis.rotation.set(.02*stride,turn*.3,.38*rest+.027*stride-.245*extension+.12*(gallop-extension)+.09*stomp)
-  B.Lumbar.rotation.set(0,.055*stride,.125*rest+.022*stride-.25*(gallop-extension))
-  B.Chest.rotation.set(0,-.07*stride,-.40*rest-.075*sleep+.126*extension-.08*feed-.26*stretch-.13*stomp)
-  B.Neck.rotation.set(0,turn,-.262-.471*gallop-.49*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
-  B.Head.position.y=height*(.128+.024*rest+.024*gallop)
-  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,.158+.592*gallop-.12*rest-.14*sleep-.4*feed-.34*clean+.12*lick*clean+.028*nod)
-  B.Jaw.rotation.z=-.12*(feed+clean)*(.5+.5*lick)
-  B.Bell.rotation.x=.14*stride+.03*nod
-  // Solve shoulder and elbow in the sagittal plane with a flexed hock.
-  // The target follows the local ground under each paw.
-  // A slightly broader, stable four-paw stance; no change at ground height.
-  for(const side of ['L','R'])for(const front of ['F','B'])B[front+side+'Arm'].position.z=(side==='L'?1:-1)*(front==='F'?.079:.078)
+  const flex=gallop-extension
+  // Spine alternates compression and extension along the fitted vertebrae;
+  // the front and rear girdles follow their own rhythm.
+  B.Pelvis.position.copy(neutral.Pelvis)
+  B.Pelvis.position.x-=.019*extension
+  B.Pelvis.position.y+=settle-.005+.040*extension-.014*flex+.006*cos(phase*2)*travel-.150*rest-.200*sleep+.19*stomp
+  B.Lumbar.position.copy(neutral.Lumbar);B.Lumbar.position.x+=.013*extension
+  B.Chest.position.copy(neutral.Chest);B.Chest.position.x+=.016*extension
+  B.Pelvis.rotation.set(.012*stride,turn*.25,.30*rest+.026*stride-.17*extension+.12*flex+.095*stomp)
+  B.Lumbar.rotation.set(0,.04*stride,.10*rest+.023*stride-.20*flex)
+  B.Chest.rotation.set(0,-.05*stride,-.35*rest-.06*sleep+.12*extension-.08*feed-.22*stretch-.12*stomp)
+  B.Neck.rotation.set(0,turn,-.16*gallop-.44*feed-.20*clean+.025*nod-.30*sleep-.29*stretch+(mode==='alert'?.08:0))
+  B.Head.position.copy(neutral.Head);B.Head.position.y+=.018*gallop+.019*rest
+  B.Head.rotation.set(.035*sin(t*.97)+.22*clean,.085*sin(.82*t)+.17*clean+turn,.24*gallop-.08*rest-.12*sleep-.40*feed-.30*clean+.12*lick*clean+.018*nod)
+  B.Jaw.rotation.z=-.10*(feed+clean)*(.5+.5*lick)
+  B.Bell.rotation.x=.09*stride+.02*nod
+  // Four independent digitigrade chains use the real authored limb lengths.
+  // Targets stay anchored to the local terrain, so the cat is not skating.
+  for(const side of ['L','R'])for(const front of ['F','B'])B[front+side+'Arm'].position.copy(neutral[front+side+'Arm'])
   root.updateMatrixWorld(true)
   const inv=new THREE.Matrix4().copy(root.matrixWorld).invert()
   for(const side of ['L','R']){
    const sign=side==='L'?1:-1
    B['Ear'+side].rotation.x=sign*(.04*nod+.31*Math.pow(Math.max(0,sin(3*t+sign)),18)+.3*sleep)
    const eye=B['Eye'+side]
-   eye.scale.set(1,1.09*(1-.97*Math.max(sleep,guardianBlink(t))),1.11)
+   eye.scale.set(1,1-.97*Math.max(sleep,guardianBlink(t)),1)
    eye.rotation.y=0
    for(const front of [false,true]){
     const id=(front?'F':'B')+side
@@ -152,19 +158,19 @@ function makeActor(renderer){
     // Lift on the forward swing. The planted paw sweeps back relative to the torso.
     // At speed the forelegs reach, the rear legs load and drive, and
     // the spine alternates extension/recovery between the paired contacts.
-    const reach=(run?.93:.37)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
-    const flight=front?.025*extension:.143*extension
+    const reach=(run?.245:.105)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
+    const flight=(front?.018:.081)*extension
     const curl=front&&sign===1?clean:0
     const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
     const joint=arm.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
     const parent=new THREE.Matrix4().multiplyMatrices(inv,arm.parent.matrixWorld).elements
     const base=Math.atan2(parent[1],parent[0])
-    const ankle=(front?-.46:.64)*lift+(front?.04:1.01)*rest+(front?.32:.94)*sleep
+    const ankle=(front?-.34:.56)*lift+(front?.06:.91)*rest+(front?.31:.82)*sleep
     const lower=paw.position.clone().applyAxisAngle(new THREE.Vector3(0,0,1),ankle).add(hock.position)
     const l1=shin.position.length(),l2=lower.length()
-    const targetX=(front?.158+length:-.237-length)+reach*(front?.35:.32)+(front?.12:.101)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch+(front?.19:-.13)*stomp
-    const ground=o.ground?.(targetX,sign*(front?.079:.078))||0
-    const dx=targetX-joint.x,dy=height*(front?.052:.041)+ground+flight+.096*lift+.34*curl+(front?.185:.22)*stomp-joint.y
+    const targetX=neutralWorld[id+"Paw"].x+reach+(front?.075:.095)*sleep+(front?-.025:.067)*rest+.15*curl+(front?.14:0)*stretch+(front?.17:-.10)*stomp
+    const ground=o.ground?.(targetX,neutralWorld[id+"Paw"].z)||0
+    const dx=targetX-joint.x,dy=neutralWorld[id+"Paw"].y+ground+flight+.095*lift+.30*curl+(front?.19:.23)*stomp-joint.y
     const reach2=dx*dx+dy*dy
     const bend=(front?1:-1)*Math.acos(THREE.MathUtils.clamp((reach2-l1*l1-l2*l2)/(2*l1*l2),-.994,.9999))
     const upper=Math.atan2(dy,dx)-Math.atan2(l2*sin(bend),l1+l2*cos(bend))
@@ -174,12 +180,14 @@ function makeActor(renderer){
     paw.rotation.z=-base-arm.rotation.z-shin.rotation.z-ankle-.24*lift+(front?.18:-.8)*extension
    }
   }
-  const uncurl=[.34,.28,.55,.53,.39,.54,.57,.46,.39]
+  // Tail is naturally extended at speed, gently raised with a soft
+  // terminal curve at rest; the neutral mesh has real progressive taper.
   for(let i=0;i<9;i++){
-   const curled=[.72,.26,.38,.36,.32,.27,.22,.18,.14]
-   B['Fan'+i].rotation.y=.061*sin(t*1.52-i*.42)+.04*stride+.20*rest+curled[i]*sleep
-   B['Fan'+i].rotation.x=i===0?.30+.055*nod:0
-   B['Fan'+i].rotation.z=.028*sin(t*2-i*.45)+uncurl[i]*(Math.max(gallop*1.06,stomp*.9)+sleep*.84+rest*.68+.14*(1-Math.max(gallop,rest,sleep,stomp)))-(i===0?.23:i===1?.09:0)*(1-Math.max(gallop,rest,sleep))
+   const b=B['Fan'+i]
+   const alert=1-Math.max(gallop,rest,sleep,stomp)
+   b.rotation.y=.035*sin(t*2.1-i*.43)+.026*stride+(.17+.022*i)*sleep+.07*rest
+   b.rotation.x=i===0?.035*nod:0
+   b.rotation.z=.025*sin(t*2-i*.39)-alert*(i===0?.32:i<3?.06:i<6?.14:.20)+(i===0?-.28*rest+.20*sleep:0)
   }
   guardianTelemetry.pose=mode
  }
