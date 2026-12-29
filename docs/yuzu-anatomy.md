@@ -86,3 +86,14 @@ python art/polish_raja_fit.py /tmp/raja-standard.glb /tmp/raja-polished.glb
 python art/polish_raja_fit.py /tmp/raja-ultra.glb /tmp/raja-polished-ultra.glb
 ```
 Then compress these final assets and render the compatibility atlas as above.
+
+## Smaller eyes and ears
+A targeted final photo-mesh pass reduces both corneal surfaces by 20% in
+width and height, gently fits the surrounding orbital skin, and reduces
+the exposed ear height by 28% and ear width by 14%. The rest of the body,
+all joints, paint, photo UVs, and gait remain unchanged. Apply after the
+proportion polish:
+```sh
+python art/resize_raja_features.py /tmp/raja-polished.glb /tmp/raja-final.glb
+python art/resize_raja_features.py /tmp/raja-polished-ultra.glb /tmp/raja-final-ultra.glb
+```

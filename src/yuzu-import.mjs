@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-photo23':'/yuzu.glb?v=raja-photo23'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-photo24':'/yuzu.glb?v=raja-photo24'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -34,11 +34,11 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
- loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),new THREE.TextureLoader().loadAsync('/yuzu-coat.webp?v=raja-photo23')]).then(([gltf,photo])=>{
+ loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),new THREE.TextureLoader().loadAsync('/yuzu-coat.webp?v=raja-photo24')]).then(([gltf,photo])=>{
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  if(gltf.scene.userData.yuzuAnatomy!==4)throw Error("Expected the anatomical Yuzu model")
+  if(gltf.scene.userData.yuzuAnatomy!==5)throw Error("Expected the anatomical Yuzu model")
   photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.needsUpdate=true;gltf.photoTexture=photo
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})

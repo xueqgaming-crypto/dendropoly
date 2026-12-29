@@ -1,5 +1,5 @@
 const catImage=new Image()
-catImage.src='/miso?v=raja-photo23'
+catImage.src='/miso?v=raja-photo24'
 // Compatibility atlas rendered from Raja’s actual current 3D rig.
 const yuzuSkins=[]
 function yuzuSkin(frame){
