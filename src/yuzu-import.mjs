@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-real21':'/yuzu.glb?v=raja-real21'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-photo22':'/yuzu.glb?v=raja-photo22'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -15,12 +15,12 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
  if(eye>.5){
   vec3 glancing=normalize(vec3(-.31,.76,-.56));
   float wet=pow(max(0.,dot(n,normalize(v+glancing))),44.);
-  return color*.97+vec3(.55,.63,.60)*wet*.19;
+  return color*.97+vec3(.55,.63,.60)*wet*.08;
  }
  vec3 light=normalize(vec3(-.45,.74,-.48));
  float d=dot(n,light);
  // Soft sky fill, diffuse sun and a grazing highlight on the coat.
- float shade=.38+.24*(n.y*.5+.5)+.63*max(0.,d);
+ float shade=.53+.20*(n.y*.5+.5)+.44*max(0.,d);
  float glint=pow(max(0.,dot(n,normalize(v+light))),23.)*.018;
  vec3 hue=mix(vec3(1.035,1.0,.95),vec3(.80,.88,1.),storm*.55);
  float rim=.11*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
@@ -34,11 +34,12 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
- loading=new GLTFLoader().loadAsync(MODEL_URL).then(gltf=>{
+ loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),new THREE.TextureLoader().loadAsync('/yuzu-coat.webp?v=raja-photo22')]).then(([gltf,photo])=>{
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  if(gltf.scene.userData.yuzuAnatomy!==2)throw Error("Expected the anatomical Yuzu model")
+  if(gltf.scene.userData.yuzuAnatomy!==3)throw Error("Expected the anatomical Yuzu model")
+  photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.needsUpdate=true;gltf.photoTexture=photo
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
@@ -110,15 +111,30 @@ function rajaTexture(){
  }
  return rajaFurTexture
 }
-function rajaFurMaterial(material){
+// Continuous blend of the calibrated photo profile and frontal portrait.
+// Rest-space normals prevent the projected photograph from sliding when
+// Yuzu walks, grooms or turns; the silhouette and every limb remain 3D.
+const rajaPhotoGLSL=`
+vec2 rajaPhotoWeights(vec3 p,vec3 rn){
+ float head=smoothstep(.18,.37,p.x)*smoothstep(.325,.46,p.y);
+ float front=head*smoothstep(-.06,.70,rn.x);
+ float side=smoothstep(.06,.45,abs(rn.z));
+ return vec2(front,clamp(.35+.65*max(side,front),0.,1.));
+}
+`
+function rajaFurMaterial(material,photo){
+ if(photo)material.map=photo
  material.onBeforeCompile=shader=>{
   shader.uniforms.rajaFiber={value:rajaTexture()}
-  shader.vertexShader='varying vec3 rajaRest;\n'+shader.vertexShader
-  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrajaRest=position;')
-  shader.fragmentShader='varying vec3 rajaRest; uniform sampler2D rajaFiber;\n'+rajaFurGLSL+shader.fragmentShader
-  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat rajaStrand=rajaHair(rajaFiber,rajaRest); diffuseColor.rgb*=pow(mix(.85,1.17,rajaStrand),2.2);')
+  shader.vertexShader='varying vec3 rajaRest; varying vec3 rajaRestNormal; varying vec2 rajaFrontUV; attribute vec2 photoFront;\n'+shader.vertexShader
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrajaRest=position; rajaRestNormal=normal; rajaFrontUV=photoFront;')
+  shader.fragmentShader='varying vec3 rajaRest; varying vec3 rajaRestNormal; varying vec2 rajaFrontUV; uniform sampler2D rajaFiber;\n'+rajaFurGLSL+rajaPhotoGLSL+shader.fragmentShader
+  if(photo){
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','')
+   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec2 pw=rajaPhotoWeights(rajaRest,normalize(rajaRestNormal)); vec4 ps=texture2D(map,vMapUv),pf=texture2D(map,rajaFrontUV); float sw=(1.-pw.x)*ps.a,fw=pw.x*pf.a; vec3 fitted=(ps.rgb*sw+pf.rgb*fw)/max(.0001,sw+fw); diffuseColor.rgb=mix(diffuseColor.rgb,fitted,pw.y*(sw+fw));')
+  }else shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat rajaStrand=rajaHair(rajaFiber,rajaRest); diffuseColor.rgb*=pow(mix(.90,1.10,rajaStrand),2.2);')
  }
- material.customProgramCacheKey=()=> 'raja-short-agouti-fur-v1'
+ material.customProgramCacheKey=()=>photo?'raja-photo-albedo-v1':'raja-baked-photo-v1'
  return material
 }
 function makeActor(renderer){
@@ -133,11 +149,14 @@ function makeActor(renderer){
   if(!o.isMesh)return
   const n=o.material.name
   if(!palette.has(n)){
-   const material=n==='Amber'?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.24,clearcoat:.45,clearcoatRoughness:.13,metalness:0,side:THREE.DoubleSide}):
+   const material=n==='Amber'?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.24,clearcoat:.24,clearcoatRoughness:.19,metalness:0,side:THREE.DoubleSide}):
     new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0,side:THREE.DoubleSide})
-   if(n==='Tabby')rajaFurMaterial(material)
+   if(n==='Tabby')rajaFurMaterial(material,source.photoTexture)
+   if(n==='Amber'&&source.photoTexture){material.map=source.photoTexture;material.vertexColors=false}
+   material.userData.photoMaterial=!!source.photoTexture&&(n==='Tabby'||n==='Amber')
    material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':n==='Tabby'?'fur':'detail';palette.set(n,material)
   }
+  if(n==='Tabby'&&o.geometry.attributes.uv1)o.geometry.setAttribute('photoFront',o.geometry.attributes.uv1)
   o.material=palette.get(n)
   if(n.startsWith('Silk'))layers.push(o)
  })
@@ -276,14 +295,14 @@ function nativeSurface(gl){
   gl.attachShader(pr,shader);gl.deleteShader(shader)
  }
  compile(gl.VERTEX_SHADER,`precision highp float;
- varying mediump vec3 restPoint;
+ varying mediump vec3 restPoint,restNormal;
  attribute vec3 point,normal;attribute vec2 coord,normalCoord;attribute vec4 joints,weights,vertexPigment;
  uniform mat4 world,bind,unbind;uniform sampler2D bones;
  uniform float boneCount,skinned;uniform vec4 view;uniform float aspect,hasVertexPigment;
  varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  mat4 bone(float j){float y=(j+.5)/boneCount;return mat4(texture2D(bones,vec2(.125,y)),texture2D(bones,vec2(.375,y)),texture2D(bones,vec2(.625,y)),texture2D(bones,vec2(.875,y)));}
  void main(){
-  restPoint=point;vec4 p=vec4(point,1.),n=vec4(normal,0.);
+  restPoint=point;restNormal=normal;vec4 p=vec4(point,1.),n=vec4(normal,0.);
   if(skinned>.5){mat4 s=unbind*(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*bind;p=s*p;n=s*n;}
   vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;nuv=normalCoord;pigment=mix(vec4(1.),vertexPigment,hasVertexPigment);
   v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
@@ -292,15 +311,23 @@ function nativeSurface(gl){
  }`)
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap,aoMap,roughMap,detailMap;uniform float hasAO,hasRough,aoStrength,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV,aoUV,roughUV;uniform vec4 tint;
- uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
- varying mediump vec3 N,V;varying mediump vec3 restPoint;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
+ uniform float cutoff,hasNormal,storm,roughness,eyeDetail,photoFinish;uniform vec2 normalScale;
+ varying mediump vec3 N,V;varying mediump vec3 restPoint,restNormal;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  ${guardianLightingGLSL}
  ${rajaFurGLSL}
+ ${rajaPhotoGLSL}
  void main(){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
   // glTF COLOR_0 is linear RGB, while the sampled coat and tint are sRGB.
-  c.rgb*=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));c.a*=pigment.a;
-  if(furFinish>.5)c.rgb*=mix(.85,1.17,rajaHair(detailMap,restPoint));
+  vec3 base=pow(max(pigment.rgb,vec3(0.)),vec3(1./2.2));
+  if(photoFinish>.5&&photoFinish<1.5){
+   vec2 pw=rajaPhotoWeights(restPoint,normalize(restNormal));
+   vec4 pf=texture2D(coat,nuv);float sw=(1.-pw.x)*c.a,fw=pw.x*pf.a;vec3 fitted=(c.rgb*sw+pf.rgb*fw)/max(.0001,sw+fw);c.rgb=mix(base,fitted,pw.y*(sw+fw));c.a=tint.a;
+  }else if(photoFinish<.5){
+   c.rgb*=base;
+   if(furFinish>.5)c.rgb*=mix(.90,1.10,rajaHair(detailMap,restPoint));
+  }
+  c.a*=pigment.a;
   float coverageAlpha=1.;
   if(softCard>.5){
    float width=${derivatives?'clamp(fwidth(c.a)*1.15,.045,.19)':'0.055'};
@@ -337,7 +364,7 @@ function nativeSurface(gl){
  }`)
  const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','aoMap','hasAO','aoStrength','aoUV','roughMap','hasRough','roughUV','detailMap','furFinish','softCard','coverageEnabled'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','aoMap','hasAO','aoStrength','aoUV','roughMap','hasRough','roughUV','detailMap','photoFinish','furFinish','softCard','coverageEnabled'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -435,10 +462,11 @@ function nativeSurface(gl){
      // Match Three's authored COLOR_0 and TEXCOORD_n semantics in both views.
      gl.uniform1f(loc.hasVertexPigment,g.hasColor&&m.vertexColors?1:0)
      gl.uniform1f(loc.furFinish,m.userData?.yuzuRole==='fur'?1:0)
+     gl.uniform1f(loc.photoFinish,m.userData.photoMaterial?(m.userData.yuzuRole==='eye'?2:1):0)
      const card=!!m.userData?.yuzuSoftCard;gl.uniform1f(loc.softCard,card?1:0);gl.uniform1f(loc.coverageEnabled,coverage?1:0)
      if(card&&coverage)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
      gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.map?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
-     gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.normalMap?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(6,2,gl.FLOAT,false,0,0)
+     gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.userData.photoMaterial&&m.userData.yuzuRole==='fur'?1:m.normalMap?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(6,2,gl.FLOAT,false,0,0)
      // The two former projection samplers now carry authored AO and roughness.
      // Only sample if their UV channel is the active coat channel.
      const channel=m.map?.channel||0,ao=m.aoMap&&(m.aoMap.channel||0)===channel?m.aoMap:null,rough=m.roughnessMap&&(m.roughnessMap.channel||0)===channel?m.roughnessMap:null

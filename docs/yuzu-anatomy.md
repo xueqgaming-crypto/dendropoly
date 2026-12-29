@@ -40,3 +40,34 @@ The 2D compatibility fallback is also rendered from the exact current rig:
 node art/render_raja_fallback.mjs /tmp/raja-atlas
 python art/render_raja_fallback.py /tmp/raja-atlas
 ```
+
+## Photo-fit revision
+The synthetic coat is replaced by a photo-derived albedo. The generated
+photographic reference, `art/raja-photo-reference.png`, is based specifically
+on the owner's Raja photographs referenced above, with no harness or props.
+It is a new reference reconstruction, not an original photograph or a
+photogrammetric scan. The body and tail dimensions were refitted to the
+standing profile; separate landmark-calibrated side and frontal UVs blend
+according to the undeformed normal. Eye crops are projected on the independent
+blinking eye meshes, while the underlying face is inpainted. The live game
+fetches only the compact (2048 × 1024) WebP atlas. The 36-joint skeleton and
+ground-aware gait still operate on the full 3D mesh.
+
+To reconstruct:
+```sh
+python art/raja_anatomy.py .0065 /tmp/raja-neutral.glb
+python art/bake_raja_photo.py /tmp/raja-neutral.glb /tmp/raja-standard.glb src/models/yuzu-coat.webp
+gzip -n -7 -c /tmp/raja-standard.glb > src/models/yuzu.glb.gz
+python art/raja_anatomy.py .0048 /tmp/raja-neutral-ultra.glb
+python art/bake_raja_photo.py /tmp/raja-neutral-ultra.glb /tmp/raja-ultra.glb src/models/yuzu-coat.webp
+gzip -n -7 -c /tmp/raja-ultra.glb > /tmp/raja-ultra.gz
+python - <<'PY'
+from pathlib import Path
+data = Path('/tmp/raja-ultra.gz').read_bytes()
+mid=(len(data)+1)//2
+Path('src/models/yuzu-ultra.gz.aa').write_bytes(data[:mid])
+Path('src/models/yuzu-ultra.gz.ab').write_bytes(data[mid:])
+PY
+node art/render_raja_fallback.mjs /tmp/raja-atlas
+python art/render_raja_fallback.py /tmp/raja-atlas
+```

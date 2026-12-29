@@ -25,7 +25,7 @@ for(let frame=0;frame<schedule.length;frame++){
   for(let i=0;i<p.count;i++){mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);a.set(point.toArray(),i*3)}
   const tmp=new THREE.BufferGeometry();tmp.setAttribute('position',new THREE.BufferAttribute(a,3));tmp.setIndex(g.index);tmp.computeVertexNormals()
   const norm=tmp.attributes.normal
-  for(let i=0;i<p.count;i++)verts.push(a[3*i],a[3*i+1],a[3*i+2],norm.getX(i),norm.getY(i),norm.getZ(i),attr.color.getX(i),attr.color.getY(i),attr.color.getZ(i),mesh.name==='Amber'?1:mesh.name==='Whiskers'?2:0,p.getX(i),p.getY(i),p.getZ(i))
+  for(let i=0;i<p.count;i++)verts.push(a[3*i],a[3*i+1],a[3*i+2],norm.getX(i),norm.getY(i),norm.getZ(i),attr.color.getX(i),attr.color.getY(i),attr.color.getZ(i),mesh.name==='Amber'?1:mesh.name==='Whiskers'?2:0,p.getX(i),p.getY(i),p.getZ(i),attr.normal.getX(i),attr.normal.getY(i),attr.normal.getZ(i),attr.uv.getX(i),attr.uv.getY(i),attr.uv1.getX(i),attr.uv1.getY(i))
   for(const idx of g.index.array)inds.push(idx+offset)
   offset+=p.count
  })

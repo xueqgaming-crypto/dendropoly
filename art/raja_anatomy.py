@@ -49,9 +49,9 @@ def taper_segment(a,b,r0,r1,k=.008):
 # toward the lumbar spine and the sternum is noticeably deep.
 loft([(-.431,.445,0,.006,.012),(-.410,.442,0,.046,.067),
  (-.365,.443,0,.108,.098),(-.300,.443,0,.116,.107),
- (-.235,.465,0,.092,.081),(-.160,.474,0,.081,.067),
- (-.080,.471,0,.085,.064),(0,.456,0,.102,.081),
- (.10,.443,0,.127,.100),(.19,.439,0,.139,.103),
+ (-.235,.445,0,.115,.093),(-.160,.439,0,.124,.082),
+ (-.080,.435,0,.126,.079),(0,.432,0,.130,.092),
+ (.10,.433,0,.140,.105),(.19,.439,0,.139,.103),
  (.252,.444,0,.134,.100),(.301,.458,0,.107,.070),
  (.342,.482,0,.063,.048),(.367,.496,0,.010,.015)],k=.021)
 # Shorter, strong feline neck with a visible shoulder-to-poll transition.
@@ -71,9 +71,9 @@ for s in (-1,1):
  ell(.477,.637,s*.072,.047,.044,.028,.013,-.06)
  # Broad Savannah ears with rounded tips and a genuinely cupped pinna.
  loft([(.685,.415,s*.051,.031,.045),(.710,.410,s*.064,.031,.048),
-       (.754,.407,s*.071,.024,.041),(.790,.408,s*.077,.019,.030),
-       (.825,.412,s*.081,.013,.018),(.838,.413,s*.081,.006,.010),(.842,.414,s*.081,.002,.003)],axis='y',k=.013)
- cut=(np.sqrt(((X-.435)/.032)**2+((Y-.761)/.064)**2+((Z-s*.073)/.032)**2)-1)*.025
+       (.754,.407,s*.078,.024,.041),(.790,.408,s*.089,.019,.030),
+       (.825,.412,s*.099,.013,.018),(.838,.413,s*.101,.006,.010),(.842,.414,s*.101,.002,.003)],axis='y',k=.013)
+ cut=(np.sqrt(((X-.435)/.032)**2+((Y-.761)/.064)**2+((Z-s*(.065+.28*(Y-.71)))/.032)**2)-1)*.025
  D=np.maximum(D,-cut)
  # Genuine shallow orbital recess: a rounded eye sits beneath its rim
  # rather than riding on the outer cheek. Align with the fitted eye axis.
@@ -107,8 +107,8 @@ for s in (-1,1):
    ell(px+.025-.007*abs(j),.020,s*.081+j*.017,.019,.017,.012,.004)
 # Long, natural tapering tail. It is built in neutral extension and posed
 # by a nine-segment skeletal chain, so no hooked geometry is baked in.
-tail=np.array([[-.399,.486,0],[-.468,.499,0],[-.535,.515,0],[-.606,.537,0],
- [-.677,.553,0],[-.747,.557,0],[-.813,.554,0],[-.875,.548,0],[-.931,.542,0]])
+tail=np.array([[-.399,.486,0],[-.458,.469,0],[-.519,.445,0],[-.580,.420,0],
+ [-.643,.405,0],[-.704,.399,0],[-.764,.398,0],[-.820,.398,0],[-.868,.399,0]])
 radius=np.array([.037,.034,.031,.028,.025,.021,.018,.015,.007])
 for i in range(8):taper_segment(tail[i],tail[i+1],radius[i],radius[i+1],.006)
 # Reconstruct the single outer surface.
@@ -214,10 +214,10 @@ earback=smooth(.704,.75,y)*(1-smooth(.385,.408,x))
 warm=blend(warm,[99,77,58],earback*.62)
 inner=smooth(.706,.730,y)*smooth(.392,.412,x)*smooth(.030,.048,a)*(1-smooth(.102,.126,a))
 warm=blend(warm,[173,135,112],inner*.93)
-tailMask=(1-smooth(-.449,-.403,x))*smooth(.410,.465,y)
+tailMask=1-smooth(-.449,-.403,x)
 ring=smooth(.43,.76,.5+.5*np.cos((x+.007*np.sin(y*120))*2*np.pi/.086))
 warm=blend(warm,[40,30,23],tailMask*ring*.94)
-warm=blend(warm,[30,25,22],1-smooth(-.912,-.85,x))
+warm=blend(warm,[30,25,22],1-smooth(-.864,-.817,x))
 # Rig fitted to the new sculpt. All joints have authored neutral transforms.
 bones=[];nodes=[];W=[]
 def joint(name,at,parent=None,w=0):
@@ -252,7 +252,7 @@ for side,s in [('L',1),('R',-1)]:
   p=ch if front else pel
   for label,at,wt in zip(['Arm','Shin','Hock','Paw'],chain,[1-j,j-k,k-t,t]):
    p=joint(prefix+label,at,p,m*sat(wt))
-tw=(1-smooth(-.449,-.403,x))*smooth(.395,.465,y)
+tw=1-smooth(-.449,-.403,x)
 takeover(tw)
 ds=np.linalg.norm(v[:,None,:]-tail[None,:,:],axis=2)
 ww=np.exp(-((ds-ds.min(1,keepdims=True))/.055)**2);ww/=ww.sum(1,keepdims=True)
