@@ -32,7 +32,7 @@ import {gunzipSync} from 'node:zlib'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import * as THREE from 'three-yuzu'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
-import {refineYuzu,coatAt,eyeAt} from './src/yuzu-refine.mjs'
+import {refineYuzu,coatAt,eyeAt,felineShape} from './src/yuzu-refine.mjs'
 const actorCode=model.slice(model.indexOf('function guardianAnimationHz'),model.indexOf('// Direct valley pass'))
 const actorFactory=new Function('THREE','clone','source',actorCode.replace('export ','')+'\nreturn makeActor(null)')
 const mapCode=model.slice(model.indexOf('function mapGeometry('),model.indexOf('function prepareMapActor('))
@@ -72,6 +72,7 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  // Exercise the exact shared, one-time production mesh refinement.
  const originalPositions=pos.array.slice(),originalIndices=catBody.geometry.index.array.slice()
  const originalWeights=catBody.geometry.attributes.skinWeight.array.slice()
+ const originalWhiskerCount=gltf.scene.getObjectByName('Whiskers').geometry.attributes.position.count
  refineYuzu(THREE,gltf.scene)
  assert(catBody.geometry.userData.yuzuRefined)
  assert.deepEqual(catBody.geometry.index.array,originalIndices,'topology must not change')
@@ -85,6 +86,14 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  for(let i=0;i<pos.count;i++)assert(reflected.has(pt(pos,i,-1)),'refined silhouette must stay bilateral')
  const ep=gltf.scene.getObjectByName('Amber').geometry.attributes.color
  assert(ep.array.some(n=>n<.1)&&ep.array.some(n=>n>.8),'authored iris, pupil and catchlights')
+ const whiskers=gltf.scene.getObjectByName('Whiskers').geometry
+ assert(whiskers.attributes.position.count<originalWhiskerCount,'round whiskers cost fewer vertices')
+ const edges=new Map()
+ for(let i=0;i<whiskers.index.count;i+=3)for(let j=0;j<3;j++){
+  const a=whiskers.index.array[i+j],b=whiskers.index.array[i+(j+1)%3],key=Math.min(a,b)+':'+Math.max(a,b)
+  edges.set(key,(edges.get(key)||0)+1)
+ }
+ assert([...edges.values()].every(n=>n===2),'every tapered whisker is closed')
  const done=pos.array.slice()
  refineYuzu(THREE,gltf.scene)
  assert.deepEqual(pos.array,done,'refinement applies once only')
@@ -132,6 +141,12 @@ for(const parts of [['yuzu.glb.gz'],['yuzu-ultra.gz.aa','yuzu-ultra.gz.ab']]){
  }
 }
 assert.deepEqual(coatAt(.1,.48,.11),coatAt(.1,.48,-.11),'coat is continuous and bilateral')
+assert(felineShape(.66,.65,0)[0]<.65,'compact feline muzzle')
+assert(felineShape(.52,.65,.093)[2]>.098,'rounded cheeks')
+assert(felineShape(.52,.89,.09)[1]<.876,'softened ear tips')
+assert.equal(felineShape(.29,.03,.08)[1],.03,'paw height unchanged')
+const a=felineShape(.43,.62,.10),b=felineShape(.43,.62,-.10)
+assert.deepEqual(a,[b[0],b[1],-b[2]],'face sculpt remains bilateral')
 assert.deepEqual(eyeAt(.59,.70,.061),eyeAt(.59,.70,-.061),'matching eyes')
 console.log('Both guardian assets load, refine, animate and project in valley space.')
 

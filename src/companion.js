@@ -1,6 +1,6 @@
 // One shared rig serves the valley, overhead camera and field guide.
 let companionRig=null
-import('/yuzu-engine.js?v=proportions17').then(module=>{
+import('/yuzu-engine.js?v=proportions18').then(module=>{
  companionRig=module
  module.preload()
 }).catch(error=>console.warn('Yuzu rig unavailable',error.message))
