@@ -38,24 +38,23 @@ const fieldCrew=[
  ['Natsuki Saegusa','Conservation Researcher',.98,['den','pool'],'Join my survey! I revisit the same sites each season. A single quiet morning might just mean the animals are hiding.'],
  ['Daichi Enomoto','Environmental Educator',1.02,['mill','lab'],'Feel that sunshine? In the Sun, atomic fusion combines hydrogen nuclei into helium. A little of their mass becomes energy, and some of it reaches our leaves as light.']
 ]
-const arrival=[0,3,1,2,4,5,6,7], workplaces=new Set(['home','lab','sun','mill','tower','port','relay','ark','cloud','nexus','barracks'])
-function intact(t,p){return t.id===p.id&&!t.stripped&&!t.ash}
-function residentCount(w,p){
- if(!w||!p)return 0
- return Math.min(8,2*Object.values(w.tiles).filter(t=>intact(t,p)&&workplaces.has(t.kind)).length)
-}
 function crewCards(){
  return arrival.slice(0,residentCount(S.w,P)).map(j=>btn('Talk · '+fieldCrew[j][0],'talkCrew',j)).join('')
 }
 let civilianHits=[],team=[],district='',stops=[],lastVisit=0,chatTimer
 function talkCivilian(j){
  const [name,role,,,line]=fieldCrew[j],a=team.find(a=>a.j===j)
- if(!a)return
- a.pause=7;a.velocity=0
+ const offer=laserOffer(S.w,P)
+ if(!a&&!(j===0&&offer))return
+ if(a){a.pause=7;a.velocity=0}
+ if(document.pointerLockElement)releasePointer()
  let card=document.getElementById('fieldChat')||document.createElement('div')
  card.id='fieldChat'
  card.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);width:min(410px,90vw);box-sizing:border-box;background:#142f2af5;color:#fff6dc;border:1px solid #ddb97a;padding:15px;border-radius:14px;box-shadow:0 8px 32px #0005;z-index:9998;font:15px/1.45 system-ui'
- card.innerHTML='<button aria-label="Close" style="float:right;width:auto">×</button><canvas style="position:static;float:left;width:74px;height:154px;margin-right:10px" width="148" height="308"></canvas><b>'+name+'</b><br><small style="color:#edd69f">'+role+'</small><div style="margin-top:7px">'+line+'</div>'
+ card.innerHTML='<button aria-label="Close" style="float:right;width:auto">×</button><canvas style="position:static;float:left;width:74px;height:154px;margin-right:10px" width="148" height="308"></canvas><b>'+name+'</b><br><small style="color:#edd69f">'+role+'</small><div style="margin-top:7px">'+(offer&&!offer.remaining?
+  'I can tune your harvest laser to deal '+(offer.level+1)+' damage per hit.'+
+  btn('Upgrade laser · Level '+offer.level,'laserUpgrade',offer.level,'main'):
+  line+(offer?'<p>Defenses until next upgrade · '+offer.remaining+'</p>':''))+'</div>'
  document.body.append(card)
  let g=card.querySelector('canvas').getContext('2d')
  if(crewSheet.naturalWidth)drawPortrait(g,j)
@@ -178,6 +177,10 @@ function village(g,map,now){
  if(!crewSheet.naturalWidth)break
  g.save();g.translate(p[0],p[1]);disk(g,0,0,size*.16,'#21181247',size*.032)
  paintCrew(g,a,size,now*.001)
+ if(a.j===0&&laserOffer(S.w,P)?.remaining===0){
+  g.translate(0,-size-12);disk(g,0,0,10,'#143b3bd9')
+  g.fillStyle='#ffe19e';g.font='bold 16px system-ui';g.textAlign='center';g.fillText('↑',0,5)
+ }
  g.restore()
  civilianHits.push({j:a.j,x:p[0],y:p[1]-size*.5,w:Math.max(11,size*.19),r:Math.max(15,size*.5)})
  }

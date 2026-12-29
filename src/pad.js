@@ -362,7 +362,8 @@ function operateBeam(kind,now){
  let point=P.mode==='map'?mapBeamPoint():kind==='harvest'?harvestSurfaceRay():beamRay(true,false)
  if(kind==='harvest'){
   let target=P.mode==='map'?(mapPointerMode&&mapPointer&&!mapPointer.hidden&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas?termiteHit(mapPointerX,mapPointerY):null):termiteHit(W/2,H/2);
-  if(target){clearCut();stewardshipBeam={kind,point:target,at:now};if(!busy&&now>=beamNext){beamNext=now+500;send('termiteLaser',{i:target.j,owner:target.owner,swarm:target.swarm,beam:'harvest'})}return}
+  if(target){fireTermite(target,now);return}
+  if(now<combatGrace){clearCut();return}
  }
  if(queuedDemolition)return
  if(kind==='harvest'&&P.mode==='map'&&mapPointerMode&&mapPointer&&!mapPointer.hidden&&document.elementFromPoint(mapPointerX,mapPointerY)===canvas){
@@ -517,7 +518,7 @@ function drawBalanceSense(g,now){
  if(P.mode==='map')left=Math.max(14,((W>740?W-245:W)-width)/2)
  let xx=left+width/2,main=senseChannels.findIndex(c=>c[0]===o?.kind)
  g.save();g.globalAlpha=1;g.textAlign='center';g.lineWidth=1
- g.fillStyle='#0b211cbb';g.beginPath();g.roundRect(left-8,yy-23,width+16,53,12);g.fill()
+ g.fillStyle='#0b211c80';g.beginPath();g.roundRect(left-8,yy-23,width+16,53,12);g.fill()
  for(let j=0;j<4;j++){
  let [kind,button,label,color]=senseChannels[j],x=left+j*(cell+gap),v=senseLevels[j],focus=j===main,pulse=reduce?1:.83+.17*sin(now*.006)
  g.fillStyle='#ecf4dc24';g.beginPath();g.roundRect(x,yy,cell,7,3.5);g.fill()
@@ -561,7 +562,7 @@ function drawCutDebris(g,now,X,Y,bright,color){
  g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx+sin(now*.008+j)*5,yy-6*visual,xx+cos(a)*4*visual,yy-(12+rand(j+9)*11)*visual);g.stroke();
  }
  g.globalCompositeOperation='source-over';g.globalAlpha=.72;g.strokeStyle='#ffd794';g.lineWidth=1.3;g.beginPath();g.arc(X,Y,Math.max(5,9*visual),-Math.PI/2,-Math.PI/2+tau*f);g.stroke();g.restore();
- if(!cleanHud&&cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130cbb';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText(percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
+ if(!cleanHud&&cutAnchor&&f>0){g.save();let percent=Math.min(100,Math.floor(f*100)),yy=Y-Math.max(24,radius+12);g.font='600 11px system-ui';g.textAlign='center';g.fillStyle='#17130c75';g.fillRect(X-48,yy-15,96,25);g.fillStyle='#fff2d2';g.fillText(percent+'%',X,yy-3);g.fillStyle='#784025';g.fillRect(X-39,yy+2,78,3);g.fillStyle='#ffbc56';g.fillRect(X-39,yy+2,78*f,3);g.restore()}
 }
 function drawCutParticles(g,now){
  cutParticles=cutParticles.filter(p=>p.k===P.k&&now-p.at<p.life);if(reduce)return;
@@ -741,7 +742,8 @@ function drawStewardshipBeam(g,now){
  if(active&&b.point){
  let grow=b.kind!=='harvest'&&b.kind!=='excavate',color=({excavate:'#65d7ff',grow:'#9bffaf',harvest:'#ffc27b',flora:'#a5ef61',fauna:'#92dfff'})[b.kind],bright=b.kind==='excavate'?'#dbfaff':grow?'#e5ffe0':'#fff0cd'
  let p=b.point?project(b.point.x,b.point.y,b.point.z):null,X=p?.[0]??W/2,Y=p?.[1]??H/2
- if(!grow){X=P.mode==='map'?mapPointerX:W/2;Y=P.mode==='map'?mapPointerY:H/2}
+ if(b.point.swarm){color=P.laserLevel?'#5eeaff':'#ff9a4d';bright='#f4ffff'}
+ else if(!grow){X=P.mode==='map'?mapPointerX:W/2;Y=P.mode==='map'?mapPointerY:H/2}
  // In map view the beam descends from an elevated origin; the pointed end is always the surveyed contact.
  let sx=P.mode==='map'?X:W*(grow?.72:.28),sy=P.mode==='map'?Math.max(28,Y-Math.max(85,Math.min(180,scale()*1.4))):H*.88,phase=now*.008
  g.globalCompositeOperation='screen'
@@ -815,6 +817,7 @@ function drawStewardshipBeam(g,now){
  document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')desktopAim(e)},true)
  canvas.addEventListener('pointerdown',e=>{
  if(interiorRoom&&e.button===0&&!e.altKey){if(cabinGlass(e.clientX,e.clientY))greetAt(e.clientX,e.clientY);e.preventDefault();e.stopImmediatePropagation();return}
+ if(lockTermite(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.button===0&&typeof singularityClick==='function'&&singularityClick(e)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.button===0&&!e.altKey&&!buildMode&&!P?.weapon&&(e.shiftKey||desktopTool==="grow"||e.pointerType==="touch")&&greetAt(document.pointerLockElement?W/2:e.clientX,document.pointerLockElement?H/2:e.clientY)){e.preventDefault();e.stopImmediatePropagation();return}
  if(e.pointerType!=='mouse'||!desktopEligible()||![0,2].includes(e.button)||e.shiftKey||e.altKey)return;
@@ -829,7 +832,7 @@ function drawStewardshipBeam(g,now){
  },true)
  window.addEventListener('keydown',e=>{
  if(!desktopEligible()||!['KeyQ','KeyE','KeyV','Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(e.code)||e.ctrlKey||e.metaKey||e.altKey||e.target?.matches?.('input,textarea,select,[contenteditable]'))return;
- e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(/^(Digit|Numpad)[123]$/.test(e.code)){let n=+e.code.slice(-1);equipTerrainTool(n===1?'develop':n===2?'harvest':'excavate');return}if(e.code==='KeyV'){document.getElementById('terrainOffer')?.remove();equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
+ e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;if(/^(Digit|Numpad)[123]$/.test(e.code)){let n=+e.code.slice(-1);equipTerrainTool(n===1?'develop':n===2?'harvest':'excavate');return}if(e.code==='KeyV'){equipTerrainTool(terrainTool==='excavate'?'harvest':'excavate');return}desktopOwn=true;desktopLife=e.code==='KeyQ'?'flora':'fauna';padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;
  },true)
  window.addEventListener('keyup',e=>{if((e.code==='KeyQ'&&desktopLife==='flora')||(e.code==='KeyE'&&desktopLife==='fauna')||(e.code==='KeyV'&&desktopLife==='excavate')){desktopLife=null;stopBeam();hideMapPointer()}},true)
  window.addEventListener('blur',()=>{desktopStop();rtQueue=0})
@@ -869,6 +872,12 @@ function gamepad(dt,now,device){
   if(press(12)||press(14)||press(13)||press(15)){j=(j<0?0:(j+(press(13)||press(15)?1:-1)+items.length)%items.length);items[j].focus()}
   else if(press(0))items[Math.max(0,j)]?.click()
   return
+ }
+ const chat=document.getElementById?.('fieldChat')
+ if(chat){
+  if(press(1))chat.remove()
+  else if(press(0))(chat.querySelector('[data-op=laserUpgrade]')||chat.querySelector('button')).click()
+  padDown=buttons;padKeys={};stopBeam();return
  }
  if(typeof document.getElementById==='function'&&singularityPadChoice(press)){padDown=buttons;padKeys={};stopBeam();return}
  // A targets the actual rendered horizon when aiming in first person, before
@@ -956,9 +965,11 @@ function gamepad(dt,now,device){
  if(press(3)&&P.mode==='surface'&&P.weapon)send('scan')
  if(press(6)&&P.weapon)panel.querySelector('[data-op=track]')?.click()
  }
- const toolHint=terrainTool==='excavate'?'LT dematerialize · Y harvest':'LT harvest · Y dematerialize'
- let hint=padWalk?'RT tap guide / hold beam · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · Start map · B menus':P.mode==='surface'?'RT develop · '+toolHint+' · LB small life · RB wildlife · LS move · RS aim · L3 toggle sprint · B full view · Start map':map?'LS cursor · RT tap guide / hold claim · '+toolHint+' · LB/RB life · RS zoom/rotate · hold R3 tilt · A click · Start walk':'LS move    RS look    X jump    RT attack    A select    ☰ help'
- hint+=' · Select hide/show HUD';if($('pad').textContent!==hint)$('pad').textContent=hint
+ const toolHint=terrainTool==='excavate'?'LT dig · Y harvest':'LT harvest'
+ let hint=map||P.mode==='surface'&&!P.weapon?
+  (S.w?.termites?.[P.id]?'Aim at termites · Hold LT':'RT next step · '+toolHint)+(map?' · A select · Start walk':' · L3 sprint · Start map'):
+  'LS move · RS look · X jump · RT attack · A select'
+ if($('pad').textContent!==hint)$('pad').textContent=hint
  padDown=buttons
 }
 document.addEventListener('pointerdown',()=>{padSprint=false;hideMapPointer();mapPointerMoved=false;padActive=false;padWalk=false;padKeys={};$('pad').hidden=true;focusPad()})
@@ -1113,7 +1124,7 @@ function operateTerrainBeam(now){
  beamNext=now+650;send('excavate',{i:point.i,x:point.x,z:point.z,precise:true});
 }
 function equipTerrainTool(tool,controller=false){
- terrainTool=tool==='excavate'?'excavate':'harvest';if(!controller||desktopTool!=='grow')desktopTool=tool==='develop'?'grow':'harvest';document.getElementById('terrainOffer')?.remove();desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
+ terrainTool=tool==='excavate'?'excavate':'harvest';if(!controller||desktopTool!=='grow')desktopTool=tool==='develop'?'grow':'harvest';desktopStop();stopBeam();rtQueue=0;beamNext=performance.now()+250;
  if(controller){
   tell(terrainTool==='excavate'?'LT · Dematerializer equipped':'LT · Harvest laser equipped')
   render();return

@@ -135,7 +135,7 @@ function rewardEffect(claim,i,gains,laser=false){
  const notes=claim?[523.25,659.25,783.99,1046.5]:[185,280,420];
  notes.forEach((f,j)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+j*(claim?.065:.035);o.type=claim?'sine':'triangle';o.frequency.setValueAtTime(f,t);if(!claim)o.frequency.exponentialRampToValueAtTime(f*.65,t+.09);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+(claim?.28:.12));o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+(claim?.3:.14))});
  }
- if(reduce)return;
+ if(reduce||laser)return;
  const rect=canvas.getBoundingClientRect(), entry=P.mode==='map'&&Array.isArray(hit)?hit.find(h=>h[0]===i):null;
  let x=rect.left+rect.width*.5,y=rect.top+rect.height*.5;
  if(entry&&Array.isArray(entry[1])&&entry[1].every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]))){const pts=entry[1];x=rect.left+pts.reduce((v,p)=>v+p[0],0)/pts.length*rect.width/canvas.width;y=rect.top+pts.reduce((v,p)=>v+p[1],0)/pts.length*rect.height/canvas.height}
@@ -192,7 +192,10 @@ async function send(op='sync',opts={}){
  }
  let reborn=(data.p.rebirths||0)>(P?.rebirths||0);if(reborn)valleySeed=data.seed||0;
  let changed=reborn||P?.mode!==data.p.mode||P?.k!==data.p.k,refresh=changed||S?.day!==data.day||!['move','sync'].includes(op)||JSON.stringify(S?.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))!==JSON.stringify(data.crew?.map(q=>[q.id,q.k,q.mode,q.shared,q.online]))
- if(data.w?.termites?.[data.p.id]&&!S?.w?.termites?.[data.p.id])tell('Termite invasion! Use LT or aim and press G.');
+ if(!reused){
+  if(JSON.stringify(data.w?.termites)!==JSON.stringify(S?.w?.termites))refresh=true
+  combatUpdate(data,op,opts)
+ }
  if(data.w?.raids?.[data.p.id]&&!S?.w?.raids?.[data.p.id])tell('Raid incoming! Open Rivalry to defend.')
  if(!reused&&JSON.stringify(S?.w?.houses)!==JSON.stringify(data.w?.houses)){houseRevision++;dirty=true;refresh=true}
  seasonUpdate(data)
@@ -218,11 +221,10 @@ async function send(op='sync',opts={}){
  let forming=data.w?.singularity?.automatic&&!data.w.singularity.done&&!S?.w?.singularity
  if(collapsing||forming){
   desktopStop();stopBeam();rtQueue=guideQueued=0
-  for(let id of ['progressPrompt','terrainOffer','fieldChat','interiorOffer'])$(id)?.remove()
+  for(let id of ['progressPrompt','fieldChat','interiorOffer'])$(id)?.remove()
   if(frontierDialog){frontierDialog.close();frontierDialog.remove();frontierDialog=null}
  }
  if(!S?.w?.aftermath&&data.w?.aftermath){desktopTool='grow';terrainTool='harvest';refresh=true;dirty=true;worldRevision++;tell('Age of Ash and Ice · Rebuild from the remains')}
- let newlyCleared=op==='harvest'&&!data.error&&data.w?.erased?.[opts.i]&&!S?.w?.erased?.[opts.i];
  if(JSON.stringify(S?.w?.unity)!==JSON.stringify(data.w?.unity)||!!S?.w?.singularity!==!!data.w?.singularity)refresh=true
  S=data;P=data.p
  if(op==='unityCancel'&&!data.error){setUnityCollapsed(true);tell('Blueprint abandoned · Available in Build')}
@@ -236,10 +238,9 @@ async function send(op='sync',opts={}){
   const reasons=['No suitable site for the blueprint','Site belongs to another steward','Site obstructed','State refreshed']
   unityNotice={key:unityKey(),message:reasons.includes(data.error)?data.error:'Project changed. Review the current node and supplies.'}
  }
- if(newlyCleared&&data.w.tiles?.[opts.i]?.id===P.id)offerTerrainTool(opts.i);
  if(reborn){zoom=.89;wide=lift=0;stopBeam();tell('A new world · Cycle '+P.rebirths)}
  updateCompressionWarning();updateSingularityPrompt()
- if(!data.error&&opts.beam)beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
+ if(!data.error&&opts.beam&&op!=='termiteLaser')beamSuccess(opts.beam,opts.i,opts.v,op,opts.impact)
  if(!data.error&&(rewardClaim||rewardHarvest)&&(!laser||completed))rewardEffect(rewardClaim,opts.i,rewardGains,laser)
  if(op==='join'||S.day!==lastSavedDay||op==='pause'||op==='resume'){rememberWorld(data,op==='join');lastSavedDay=S.day}
  if(menu.open&&menuPage==='home'&&op==='pause')paintMenu()
@@ -402,7 +403,9 @@ function flushUnity(){
     performance.now()-job.at>10000)return
  requestUnity(job.op,job.i)
 }
+let parcelOptions=false
 function render(){
+ guidedSite=null
  if(cinema)return watchUI()
  let {bag:b,era:e,k,mode:m,id}=P,w=S.w,t=w?.tiles[selected],l=lot(selected,k),c=w&&counts(w,id),world=planet(k),map=m==='map'
  $('stats').textContent=world.name+(w?.twister&&w.twister.end==null?' ◉ Tornado':w?.storm?' ⛈ Storm':'')+'   ·   Day '+S.day+'   ·   '+['Spring','Summer','Autumn','Winter'][Math.floor(S.day/10)%4]+'     |     '+(w?w.health+'% health    ·    ':'')+b.seed+' seeds   ·   '+b.wood+' wood   ·   '+b.data+' data · '+(P.harvestPoints||0)+' harvest pts'
@@ -459,6 +462,7 @@ function render(){
  else body+=(t.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+btn('Choose a project →','tab','Build','main')+btn('Shape terrain ↗','tab','Terrain')+(t.mined?'':btn('Mine ore · −6 water quality','mine'))
  if(t?.track||t?.burrow)body+='<p>'+[t.track?'Deer trail · '+t.track+'/4':'',t.burrow?'Rabbit hollow · '+t.burrow+'/3':''].join(' ')+'</p>'
  body+=(field?btn('Resume exploring','tab','Explore'):c.land||!P.k?btn('Walk here · '+sector(selected),'walk','', 'main'):'')+btn('Restore soil & species →','tab','Life','quiet')+'<hr><small>Watershed  /  '+w.event+'</small><progress max="100" value="'+w.health+'"></progress><p>Soil '+~~w.soil+'% · Purity '+~~w.clean+'%<br>'+~~w.herd+' resident deer · '+~~w.cats+' bobcats · '+~~w.bees+' pollinators · '+~~w.weeds+' vines</p>'
+ if(guide&&!interiorRoom)body=btn((parcelOptions?'Hide options':'Parcel options')+' · '+sector(selected),'parcelOptions','','quiet')+(parcelOptions?body:'')
  }else if(tab==='Build'){
  body=title('Construction · Era '+e,'Build')+(t?.id===id&&t.kind==='plot'?btn('Build a house','homestead','','main'):'')+'<p>'+(t?'Building here replaces the current use.':'Select and charter a parcel in Land.')+'</p>'+Object.entries(plans).filter(([,a])=>a[1]<=e).map(([v,[name,,cost,desc]])=>btn(name+'<span>'+Object.entries(cost).map(([r,n])=>n+' '+r).join(' · ')+' / '+desc+'</span>','build',v,t?.kind===v?'active':'')).join('')+bag
  }else if(tab==='Trade'){
@@ -483,7 +487,6 @@ function render(){
  if(field&&['Land','Terrain','Life','Build','Yuzu'].includes(tab))body=fieldSelect()+body
  if(((map||field)&&['Land','Build','Life','Orbit'].includes(tab)||m==='surface'&&tab==='Explore'&&!buildMode&&!P.weapon)&&guide)body=agenda()+body
  if(w&&tab==='Land'&&t?.id===id&&t.kind==='barracks'){let f=t.fort||0;body+='<hr><h2>Barracks fortification · '+f+'/3</h2><p>Protection radius: '+(2+f)+' parcels. Intercepts '+(1+f)+' termites per attack.'+(f>=2?' Blocks project damage within range.':'')+'</p>'+(f<3?btn('Fortify · '+(6+f*4)+' wood · '+(4+f*3)+' ore','fortify','','main'):'<p>Fully fortified</p>')}
- if(w&&Object.values(w.termites||{}).some(a=>a.hp.some(Boolean)))body='<p><b>Termite invasion!</b> Aim LT at insects, or click a termite in map view / aim and press G in first person.</p>'+body;
  if(w&&['Land','Build','Era','Explore'].includes(tab)){
 
  if(w.singularity&&!w.singularity.done){
@@ -495,12 +498,13 @@ function render(){
  if(w&&c?.land>=3&&w.soil>=35&&w.life.oak>=1&&w.life.rabbit>=1&&!P.genesis&&['Land','Era','Explore'].includes(tab)&&(!guide||tab==='Era'||P.era<2))body+='<h2>Genesis · Conscious life</h2><p>The ecosystem can sustain its first conscious inhabitants.</p>'+btn('Generate Creation','genesis','','main');
  if(!interiorRoom&&['Land','Build','Explore'].includes(tab)&&enterableBuilding(selected))body+=btn('Enter '+(plans[t.kind]?.[0]||'building'),'enterInterior',selected,'main');
  let gate=ecologyGate(P,w);if(gate&&(!guide||tab==='Era')&&['Land','Build','Era','Explore','Life'].includes(tab)){body='<div class="agenda"><h2>Life before civilization</h2><p>'+gate.label+'. Civilization advancement is paused until the ecosystem is ready.</p>'+btn('Open wildlife & summoning','tab','Life','main')+(gate.label.startsWith('Observe')?btn('Observe '+web[gate.species][0],'observe',gate.species)+btn('I have observed the wildlife','ecologyWitness'):'')+'</div>'+body;}
- if(w&&c?.land&&['Land','Terrain'].includes(tab))body+='<div class="tool-choice"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>';
+ if(w&&c?.land&&tab==='Terrain')body+='<div class="tool-choice"><small>Equipped tool</small><p>'+(terrainTool==='excavate'?'Terrain dematerializer':'Harvest laser')+'</p>'+btn(terrainTool==='excavate'?'Switch to harvest laser':'Equip terrain dematerializer','terrainTool',terrainTool==='excavate'?'harvest':'excavate')+'</div>';
  if(w&&!buildMode&&!interiorRoom&&['Land','Build','Era','Explore','Life','Orbit'].includes(tab)){
   let project=unityPanel(w)
   if(project)body=unityStep()?project+body:body+project
  }
- if(tab==='Land')body+=harvestButton(selected)
+ if(tab==='Land'&&(!guide||parcelOptions))body+=harvestButton(selected)
+ if(w&&!interiorRoom&&!buildMode&&!P.weapon&&['Land','Build','Life','Explore','Era'].includes(tab))body=combatPanel()+body
  if(secondary.includes(tab))body=btn('← More','tab','More','quiet')+body
  let scroll=panel.scrollTop;if(!panel.querySelector('select:focus')){panel.innerHTML=body;panel.scrollTop=scroll;focusPad()}
 }
@@ -511,8 +515,15 @@ document.onclick=e=>{
  if(turn){angle+=turn*Math.PI/4;dirty=true}
  if(z){zoom=clamp(zoom*z,.5,2.5);dirty=true}
  if(!op)return
- if(op==='terrainTool'){document.getElementById('terrainOffer')?.remove();return equipTerrainTool(v)}
- if(op==='dismissTerrain'){document.getElementById('terrainOffer')?.remove();return}
+ if(op==='terrainTool'){return equipTerrainTool(v)}
+ if(op==='focusSiege'){
+  const a=activeSiege()
+  if(a){pointAtSite(a.site);equipTerrainTool('harvest')}
+  return
+ }
+ if(op==='laserUpgrade')return send('laserUpgrade',{level:+v})
+ if(op==='focusGuide'){pointAtSite(+v);return}
+ if(op==='parcelOptions'){parcelOptions=!parcelOptions;render();return}
  if(op==='talkCrew')return talkCivilian(+v)
  if(op==='enterInterior')return openInterior(+v)
  if(op==='lookCabin'){angle+=Number(v);dirty=true;return}
@@ -624,7 +635,7 @@ canvas.onpointerup=e=>{lookDrag=null;
  let target=surveyPoint(cleanHud?W*.5:W>740?(W-245)*.5:W*.5,cleanHud?H*.5:H*(W>740?.5:.37));if(target){selectPoint(target);if(tab==='Land')render()}
  }
  if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){let pest=termiteHit(e.clientX,e.clientY);if(pest&&!cinema){drag=null;fireTermite(pest);return}if(catRect&&Math.abs(e.clientX-catRect[0])<catRect[2]*.43&&e.clientY<catRect[1]&&e.clientY>catRect[1]-catRect[2]){tab='Yuzu';render();drag=null;return}
- let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
+ let point=surveyPoint(e.clientX,e.clientY);if(point){selectPoint(point);parcelOptions=true;if(tab!=='Terrain')tab='Land';panel.scrollTop=0;render()}}drag=null}
 function attack(){if(P?.mode==='surface'&&P.weapon&&aim>=0&&!busy){flash=performance.now()+180;send('hit',{i:aim,yaw,pitch})}}
 onkeydown=e=>{
  if(interiorRoom&&e.code==='Escape'){closeInterior();return}
@@ -634,8 +645,11 @@ onkeydown=e=>{
  if(e.code==='KeyI'&&enterableBuilding(selected)){openInterior(selected);return}
  if(e.code==='KeyF'&&P?.mode==='surface'&&civilianHits.length){let hit=civilianHits.find(p=>Math.hypot(p.x-W/2,p.y-H/2)<p.r+25);if(hit){talkCivilian(hit.j);return}}
  if(padActive){padWalk=false;padActive=false;padKeys={};$('pad').hidden=true;focusPad()}
+ if(P?.mode==='surface'&&e.code==='KeyG'&&!P.weapon&&desktopEligible()){
+  const pest=termiteHit(W/2,H/2)
+  if(pest){e.preventDefault();fireTermite(pest);return}
+ }
  if(P?.mode==='surface'&&!e.repeat){
- if(e.code==='KeyG'&&!P.weapon){let pest=termiteHit(W/2,H/2);if(pest){e.preventDefault();fireTermite(pest);return}}
  if(e.code==='Tab'&&e.target.tagName!=='SELECT'){
  e.preventDefault()
  if(!document.pointerLockElement&&tab!=='Explore'){
@@ -672,7 +686,7 @@ function previewValley(){
  panel.innerHTML=`
   <small>Verdant Reach &nbsp; / &nbsp; Day 1</small>
   <h1>A new valley</h1>
-  <p>Start with the highlighted parcel. Choose <b>Enrich the barren soil</b> to prepare it for your first grove.</p>
+  <p>Follow the gold marker to grow your first grove.</p>
   <div class="startingStock"><span>8 seeds</span><span>8 wood</span><span>Map ${valleySeed}</span></div>
   <button class="main" id="begin">Begin civilization →</button>
   <button id="meetYuzu">Meet Yuzu in 3D</button>
@@ -681,7 +695,7 @@ function previewValley(){
   <details id="launchControls"><summary>Controls</summary>
    <p>Use the next-step button or tap RT to develop. On touch screens, tap the guide.</p>
    <p>WASD to move · Scroll to zoom · V to switch tools · Hold right click to harvest · Q / E for life · Esc for menu</p>
-   ${controllerPlate()}
+   <p>RT develop · LT harvest · A select · Start switch view</p>
   </details>`
  $('meetYuzu').onclick=meetYuzu
  $('reroll').onclick=previewValley
@@ -690,11 +704,6 @@ function previewValley(){
  choosing=false;P=S=null;document.body.className='';panel.textContent='Opening your valley…'
  send('join',{seed:valleySeed})
  }
-}
-
-function fireTermite(pest){
- if(busy||menu.open||choosing)return;
- const at=performance.now();stewardshipBeam={kind:'harvest',point:pest,at};beamNext=at+500;send('termiteLaser',{i:pest.j,owner:pest.owner,swarm:pest.swarm,beam:'harvest'})
 }
 
 function focusBlackHole(){
@@ -793,13 +802,6 @@ function drawCabinStation(g){
  if(!cleanHud){g.fillStyle='#f9edcb';g.textAlign='center';g.font='bold 18px Georgia';g.fillText(plans[interiorRoom.kind][0]+' · Observation cabin',W/2,y-18)
  g.font='14px system-ui';g.fillText('Look around · Zoom · Tap a researcher',W/2,H*.84)}
  g.restore()
-}
-
-function offerTerrainTool(i){
- if(terrainTool==='excavate'||document.getElementById('terrainOffer'))return;
- let el=document.createElement('div');el.id='terrainOffer';el.style.cssText='position:fixed;z-index:9500;left:50%;bottom:12%;transform:translateX(-50%);width:min(360px,90vw);padding:14px;background:#142b35ef;color:#d9f6ff;border:1px solid #69c8e0;border-radius:10px';
- el.innerHTML='<h2>Terrain fully harvested</h2><p>Switch to the terrain dematerializer to carve canals, pits and foundations. Hold right mouse or LT to dig.</p>'+btn('Equip terrain dematerializer','terrainTool','excavate','main')+btn('Keep harvesting','dismissTerrain');
- document.body.append(el);
 }
 
 function openProgressPrompt(kind){

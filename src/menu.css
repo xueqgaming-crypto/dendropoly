@@ -105,3 +105,22 @@ aside button.salvage{background:#904923;color:#fff7df;text-align:center}
 #panel .next-step .main:is(:hover,:focus-visible),#panel #begin:hover{background:#ffe0a6;color:#193736}
 #panel .next-step button.quiet:hover,#panel #meetYuzu,#panel #reroll{background:#ffffff16;color:#fcf9e9}
 #panel #meetYuzu:hover,#panel #reroll:hover{background:#ffffff2a}
+
+/* Leave the world visible beneath transient messages. */
+body:not(.choosing) #panel{background:rgba(244,246,226,.79);backdrop-filter:blur(5px)}
+#panel .next-step,#panel .defense-card{background:rgba(12,44,46,.8);color:#fff6de}
+#panel .defense-card{padding:12px;margin:0 0 10px;border-radius:14px;border-left:3px solid #ff9861}
+#panel .defense-card :is(p,small){color:#fff0d7;margin:4px 0}
+#panel .defense-card .main{background:#ffb27be6;color:#30201b}
+#panel .calibration,#fieldChat .main{background:#a9ecdaed;color:#103b39;padding:10px;border-radius:10px;margin:6px 0;width:100%}
+body :is(.haul,#welcomeMiso,#feed,#pad,#fieldChat,#interiorOffer,#compressionWarning,#progressPrompt){
+ background:rgba(9,32,35,.68)!important;color:#fff8df;text-shadow:0 1px 3px #071c21;box-shadow:0 4px 16px #06182920}
+body .haul{top:14%;max-width:80vw;padding:7px 14px;border-radius:20px;font:600 14px/1.4 system-ui;animation:none}
+#panel .next-step button.quiet{display:inline-block;width:auto;margin:2px;padding:6px;font-size:12px}
+body :is(#welcomeMiso,#progressPrompt,#fieldChat,#compressionWarning,#interiorOffer) :is(h2,p,small){color:#fff4d7}
+body #welcomeMiso button{color:#fff}
+body #feed{pointer-events:none}
+@media(max-width:740px){
+ body #feed{bottom:calc(130px + env(safe-area-inset-bottom));width:max-content;max-width:85vw;padding:7px 11px;font-size:13px}
+ body .haul{top:auto;bottom:46%}
+}

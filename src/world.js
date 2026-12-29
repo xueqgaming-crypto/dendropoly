@@ -403,6 +403,29 @@ function keptFace(t,points){
  return points.every(p=>p[1]<limit)
 }
 
+const arrival=[0,3,1,2,4,5,6,7], workplaces=new Set(['home','lab','sun','mill','tower','port','relay','ark','cloud','nexus','barracks'])
+function intact(t,p){return t.id===p.id&&!t.stripped&&!t.ash}
+function residentCount(w,p){
+ if(!w||!p)return 0
+ return Math.min(8,2*Object.values(w.tiles).filter(t=>intact(t,p)&&workplaces.has(t.kind)).length)
+}
+
+// NEREA calibrations unlock through settlement and successful defenses.
+function laserOffer(w,p){
+ const level=p.laserLevel||0
+ if(level>=3||!residentCount(w,p))return null
+ const required=[0,2,5][level]
+ return {level:level+1,remaining:Math.max(0,required-(p.swarmWins||0))}
+}
+function laserDamage(p){return 1+(p.laserLevel||0)}
+function laserDelay(p){return 350-35*(p.laserLevel||0)}
+function termiteWave(p,site,k,day,time){
+ const rank=Math.min(10,Math.floor((p.era-1)/2)+(p.swarmWins||0))
+ const count=Math.min(14,5+rank)
+ const hp=Array.from({length:count},(_,j)=>2+Math.floor(rank/2)+(j%4===0?2:0))
+ return {id:day+'-'+p.id,k,site,rank,start:time,due:time+30000+rank*2000,
+  hp,maxHp:hp.slice(),waves:3}
+}
 function termiteTarget(w,id,origin){
  return Object.keys(w.tiles).map(Number).filter(i=>w.tiles[i].id===id&&(w.tiles[i].kind!=='plot'||Object.keys(w.houses?.[i]?.cells||{}).length)).sort((a,b)=>Math.hypot(tx(a)-tx(origin),tz(a)-tz(origin))-Math.hypot(tx(b)-tx(origin),tz(b)-tz(origin))||a-b)[0]
 }
@@ -410,9 +433,16 @@ function termiteDefense(w,i,id){
  return Object.entries(w.tiles).filter(([j,t])=>t.id===id&&t.kind==='barracks'&&Math.hypot(tx(+j)-tx(i),tz(+j)-tz(i))<=2+(t.fort||0)).sort((a,b)=>(b[1].fort||0)-(a[1].fort||0))[0]?.[1]
 }
 function termitePosition(a,j,time,w){
- const f=clamp((time-a.start)/Math.max(1,a.due-a.start),0,1),angle=j*2.399+a.site,dist=.24+(1-f)*2.1+.12*Math.sin(time/270+j);
- const x=clamp(tx(a.site)+.5+Math.cos(angle)*dist,MIN+.02,MAX-.02),z=clamp(tz(a.site)+.5+Math.sin(angle)*dist,MIN+.02,MAX-.02);
- return [x,Math.max(0,elevation(x,z,a.k,w.tiles))+.07,z]
+ const f=clamp((time-a.start)/Math.max(1,a.due-a.start),0,1)
+ const soldier=j%4===0,phase=(time-a.start)*.001
+ // Stagger lanes and ease the approach. A hit drives the insect back along its lane.
+ const hit=clamp((time-(a.hits?.[j]??-Infinity))/450,0,1)
+ const recoil=Math.sin(hit*Math.PI)*(1-hit)*(soldier?.26:.42)
+ const theta=j*2.399+a.site+.32*Math.sin(phase*.74+j)*(1-f)+.38*f
+ const radius=.22+.12*(j%3)+(1-f)*(2.2+.28*Math.cos(j)+.11*Math.sin(phase*2+j))+recoil
+ const x=clamp(tx(a.site)+.5+Math.cos(theta)*radius,MIN+.02,MAX-.02)
+ const z=clamp(tz(a.site)+.5+Math.sin(theta)*radius,MIN+.02,MAX-.02)
+ return [x,Math.max(0,elevation(x,z,a.k,w.tiles))+.07+.16*recoil,z]
 }
 
  // Unity is a fictional gravitational engineering project, not a real-world mass model.

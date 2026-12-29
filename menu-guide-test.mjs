@@ -17,7 +17,8 @@ vm.runInContext(read('world.js'),mock)
 vm.runInContext(
  ui.slice(ui.indexOf('function btn('),ui.indexOf('// A local panel preference'))+
  progress.slice(0,progress.indexOf('function follow()'))+
- ui.slice(ui.indexOf('function render(){'),ui.indexOf('document.onchange='))+
+ read('defense.js').split('function combatUpdate')[0]+
+ ui.slice(ui.indexOf('let parcelOptions='),ui.indexOf('document.onchange='))+
  ';globalThis.paintUI=render;',mock)
 mock.P=vm.runInContext('({id:0,era:1,k:0,mode:"map",pop:0,bag:Object.fromEntries(resources.map(r=>[r,20])),coins:12,parts:[]})',mock)
 mock.S={p:mock.P,w:{tiles:{133:{id:0,kind:'plot'}},life:Object.fromEntries(vm.runInContext('Object.keys(web)',mock).map(x=>[x,0])),event:'Clear',soil:70,clean:70,health:65,litter:3,herd:0,cats:0,bees:0,weeds:0,marks:{},raids:{},miso:{},picked:{}},crew:[mock.P],day:3,colonies:[0]}
@@ -26,7 +27,8 @@ assert.equal((nav.innerHTML.match(/data-op="tab"/g)||[]).length,5)
 assert.match(nav.innerHTML,/>Develop</)
 assert.match(nav.innerHTML,/>Progress</)
 assert.match(nav.innerHTML,/>More</)
-assert.ok(panel.innerHTML.indexOf('Next step')<panel.innerHTML.indexOf('Sector'))
+assert.ok(panel.innerHTML.indexOf('Next step')<panel.innerHTML.indexOf('Parcel options'))
+assert.match(panel.innerHTML,/data-op="focusGuide" data-v="133"/)
 assert.match(panel.innerHTML,/Build Reed wetland/)
 assert.match(panel.innerHTML,/data-op="guide"/)
 mock.tab='More';mock.paintUI()

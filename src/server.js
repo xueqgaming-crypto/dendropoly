@@ -34,8 +34,21 @@ export default {async fetch(req,env){
  if(!removed.meta.changes)continue
  return reply({erased:true})
  }
- if(s.paused&&['join','resume'].includes(a.op)){s.time+=now-s.paused;s.paused=0;changed=true}
+ if(s.paused&&['join','resume'].includes(a.op)){
+  const duration=now-s.paused
+  for(const world of Object.values(s.worlds))for(const a of Object.values(world.termites||{})){
+   a.start+=duration;a.due+=duration
+   for(const j in a.hits)a.hits[j]+=duration
+  }
+  s.time+=duration;s.paused=0;changed=true
+ }
  for(let [k,w] of Object.entries(s.worlds))if(!w.miso){awaken(w,s.day,+k);changed=true}
+ // Give a returning defender time to reacquire targets after a pause or disconnect.
+ const siege=s.worlds[p.k]?.termites?.[p.id]
+ if(siege&&now-p.seen>18000&&siege.due<now+15000){
+  const delay=now+15000-siege.due
+  siege.start+=delay;siege.due+=delay;changed=true
+ }
  if(!p.seen||now-p.seen>6000){p.seen=now;changed=true}
  if(raidStep(s,now))changed=true
  let steps=s.paused?0:Math.floor((now-s.time)/5000)

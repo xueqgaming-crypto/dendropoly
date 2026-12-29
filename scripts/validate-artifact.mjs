@@ -26,3 +26,11 @@ assert.equal(
 );
 
 console.log("Artifact is valid ESM and exports default.fetch");
+
+// The browser program is embedded as a string, outside the worker's syntax tree.
+const html = await (await workerModule.default.fetch(new Request("https://localhost/"), {})).text();
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.ok(scripts.length, "Missing inline game script");
+const { Script } = await import("node:vm");
+for (const [, program] of scripts) new Script(program, {filename: "game-client.js"});
+console.log("Browser program parsed successfully");

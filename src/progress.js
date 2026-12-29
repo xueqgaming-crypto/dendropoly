@@ -1,3 +1,4 @@
+let guidedSite=null
 let advice,replaceKey='',replaceUntil=0,guide=true,guideQueued=0,guideRetry=0
 let showJournalHistory=false
 // One clear guided action at a time; the journal contains the detailed checklist.
@@ -6,6 +7,16 @@ function agenda(){
  advice=recommend({...S,selected:undefined})
  if(!advice)return ''
  let {label,op,opts,why}=advice,e=P.era
+ if(guide&&S.w&&['map','surface'].includes(P.mode)){
+  if(op==='soilStart')guidedSite=spawn[P.id]
+  else if(['buy','build','mine','improve','renew','claim','earth','gather'].includes(op)&&validPlot(opts?.i))guidedSite=opts.i
+ }
+ const tip={
+  soilStart:'Tap the gold button or RT to restore the soil.',
+  buy:why||'Expand beside your grove to make room for projects.',
+  stock:opts?.v==='fungus'?'Fungi break down litter to feed your soil.':opts?.v==='worm'?'Worms prepare the ground for trees.':why,
+  part:'Finish all eight modules to launch.'
+ }[op]||why
  let goals=S.w&&P.mode!=='flight'?milestones(P,S.w,S.colonies.length):[],done=goals.filter(x=>x[1]).length
  let phase=terrestrialPath(P)?'Homeworld · Stage '+(terrestrialTier(P)+1):'Era '+e+' · '+eras[e-1]
  let waiting=['wait','done'].includes(op)
@@ -13,8 +24,8 @@ function agenda(){
  (goals.length?'<progress max="'+goals.length+'" value="'+done+'" aria-label="Current goals completed"></progress>':'')+
  '<small class="step-kicker">'+(op==='done'?'Complete':waiting?'Waiting for':'Next step')+'</small>'+
  (waiting?'<h2 class="step-title">'+label+'</h2>':btn(label,'guide','','main'))+
- (['buy','build','mine','improve'].includes(op)&&opts.i!=null?'<p class="step-location">Suggested parcel · '+sector(opts.i)+'</p>':'')+
- (why?'<p class="step-note">'+why+'</p>':'')+
+ (tip?'<p class="step-note">'+tip+'</p>':'')+
+ (guidedSite!=null?btn('Locate · '+sector(guidedSite),'focusGuide',guidedSite,'quiet'):'')+
  (tab==='Era'||P.mode==='flight'||!S.w||!counts(S.w,P.id).land&&P.mode==='surface'?'':btn('Goals & progress →','tab','Era','quiet'))+'</section>'
 }
 function techTree(){

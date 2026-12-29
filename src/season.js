@@ -27,10 +27,10 @@ function seasonUpdate(data){
  let card=document.createElement('div')
  card.className='haul';card.setAttribute('role','status')
  document.querySelector('.haul')?.remove()
- card.innerHTML='<small>✦ Harvest '+h.n+'　/　'+sector(h.i)+'</small><div>'+entries.map(([key,n])=>'<span>+'+n+' '+key+'<b>'+data.p.bag[key]+' total</b></span>').join('')+'</div>'+(h.salvage|| (h.treeSlot!=null?'Tree harvested':h.cost?'Land acquired · −'+h.cost+' '+h.r:(strain(w,h.i)===4?'Depleted':'Cover '+(100-25*strain(w,h.i))+'%')+' · recovers by day '+w.picked[h.i].until))
+ card.textContent=entries.map(([key,n])=>'+'+n+' '+key).join(' · ')+
+  (h.salvage?' · '+h.salvage:h.cost?' · −'+h.cost+' '+h.r:strain(w,h.i)===4?' · Rest until day '+w.picked[h.i].until:'')
  document.body.append(card)
- if(!reduce)card.querySelectorAll('span').forEach((el,j)=>el.animate([{opacity:0,transform:'translateY(15px)'},{opacity:1,transform:'scale(1.16)'},{transform:'scale(1)'}],{duration:540,delay:360+j*120,fill:'backwards'}))
- setTimeout(()=>card.remove(),3300)
+ setTimeout(()=>card.remove(),1650)
  }
 }
 function fieldEffects(g,map,time){

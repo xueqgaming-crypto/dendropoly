@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const {residentCount,arrival,fieldCrew,crewRig}=new Function('class Image {}\n'+fs.readFileSync('src/settlement.js','utf8')+'\nreturn {residentCount,arrival,fieldCrew,crewRig}')()
+const {residentCount,arrival,fieldCrew,crewRig}=new Function('class Image {}\n'+['world','settlement'].map(f=>fs.readFileSync('src/'+f+'.js','utf8')).join('\n')+'\nreturn {residentCount,arrival,fieldCrew,crewRig}')()
 let p={id:0,pop:0},w={tiles:{0:{id:0,kind:'plot'},1:{id:0,kind:'grove'},2:{id:1,kind:'home'}}}
 assert.equal(residentCount(w,p),0)
 for(let [i,kind] of ['home','lab','sun','barracks','mill'].entries()){
@@ -19,7 +19,7 @@ assert.equal(residentCount(w,p),0)
 console.log('NEREA staffing tests passed')
 
 // Exercise the same route planner and movement integrator as both cameras.
-const simulate=new Function('assert', 'class Image {}\n'+fs.readFileSync('src/world.js','utf8')+'\n'+fs.readFileSync('src/settlement.js','utf8')+`
+const simulate=new Function('assert', 'class Image {}\n'+['world','settlement'].map(f=>fs.readFileSync('src/'+f+'.js','utf8')).join('\n')+`
 streetLots.set(133,{x:7,z:7,kind:'home'})
 team=[0,3].map((j,n)=>({j,x:n?7.74:7.26,z:7.878,distance:0,trip:0,path:[],pause:0}))
 let conversations=0

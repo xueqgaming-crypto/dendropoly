@@ -84,3 +84,10 @@ Two sequential runs of `scripts/profile.py` on the same Chromium 156 SwiftShader
 | Navigation load event | 3487 ms | 3228 ms |
 
 The browser harness counts WebGL 1 calls only. It excludes the map companion's Three.js WebGL 2 context. The close-up used the shared valley WebGL context with three guardian draw calls and no reported WebGL errors. No long-duration memory or hardware frame-rate guarantee follows from these measurements.
+
+### Guided play and termite defense
+
+- [x] Compact guided actions, parcel locator, context-sensitive hints and translucent harvest receipts. The optional terrain tool stays in Terrain. Its safety warning still appears on overheating.
+- [x] Server-authoritative soldier and worker HP, shot timing, researcher calibration, escalating encounters, project damage and barracks defense. A workplace unlocks the first upgrade. Two and five wins unlock the others.
+- [x] Tested in local Chromium with an isolated SQLite save. Started through the guide, added a home and due wave to the test save, then focused the siege, spoke to Hikaru and installed level one through the UI. A desktop hold killed a four-HP soldier. A single touch on a 390 × 844 viewport left it at two HP. Controller checks are automated.
+- [x] Validate the embedded client script as well as the worker entry point.

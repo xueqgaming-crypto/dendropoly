@@ -277,11 +277,11 @@ function guideMiso(){
 function welcomeMiso(){
  const card=document.createElement('section')
  card.id='welcomeMiso';card.setAttribute('aria-label','Meet Yuzu')
- card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Yuzu.</h2><p>I grow groves and bring springs to dry ground. Claim a parcel and plant your first grove. Feed me to strengthen my next blessing.</p></div><button aria-label="Dismiss greeting">×</button>'
+ card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Yuzu.</h2><p>I’ll help your grove grow. Follow the gold marker.</p></div><button aria-label="Dismiss greeting">×</button>'
  document.body.append(card)
  const dismiss=()=>card.remove()
  card.querySelector('button').onclick=dismiss
- setTimeout(dismiss,13000)
+ setTimeout(dismiss,4800)
 }
 
 // Yuzu's pawprints and animation have no camera or controller effects.
