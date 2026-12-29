@@ -104,7 +104,7 @@ function ground(g){
  let corners=[grid[j],grid[j+stride],grid[j+stride+1],grid[j+1]]
  let points=[screen[j],screen[j+stride],screen[j+stride+1],screen[j+1]]
  let y=groundY(x+(u+.5)/a,z+(v+.5)/a,k),shade=R(u*5+v)*4+sin(x+u/a+z+v/a)*4+clamp((groundY(x+u/a+.12,z+v/a+.12,k)-y)*42,-10,9)
- let col=y<0?'hsl('+(173-y*24)+' 38% '+(49+shade*.42+y*42)+'%)':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
+ let col=y<0?'hsl('+(177-y*53)+' 61% '+(48+shade*.3+y*51)+'%)':y>2.5?(y>4?'#ebece0':'#858e80'):overlay&&inside?'hsl('+lot(i,k).soil+' 60% 50%)':'hsl('+(hue+(forest?14:0))+' 43% '+(L+shade-(forest?14:0))+'%)'
  if(cover<1&&!overlay&&y>=0&&y<2.5){
  let X=x+u/a,Z=z+v/a
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
@@ -119,7 +119,19 @@ function ground(g){
  local=clamp(local,0,1)
  }
  let green=local*(1.25-.25*local)
- col='hsl('+(dryHue+(hue+(forest?14:0)-dryHue)*green)+' '+(31+green*12)+'% '+(dryLight+(L+shade-(forest?14:0)-dryLight)*green)+'%)'
+ col='hsl('+(dryHue+(hue+(forest?14:0)-dryHue)*green)+' '+(k||stress||t?31+green*12:48-green*5)+'% '+(dryLight+(L+shade-(forest?14:0)-dryLight)*green)+'%)'
+ if(map&&!k&&!stress&&!t&&!green&&!S.w?.erased?.[i]&&points.every(Boolean)){
+  // Shared altitude samples keep damp banks continuous across parcel edges.
+  const wet=corners.map(([x,y,z])=>valleyMoisture(x,z,y))
+  const i=Math.abs(wet[0]-wet[2])>Math.abs(wet[1]-wet[3])?0:1
+  const light=band*5+shade*1.25
+  const tone=w=>'rgb('+(218-137*w+light)+' '+(177-50*w+light)+' '+(108-33*w+light)+')'
+  if(Math.abs(wet[i]-wet[i+2])<.025)col=tone(wet[i])
+  else{
+   col=g.createLinearGradient(points[i][0],points[i][1],points[i+2][0],points[i+2][1])
+   col.addColorStop(0,tone(wet[i]));col.addColorStop(1,tone(wet[i+2]))
+  }
+ }
  }
  if(t&&!overlay&&!water){
  let a1=(u+.5)/a-.5,b1=(v+.5)/a-.5
@@ -133,7 +145,7 @@ function ground(g){
  let cut=shoreCut(v.map(j=>corners[j]),wet)
  if(cut.length<3)continue
  // Keep the exposed bank in the surrounding soil palette, with a narrow foam line.
- let fill=wet?'#579e94':y>=0?col:S.w?.aftermath?'#b4c1c6':cover>.5?'#8e9e61':'#b48d60'
+ let fill=wet?'#46bdb2':y>=0?col:S.w?.aftermath?'#b4c1c6':cover>.5?'#8e9e61':'#b48d60'
  poly(g,cut.map(p=>project(...p)),fill,fill,.75)
  if(wet){let ends=cut.filter(p=>corners.every(q=>q[0]!==p[0]||q[2]!==p[2]))
  if(ends.length===2){
@@ -198,7 +210,6 @@ function ground(g){
  if(forest){
  let profile=canopyProfile(t,j,strain(S.w,i),R),Ht=r*(.46+R(j+34)*.64)*(.58+.42*cover)*profile.factor,w=Ht*.215
  if(!map&&(p[2]<.24||B-Ht>H))continue
- if(map)treeHits.push({A,B,Ht,X,Z,i,slot:j})
  let progress=cutting?.site==='tree'?clamp(cutting.f*1.3-R(j+902)*.3,0,1):0
  if(progress>=1)continue
  if(map&&!motion){
@@ -207,6 +218,7 @@ function ground(g){
  disk(g,w*.46,0,w*.91,'#0b2b3342',w*.4);g.restore()
  }
  let loss=cutting?.site?progress:cutting?clamp((cutting.f*.65-Math.hypot(X-cutting.x,Z-cutting.z))/.28,0,.97):forming?1-clamp(forming.f*1.6-Math.hypot(X-forming.x,Z-forming.z)*.45,0,1):0
+ if(map)treeHits.push({A,B,Ht,X,Z,i,slot:j,id:profile.id,loss})
  if(loss>0){g.save();g.beginPath();g.rect(A-Ht,B-Ht*(1-loss),Ht*2,Ht*(1-loss)+2);g.clip()}
  tree(g,A,B,Ht,profile.id)
  if(loss>0){

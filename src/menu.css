@@ -8,7 +8,7 @@ dialog button{margin:3px 4px 3px 0;font-size:13px}
 .slot b{display:block;margin-bottom:6px}.slot p{margin:4px 0}.slot button{padding:7px 12px}.remove{color:#963d2b}.danger{background:#943b29;color:white}
 #fieldjournal{width:min(530px,94vw)}#fieldjournal canvas{display:block;position:static;transform:none;height:auto;width:100%;border-radius:14px;margin:13px 0;background:radial-gradient(ellipse at 50% 82%,#9aa993 0,#dce5cf 35%,#e8f1e4 85%)}#fieldjournal select{width:100%}#closeBook{float:right}#notes a{color:#165544}
 #welcomeMiso{position:fixed;left:22px;bottom:98px;max-width:min(465px,calc(100vw - 348px));padding:15px 32px 15px 12px;background:#fcfcf2fa;color:#193d32;box-shadow:0 6px 25px #251e153d;border-radius:16px;display:flex;gap:13px;align-items:center}
-#welcomeMiso .sittingCat{position:static;pointer-events:none;width:90px;height:90px;flex:none;background:url(/miso) 0 100%/400% 400% no-repeat}
+#welcomeMiso .sittingCat{position:static;pointer-events:none;width:90px;height:90px;flex:none;border-radius:50%;background:url(/yuzu-coat.webp?v=10) center/cover no-repeat}
 #welcomeMiso h2{margin:3px 0;font:24px Georgia,serif}#welcomeMiso p{margin:0}#welcomeMiso button{position:absolute;right:4px;top:4px;font-size:21px;padding:1px 8px;background:transparent}
 .suspended #welcomeMiso,.fp #welcomeMiso{display:none}
 @media(max-width:740px){#welcomeMiso{top:95px;right:9px;left:65px;bottom:auto;max-width:none;padding:11px 25px 11px 8px;gap:5px}#welcomeMiso .sittingCat{width:55px;height:55px}#welcomeMiso h2{font-size:20px}#welcomeMiso p{font-size:12px}}
@@ -94,3 +94,14 @@ aside button.salvage{background:#904923;color:#fff7df;text-align:center}
 #launchControls {margin-top:12px;border-top:1px solid #204a3826;padding-top:10px}
 #launchControls summary {cursor:pointer;font-weight:600;color:#285447}
 .choosing #reroll {text-align:center}
+
+#panel .next-step,body.choosing #panel{
+ background:linear-gradient(140deg,#194943,#102b33);
+ border:1px solid #91c2ac80;color:#faf5df;box-shadow:0 8px 30px #001d2529
+}
+#panel .next-step :is(.step-title,.step-note,.step-location),body.choosing #panel :is(h1,p,summary){color:#faf5df}
+#panel .next-step .step-meta :is(span,small),#panel .next-step :is(.step-kicker,button.quiet),body.choosing #panel :is(small,a,.startingStock span){color:#b6e7d3}
+#panel .next-step .main,#panel #begin,#dock button.active{background:#ffcf83;color:#213331}
+#panel .next-step .main:is(:hover,:focus-visible),#panel #begin:hover{background:#ffe0a6;color:#193736}
+#panel .next-step button.quiet:hover,#panel #meetYuzu,#panel #reroll{background:#ffffff16;color:#fcf9e9}
+#panel #meetYuzu:hover,#panel #reroll:hover{background:#ffffff2a}

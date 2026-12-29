@@ -124,7 +124,7 @@ function guardianView(g,time,map){
  if(!state||!catImage.naturalWidth)return
  let {m,f,x,z,y,u,dx,dz}=state,p=project(x,y,z)
  if(map&&!p)return
- let size=1.02+.05*m.power,r=map?clamp(scale()*(.98+.037*m.power),60,220):W*.66*size/Math.max(.1,p?.[2]||.1)
+ let size=1.02+.05*m.power,r=map?clamp(scale()*(1.24+.04*m.power),72,280):W*.66*size/Math.max(.1,p?.[2]||.1)
  let [X,Y]=p||[0,0]
  if(map&&(X<-r||X>W+r||Y<-r||Y>H+r))return
  const direction=Math.hypot(dx,dz),ahead=direction>0?project(x+.16*dx/direction,y,z+.16*dz/direction):null
@@ -150,15 +150,14 @@ function guardianView(g,time,map){
   g.beginPath();g.ellipse(0,0,r*(.34+u*.55),r*(.11+u*.17),0,0,tau);g.stroke();g.restore()
  }
  const tile=yuzuSkin(frame)
- const directionAngle=Math.atan2(dz,dx)+angle
- const yawAngle=direction?Math.atan2(-Math.sin(directionAngle),-Math.cos(directionAngle)):(facing?Math.PI:0)
- // Maintain recognisable artwork at overhead distances and use real depth.
- const base=facing?Math.PI:0,delta=Math.atan2(Math.sin(yawAngle-base),Math.cos(yawAngle-base))
- const model=map?yuzuVolumeTile(frame,base+clamp(delta,-.83,.83),Math.min(.52,mapTilt*.68),mapRoll):null
- if(model){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(model,-r/1.34,-r*1.36/1.34-jump,r*2/1.34,r*2/1.34);g.restore()}
- else if(tile){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(facing)g.scale(-1,1);g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r);g.restore()}
+ if(!(map&&overheadCompanion(g,state,r,time,mode,X,Y))&&tile){
+  g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high'
+  if(facing)g.scale(-1,1)
+  g.drawImage(tile,-r*.5,-r*catFootLine(frame)-jump,r,r)
+  g.restore()
+ }
  if(map){
- if(!cleanHud){let top=-r*(walking?.81:.99)-jump
+ if(!cleanHud&&(trackCat||eating)){let top=-r*(walking?.81:.99)-jump
  g.fillStyle='#19392fde';g.beginPath();g.roundRect(-34,top-18,68,19,9);g.fill()
  g.fillStyle='#ffec9b';g.font='bold 11px system-ui';g.textAlign='center';g.fillText(eating?'♥  +1':'✦  YUZU',0,top-5)}
  catRect=[X,Y,r]
@@ -171,7 +170,7 @@ function guardianMenu(){
  let log=m.history.map(h=>'<p>Day '+h.day+' · '+sector(h.i)+' · '+gifts[h.effect]+(h.storm?' · Storm shield':'')+'</p>').join('')
  let intent=catLocation()?.moving?'dashing':m.mind?.intent||'rest',drives=m.mind?.needs;let intro='<small>World guardian · Power '+m.power+'</small><h1>Yuzu</h1><p>Behavior: '+intent+(drives?' · Energy '+Math.round((1-drives.fatigue)*100)+'%':'')+'</p><p>Heading to '+sector(m.to)+' to create a <b>'+gifts[m.action]+'</b> on day '+m.arrive+'.</p>'
  let visitor=residents.find(a=>a.wild&&a.type!=='bird'&&!m.away?.[a.seed])
- return intro+btn('Find Yuzu','locate','','main')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
+ return intro+btn('Find Yuzu','locate','','main')+btn('View Yuzu in 3D','meetYuzu')+(visitor?btn('Feed a wild '+names[visitor.type].toLowerCase(),'guest',visitor.seed):'')+'<p>Drag wildlife onto Yuzu or use Life to feed a resident. Each meal adds strength to the next blessing.</p><b>Meals '+(m.fed||0)+' / 3</b><progress max="3" value="'+(m.fed||0)+'"></progress>'+'<p>One guardian roams this world. Higher eras strengthen blessings. Yuzu shapes unclaimed land and leaves buildings untouched.</p><hr><small>Offer 3 food · '+sector(selected)+'</small><p>Select your land and request the next blessing nearby. The current journey finishes first.</p>'+(m.request?'<p>Queued · '+gifts[m.request.effect]+' near '+sector(m.request.i)+'</p>':btn('Spring · purify water','wish','spring')+btn('Ridge · enrich soil','wish','rise')+btn('Meadow · clear vines','wish','bloom'))+'<hr><small>'+m.count+' blessings</small>'+log+'<p>The 16 most recent landscapes can coexist. Claim one to take over its care.</p>'
 }
 
 function yuzuPoseState(state,frame,time){
@@ -220,7 +219,7 @@ function uploadYuzuAtlas(gl,tex){
   return atlasSize
  }
 function giantPass(gl,program){
- let volume=null;try{volume=yuzuVolumePass(gl,program)}catch(e){console.warn('Yuzu mesh fallback:',e.message)}
+
  const pr=program(`attribute vec3 position;attribute vec2 coord;
  uniform vec4 view;uniform float aspect;varying vec2 uv;
  void main(){
@@ -241,16 +240,7 @@ function giantPass(gl,program){
   if(dist>12.4||dist<.035)return false
   const f=x*sin(yaw)+z*cos(yaw),depth=f*cos(pitch)+(m.y-cameraY+size*.45)*sin(pitch)
   if(depth<-.8*size)return true
-  // World-space orientation follows the guardian rather than a sky-facing plane.
-  const speed=Math.hypot(m.dx,m.dz)
-  const side=flip?-1:1
-  let hx=speed>.00001?-m.dx/speed:side*z/dist,hz=speed>.00001?-m.dz/speed:-side*x/dist
-  // Retain the distinctive profile at highly foreshortened angles while
-  // admitting a real three-quarter view and visible rounded sides.
-  const bx=side*z/dist,bz=-side*x/dist
-  if(hx*bx+hz*bz<.42){hx=.58*hx+.42*bx;hz=.58*hz+.42*bz}
-  const h=Math.hypot(hx,hz)||1;hx/=h;hz/=h
-  if(volume?.(frame,{anchor:[x,m.y-cameraY+size*jump,z],axes:[hx,0,hz],size}))return true
+  if(surfaceCompanion(gl,m,size,time))return true
 
   gl.activeTexture(gl.TEXTURE2);const previousTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);gl.bindTexture(gl.TEXTURE_2D,tex)
   if(!ready){
@@ -289,8 +279,6 @@ function welcomeMiso(){
  card.id='welcomeMiso';card.setAttribute('aria-label','Meet Yuzu')
  card.innerHTML='<div class="sittingCat"></div><div><small>Valley guardian</small><h2>Hi, I’m Yuzu.</h2><p>I grow groves and bring springs to dry ground. Claim a parcel and plant your first grove. Feed me to strengthen my next blessing.</p></div><button aria-label="Dismiss greeting">×</button>'
  document.body.append(card)
- const paint=()=>{const icon=yuzuSkin(12);if(!icon||!card.isConnected)return;const canvas=document.createElement('canvas');canvas.className='sittingCat';canvas.width=canvas.height=160;canvas.style.background='none';canvas.getContext('2d').drawImage(icon,0,0,160,160);card.querySelector('.sittingCat').replaceWith(canvas)}
- if(catImage.naturalWidth)paint();else catImage.addEventListener('load',paint,{once:true})
  const dismiss=()=>card.remove()
  card.querySelector('button').onclick=dismiss
  setTimeout(dismiss,13000)

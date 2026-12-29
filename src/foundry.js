@@ -131,10 +131,11 @@ function foundry(kind,box,spire,face,detail){
 }
 // Seamless octave noise, with independent fine grit for stone and grain.
 function finishTextures(gl,program){
+ const textures=[]
  function upload(slot,name,size,paint){
  let c=document.createElement('canvas');c.width=c.height=size
  paint(c.getContext('2d'),size)
- gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,textures[slot]=gl.createTexture())
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c)
  gl.generateMipmap(gl.TEXTURE_2D)
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
@@ -163,4 +164,11 @@ function finishTextures(gl,program){
  })
  })
  gl.activeTexture(gl.TEXTURE0)
+ return ()=>{
+  for(const slot of [3,4]){
+   gl.activeTexture(gl.TEXTURE0+slot)
+   gl.bindTexture(gl.TEXTURE_2D,textures[slot])
+  }
+  gl.activeTexture(gl.TEXTURE0)
+ }
 }

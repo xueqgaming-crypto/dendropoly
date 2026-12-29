@@ -522,6 +522,7 @@ document.onclick=e=>{
  if(op==='ecologyWitness'){document.getElementById('progressPrompt')?.remove();return send(op)}
  if(op==='genesis'){document.getElementById('progressPrompt')?.remove();return send('genesis')}
  if(op==='menu')return escapeMenu()
+ if(op==='meetYuzu')return meetYuzu()
  if(op==='guidebook')return openFieldGuide()
  if(op==='walk'&&e.isTrusted&&canvas.requestPointerLock){
  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
@@ -674,6 +675,7 @@ function previewValley(){
   <p>Start with the highlighted parcel. Choose <b>Enrich the barren soil</b> to prepare it for your first grove.</p>
   <div class="startingStock"><span>8 seeds</span><span>8 wood</span><span>Map ${valleySeed}</span></div>
   <button class="main" id="begin">Begin civilization →</button>
+  <button id="meetYuzu">Meet Yuzu in 3D</button>
   <button id="reroll">Generate another map</button>
   ${localStorage.recent?'<p><a href="/">Return to saved world</a></p>':''}
   <details id="launchControls"><summary>Controls</summary>
@@ -681,6 +683,7 @@ function previewValley(){
    <p>WASD to move · Scroll to zoom · V to switch tools · Hold right click to harvest · Q / E for life · Esc for menu</p>
    ${controllerPlate()}
   </details>`
+ $('meetYuzu').onclick=meetYuzu
  $('reroll').onclick=previewValley
  $('begin').onclick=()=>{
  if(!slots().includes(null)){enterAfterJoin=false;tell('All three slots are full. Open the menu to free one.');escapeMenu();return}

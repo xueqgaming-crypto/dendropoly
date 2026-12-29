@@ -4,48 +4,8 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('guardianDetail')==='ultra'?'/yuzu-ultra.glb?v=anime2':'/yuzu.glb?v=anime2'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=honey14':'/yuzu.glb?v=honey14'
 let source,loading,retryAt=0
-const emptyIris=[0,0,0,0]
-const pupilState={value:1}
-const pupilGLSL=`
-vec3 pupilRegion(sampler2D tex,vec2 uv,vec3 original,vec4 eye,float openness,float linearMap){
- if(eye.z<=0.||eye.w<=0.)return original;
- vec2 p=(uv-eye.xy)/eye.zw;
- float r=length(p);
- if(r>.98||openness<.004)return original;
- float green=smoothstep(.015,.12,original.g-original.r)*smoothstep(.025,.15,original.g-original.b);
- float dark=1.-smoothstep(.06,.24,max(original.r,max(original.g,original.b)));
- float restore=dark*(1.-smoothstep(.17,.40,abs(p.x)))*(1.-smoothstep(.84,.98,r));
- vec2 sampleP=vec2((p.x<0.?-1.:1.)*max(.43,abs(p.x)),clamp(p.y,-.70,.70));
- vec3 fill=texture2D(tex,eye.xy+sampleP*eye.zw).rgb;
- if(linearMap>.5)fill=pow(max(fill,vec3(0.)),vec3(1./2.2));
- vec3 iris=mix(original,fill,restore);
- vec2 pupilR=vec2(mix(.095,.68,openness),mix(.86,.72,openness));
- float d=length(p/pupilR);
- float pupil=1.-smoothstep(.94,1.04,d);
- float white=smoothstep(.78,.96,min(original.r,min(original.g,original.b)));
- float edge=1.-smoothstep(.87,.98,r);
- vec3 color=mix(iris,vec3(.019,.015,.012),pupil*(1.-white));
- return mix(original,color,edge*clamp(openness*2.4,0.,1.)*max(max(green,dark),.70));
-}
-`;
-
-const guardianPigmentGLSL=`
-vec3 guardianPigment(vec3 rgb, float detail, float fur, float eye){
- float green=smoothstep(.025,.15,rgb.g-rgb.b)*smoothstep(-.035,.10,rgb.g-rgb.r)*smoothstep(.08,.25,rgb.g)*(1.-smoothstep(.84,1.,rgb.g));
- float iris=green*eye;
- vec3 amber=vec3(rgb.g*1.04+rgb.r*.12,rgb.g*.76+rgb.r*.10,rgb.b*.73);
- rgb=mix(rgb,amber,iris*.93);
- float l=dot(rgb,vec3(.299,.587,.114));
- float warm=smoothstep(.06,.24,l)*(1.-smoothstep(.66,.96,l));
- vec3 coat=rgb+vec3(.038,.008,-.023)*warm;
- coat=mix(vec3(l),coat,1.04);
- coat*=.91+.14*smoothstep(.16,.75,l);
- coat*=1.+(detail-.5)*.18;
- return clamp(mix(rgb,coat,fur),0.,1.);
-}
-`
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
 const guardianLightingGLSL=`
@@ -55,25 +15,81 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
  if(eye>.5)return color;
  vec3 light=normalize(vec3(-.45,.74,-.48));
  float d=dot(n,light);
- // Soft-edged cel bands retain the illustrated shapes without grain or shiny fur.
- float shade=.62+.22*smoothstep(-.16,-.07,d)+.21*smoothstep(.40,.48,d);
- vec3 hue=mix(vec3(1.04,.93,.87),vec3(.80,.88,1.),storm*.55);
- float rim=.08*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
- return color*shade*hue+color*rim;
+ // Soft sky fill, diffuse sun and a grazing highlight on the coat.
+ float shade=.335+.31*(n.y*.5+.5)+.85*max(0.,d);
+ float glint=pow(max(0.,dot(n,normalize(v+light))),18.)*.06;
+ vec3 hue=mix(vec3(1.09,.985,.95),vec3(.80,.88,1.),storm*.55);
+ float rim=.31*pow(1.-max(0.,dot(n,v)),3.)*smoothstep(.05,.8,d);
+ return color*shade*hue+color*rim+vec3(glint);
 }
 `;
+
+// Both pipelines address the same facial landmarks in undeformed model space.
+// Fur continues under the articulated corneas so a blink exposes the lids.
+const faceGLSL=`
+varying mediump vec3 restPoint;
+// Suppress stretched fibres along the centre of the chest, throat and belly.
+vec3 chestCoat(sampler2D flank,vec3 current){
+ vec3 p=restPoint; p.x-=.109;
+ float blend=(1.-smoothstep(.024,.113,abs(p.z)))*smoothstep(.14,.30,p.y);
+ if(blend<.001||p.x<-.28||p.y>.769)return current;
+ vec2 patchUV=vec2(.773+.109*p.z+.065*p.x,.51-.255*(p.y-.28)-.086*p.x);
+ vec3 hairs=texture2D(flank,patchUV).rgb;
+ return mix(current,hairs*vec3(1.04,1.08,1.10),blend*.76);
+}
+vec4 portraitSample(sampler2D portrait,float cornea){
+ vec3 p=restPoint; p.x-=.109;
+ float z=abs(p.z);
+ float ear=smoothstep(.755,.86,p.y);
+ float u=.504+z*(2.54+ear*.075);
+ float v=.518+(.698-p.y)*2.67+max(0.,p.y-.801)*.58;
+ vec2 delta=vec2(z-.061,p.y-.698-.194*(z-.061))/vec2(.031,.0235);
+ float r=length(delta);
+ if(cornea<.5&&r<1.){
+  float edge=sqrt(max(0.,1.-delta.x*delta.x));
+  v=.518-.518*(z-.061)-.06275*sign(delta.y)*(edge*.88+abs(delta.y)*.12);
+ }
+ float front=smoothstep(.32-.047*ear,.405-.065*ear,p.x);
+ float mask=front*smoothstep(.521,.572,p.y)*(1.-smoothstep(.137,.165,z));
+ vec3 rgb=texture2D(portrait,vec2(u,v)).rgb;
+ if(cornea<.5&&r<1.)rgb*=.55+.45*smoothstep(0.,.09,abs(delta.y));
+ return vec4(rgb,max(cornea,mask));
+}
+`
+let faceTexture,flankTexture
+async function loadFur(){
+ const loader=new THREE.TextureLoader()
+ const [face,flank]=await Promise.all(['coat','flank'].map(id=>loader.loadAsync('/yuzu-'+id+'.webp?v=10')))
+ face.flipY=flank.flipY=false
+ flank.colorSpace=THREE.SRGBColorSpace
+ faceTexture=face;flankTexture=flank
+}
+function fitFur(material,eye){
+ material.vertexColors=false
+ if(!eye)material.map=flankTexture
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.tabbyPortrait={value:faceTexture}
+  shader.vertexShader='varying mediump vec3 restPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;')
+  shader.fragmentShader='uniform sampler2D tabbyPortrait;\n'+faceGLSL+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec4 face=portraitSample(tabbyPortrait,${eye?'1.':'0.'});
+   ${eye?'':'diffuseColor.rgb=chestCoat(map,diffuseColor.rgb);'}
+   diffuseColor.rgb=mix(diffuseColor.rgb,pow(face.rgb,vec3(2.2)),face.a);
+  `)
+ }
+}
 
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
- loading=new GLTFLoader().loadAsync(MODEL_URL).then(gltf=>{
+ loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),loadFur()]).then(([gltf])=>{
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
+  gltf.scene.traverse(o=>{if(o.isMesh)o.geometry.userData.furReady=true})
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
 }
-function faceSmooth(a,b,v){let t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 function guardianAnimationHz(distance,inspection=false){return inspection||distance<3.2?60:distance<7?30:15}
 function guardianBlink(seconds){
  const phase=((seconds%7.13)+7.13)%7.13
@@ -101,8 +117,7 @@ function makeActor(renderer){
  root.add(model);scene.add(root)
  const mixer=new THREE.AnimationMixer(model)
  mixer.clipAction(source.animations[0]).play()
- const ramp=new THREE.DataTexture(new Uint8Array([105,157,218,255]),4,1,THREE.RedFormat)
- ramp.minFilter=ramp.magFilter=THREE.NearestFilter;ramp.needsUpdate=true
+
  const palette=new Map()
  model.traverse(o=>{
   if(o.isBone)bones[o.name]=o
@@ -110,17 +125,20 @@ function makeActor(renderer){
   const n=o.material.name
   if(!palette.has(n)){
    const material=n==='Amber'?new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}):
-    new THREE.MeshToonMaterial({vertexColors:true,gradientMap:ramp,side:THREE.DoubleSide})
-   material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':'detail';palette.set(n,material)
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:n==='Gold'?.32:.83,metalness:n==='Gold'?.46:0,side:THREE.DoubleSide})
+   if(o.geometry.userData.furReady&&(n==='Tabby'||n==='Amber'))fitFur(material,n==='Amber')
+   material.name=n;material.userData.yuzuRole=n==='Amber'?'eye':n==='Tabby'?'fur':'detail';palette.set(n,material)
   }
   o.material=palette.get(n)
   if(n.startsWith('Silk'))layers.push(o)
  })
- const key=new THREE.DirectionalLight(0xfff0df,1.28)
+ const key=new THREE.DirectionalLight(0xffefda,2.15)
  key.position.set(3,6,4)
- scene.add(key,new THREE.HemisphereLight(0xfff9f1,0xc89f86,1.08))
+ const rimLight=new THREE.DirectionalLight(0xffdfac,2.1)
+ rimLight.position.set(-3,4,-4)
+ scene.add(key,rimLight,new THREE.HemisphereLight(0xfffaff,0xe7cabd,1.82))
  guardianTelemetry.asset=auditGuardianAsset(model,source.animations,true)
- let last,phase=0,travel=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0
+ let last,phase=0,travel=0,gallop=0,turn=0,heading,rest=0,sleep=0,feed=0,clean=0,stretch=0,stomp=0
  function animate(mode,time,o){
   const t=time*.001,dt=Math.min(.1,Math.max(0,t-(last??t)))
   const distance=o.distance||0
@@ -128,13 +146,15 @@ function makeActor(renderer){
   layers.forEach((item,i)=>item.visible=i<level)
   if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
   const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
+  bones.Head.scale.set(.985,.945,.97)
   const moving=['walk','trot','run'].includes(mode)
   travel=ease(travel,moving)
+  gallop=ease(gallop,mode==='run')
   sleep=ease(sleep,mode==='sleep',3)
   rest=ease(rest,['rest','groom','watch'].includes(mode),4)
   feed=ease(feed,mode==='eat'||mode==='investigate')
   clean=ease(clean,mode==='groom')
-  stretch=ease(stretch,mode==='play'||mode==='stretch'||(mode==='idle'&&Math.sin(t*.19)>.966),3)
+  stretch=ease(stretch,mode==='play'||mode==='stretch',3)
   stomp=ease(stomp,mode==='jump',12)
   const delta=(o.heading||0)-(heading??o.heading??0)
   turn=ease(turn,Math.max(-.18,Math.min(.18,Math.atan2(Math.sin(delta),Math.cos(delta))*2)))
@@ -142,14 +162,22 @@ function makeActor(renderer){
   last=t
   mixer.setTime(t)
   const {sin,cos,PI}=Math,B=bones,run=mode==='run'
+  const settle=o.ground?Math.min(0,o.ground(.284,.076),o.ground(.284,-.076),o.ground(-.36,.076),o.ground(-.36,-.076)):0
   phase+=dt*Math.min(3.7,Math.max(.48,(o.speed||.4)/(run?.64:.46)))*PI*2
   const nod=sin(t*1.5),lick=sin(9*t),stride=sin(phase)*travel
-  B.Pelvis.position.y=131/314+(.006*cos(phase*2)*travel-.017*travel-.177*rest-.23*sleep-.009)
-  B.Pelvis.rotation.set(.02*stride,turn*.3,.32*rest+.027*stride)
-  B.Lumbar.rotation.set(0,.055*stride,.14*rest+(run?.09: .022)*stride)
-  B.Chest.rotation.set(0,-.07*stride,-.34*rest-.08*feed-.26*stretch+.12*stomp)
-  B.Neck.rotation.set(0,turn,-.44*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
-  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,-.12*rest-.4*feed-.34*clean+.12*lick*clean+.028*nod)
+  // Extension and recovery alternate once per stride. Shoulders lead the hips.
+  const extension=(1+cos(phase+.35))*.5*gallop
+  const length=.109+.016*extension
+  B.Pelvis.position.x=-.191-length
+  B.Lumbar.position.x=.159+length
+  B.Chest.position.x=.182+length
+  B.Pelvis.position.y=131/314+settle+.064*extension+(.006*cos(phase*2)*travel-.017*travel-.152*rest-.179*sleep-.019)
+  B.Pelvis.rotation.set(.02*stride,turn*.3,.32*rest+.027*stride-.245*extension+.12*(gallop-extension))
+  B.Lumbar.rotation.set(0,.055*stride,.14*rest+.022*stride-.25*(gallop-extension))
+  B.Chest.rotation.set(0,-.07*stride,-.34*rest+.126*extension-.08*feed-.26*stretch+.12*stomp)
+  B.Neck.rotation.set(0,turn,-.315-.418*gallop-.49*feed-.23*clean+.026*nod-.36*sleep-.34*stretch+(mode==='alert'?.11:0))
+  B.Head.position.y=.103+.024*rest+.024*gallop
+  B.Head.rotation.set(.064*sin(t*.97)+.24*clean,.115*sin(.82*t)+.2*clean+turn,.25+.5*gallop-.12*rest-.4*feed-.34*clean+.12*lick*clean+.028*nod)
   B.Jaw.rotation.z=-.12*(feed+clean)*(.5+.5*lick)
   B.Bell.rotation.x=.14*stride+.03*nod
   // Solve shoulder and elbow in the sagittal plane with a flexed hock.
@@ -160,35 +188,38 @@ function makeActor(renderer){
    const sign=side==='L'?1:-1
    B['Ear'+side].rotation.x=sign*(.04*nod+.31*Math.pow(Math.max(0,sin(3*t+sign)),18)+.3*sleep)
    const eye=B['Eye'+side]
-   eye.scale.y=1-.98*Math.max(sleep,guardianBlink(t))
-   eye.rotation.y=.043*sin(1.23*t)
+   eye.scale.set(1,1-.97*Math.max(sleep,guardianBlink(t)),1)
+   eye.rotation.y=0
    for(const front of [false,true]){
     const id=(front?'F':'B')+side
-    const a=phase+(sign<0?(run?.7:PI):0)+(front?(run?PI:mode==='trot'?PI:1.84):0)
-    const reach=(run?.59:.36)*cos(a)*travel,lift=Math.max(0,sin(a))*travel
+    const a=phase+(sign<0?(run?.96:PI):0)+(front?(run?0:mode==='trot'?PI:1.84):run?PI:0)
+    const reach=(run?.84:.36)*cos(a)*travel,lift=Math.max(0,sin(a))*travel
+    const flight=front?0:.135*extension
     const curl=front&&sign===1?clean:0
     const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
     const joint=arm.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
     const parent=new THREE.Matrix4().multiplyMatrices(inv,arm.parent.matrixWorld).elements
     const base=Math.atan2(parent[1],parent[0])
-    const ankle=(front?-.46:.64)*lift+(front?.04:1.32)*rest+1.28*sleep
+    const ankle=(front?-.46:.64)*lift+(front?.04:1.01)*rest+(front?.32:.94)*sleep
     const lower=paw.position.clone().applyAxisAngle(new THREE.Vector3(0,0,1),ankle).add(hock.position)
     const l1=shin.position.length(),l2=lower.length()
-    const targetX=(front?.22:-.255)+reach*.29+(front?.21:.19)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
+    const targetX=(front?.151+length:-.25-length)+reach*(front?.35:.32)+(front?.24:.072)*sleep+(front?-.025:.09)*rest+.17*curl+(front?.15:0)*stretch
     const ground=o.ground?.(targetX,sign*.076)||0
-    const dx=targetX-joint.x,dy=.047+ground+.087*lift+.34*curl+.065*stomp-joint.y
+    const dx=targetX-joint.x,dy=(front?.052:.041)+ground+flight+.087*lift+.34*curl+.065*stomp-joint.y
     const reach2=dx*dx+dy*dy
     const bend=(front?1:-1)*Math.acos(THREE.MathUtils.clamp((reach2-l1*l1-l2*l2)/(2*l1*l2),-.994,.9999))
     const upper=Math.atan2(dy,dx)-Math.atan2(l2*sin(bend),l1+l2*cos(bend))
     arm.rotation.z=upper-base-Math.atan2(shin.position.y,shin.position.x)
     shin.rotation.z=bend+Math.atan2(shin.position.y,shin.position.x)-Math.atan2(lower.y,lower.x)
     hock.rotation.z=ankle
-    paw.rotation.z=-base-arm.rotation.z-shin.rotation.z-ankle-.24*lift
+    paw.rotation.z=-base-arm.rotation.z-shin.rotation.z-ankle-.24*lift+(front?.18:-.8)*extension
    }
   }
+  const uncurl=[.34,.28,.55,.53,.39,.54,.57,.46,.39]
   for(let i=0;i<9;i++){
-   B['Fan'+i].rotation.y=.105*sin(t*1.52-i*.42)+.04*stride+.17*rest+.14*sleep
-   B['Fan'+i].rotation.z=.032*sin(t*2-i*.45)+.07*sleep
+   B['Fan'+i].rotation.y=.071*sin(t*1.52-i*.42)+.04*stride+.11*rest+.13*sleep
+   B['Fan'+i].rotation.x=i===0?.71+.09*nod:0
+   B['Fan'+i].rotation.z=.032*sin(t*2-i*.45)+uncurl[i]*(gallop*.95+sleep*.84+rest*.68)
   }
   guardianTelemetry.pose=mode
  }
@@ -215,13 +246,14 @@ function nativeSurface(gl){
   gl.attachShader(pr,shader);gl.deleteShader(shader)
  }
  compile(gl.VERTEX_SHADER,`precision highp float;
+ varying mediump vec3 restPoint;
  attribute vec3 point,normal;attribute vec2 coord,normalCoord;attribute vec4 joints,weights,vertexPigment;
  uniform mat4 world,bind,unbind;uniform sampler2D bones;
  uniform float boneCount,skinned;uniform vec4 view;uniform float aspect,hasVertexPigment;
  varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
  mat4 bone(float j){float y=(j+.5)/boneCount;return mat4(texture2D(bones,vec2(.125,y)),texture2D(bones,vec2(.375,y)),texture2D(bones,vec2(.625,y)),texture2D(bones,vec2(.875,y)));}
  void main(){
-  vec4 p=vec4(point,1.),n=vec4(normal,0.);
+  restPoint=point;vec4 p=vec4(point,1.),n=vec4(normal,0.);
   if(skinned>.5){mat4 s=unbind*(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*bind;p=s*p;n=s*n;}
   vec3 v=(world*p).xyz;v.z=-v.z;N=(world*n).xyz;N.z=-N.z;V=v;uv=coord;nuv=normalCoord;pigment=mix(vec4(1.),vertexPigment,hasVertexPigment);
   v.xz=mat2(view.y,view.x,-view.x,view.y)*v.xz;
@@ -230,10 +262,9 @@ function nativeSurface(gl){
  }`)
  compile(gl.FRAGMENT_SHADER,(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision mediump float;
  uniform sampler2D coat,normalMap,aoMap,roughMap,detailMap;uniform float hasAO,hasRough,aoStrength,furFinish,softCard,coverageEnabled;uniform mat3 uvMatrix,normalUV,aoUV,roughUV;uniform vec4 tint;
- uniform float cutoff,hasNormal,storm,roughness,eyeDetail,pupilOpen;uniform vec2 normalScale;uniform vec4 irisA,irisB;
+ uniform float cutoff,hasNormal,storm,roughness,eyeDetail;uniform vec2 normalScale;
  varying mediump vec3 N,V;varying mediump vec2 uv,nuv;varying mediump vec4 pigment;varying mediump float depth;
- ${pupilGLSL}
- ${guardianPigmentGLSL}
+ ${faceGLSL}
  ${guardianLightingGLSL}
  void main(){
   vec2 t=(uvMatrix*vec3(uv,1.)).xy;vec4 c=texture2D(coat,t)*tint;
@@ -250,8 +281,12 @@ function nativeSurface(gl){
     coverageAlpha=1.;
    }else if(coverageAlpha<.005)discard;
   }else if(c.a<cutoff)discard;
-  c.rgb=pupilRegion(coat,t,c.rgb,irisA,pupilOpen,0.);c.rgb=pupilRegion(coat,t,c.rgb,irisB,pupilOpen,0.);
-  // Authored clean anime colors are preserved without the photoreal microcoat.
+  if(furFinish>.5||eyeDetail>.5){
+   vec4 face=portraitSample(detailMap,eyeDetail);
+   if(furFinish>.5)c.rgb=chestCoat(coat,c.rgb);
+   c.rgb=mix(c.rgb,face.rgb,face.a);
+  }
+  // Resolve the strand direction in the deformed skin tangent frame.
   vec3 n=normalize(N);if(dot(n,V)>0.)n=-n;
   vec3 hair=vec3(0.,1.,0.);
   ${derivatives?`{
@@ -276,7 +311,7 @@ function nativeSurface(gl){
  }`)
  const attrs=['point','normal','coord','joints','weights','vertexPigment','normalCoord'];attrs.forEach((n,i)=>gl.bindAttribLocation(pr,i,n));gl.linkProgram(pr)
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr))
- const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','aoMap','hasAO','aoStrength','aoUV','roughMap','hasRough','roughUV','detailMap','furFinish','softCard','coverageEnabled','pupilOpen','irisA','irisB'])loc[n]=gl.getUniformLocation(pr,n)
+ const loc={};for(const n of ['world','bind','unbind','bones','boneCount','skinned','view','aspect','coat','normalMap','uvMatrix','normalUV','tint','cutoff','hasNormal','normalScale','storm','roughness','eyeDetail','hasVertexPigment','aoMap','hasAO','aoStrength','aoUV','roughMap','hasRough','roughUV','detailMap','furFinish','softCard','coverageEnabled'])loc[n]=gl.getUniformLocation(pr,n)
  const identity=new THREE.Matrix4(),identityUV=new THREE.Matrix3(),meshes=new WeakMap(),textures=new WeakMap(),skeletons=new WeakMap()
  function imageTexture(tex){
   const key=tex||null;if(key&&textures.has(key))return textures.get(key)
@@ -335,9 +370,8 @@ function nativeSurface(gl){
   for(let i=0;i<maxAttrs;i++){gl.disableVertexAttribArray(i);instancing?.vertexAttribDivisorANGLE(i,0)}
   gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true)
   gl.uniform4f(loc.view,Math.sin(o.yaw),Math.cos(o.yaw),Math.sin(o.pitch),Math.cos(o.pitch));gl.uniform1f(loc.aspect,o.aspect)
-  gl.uniform1f(loc.storm,o.storm?1:0);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,white);
+  gl.uniform1f(loc.storm,o.storm?1:0);gl.uniform1i(loc.detailMap,3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,imageTexture(faceTexture));
   gl.uniform1i(loc.aoMap,2);gl.uniform1i(loc.roughMap,4);gl.uniform1i(loc.bones,5);gl.uniform1i(loc.coat,6);gl.uniform1i(loc.normalMap,7)
-  gl.uniform1f(loc.pupilOpen,pupilState.value)
   let draws=0
   try{
    for(const mesh of drawables){
@@ -369,7 +403,6 @@ function nativeSurface(gl){
      // Match Three's authored COLOR_0 and TEXCOORD_n semantics in both views.
      gl.uniform1f(loc.hasVertexPigment,g.hasColor&&m.vertexColors?1:0)
      gl.uniform1f(loc.furFinish,m.userData?.yuzuRole==='fur'?1:0)
-     const irises=m.userData?.yuzuIrises||[];gl.uniform4fv(loc.irisA,irises[0]||emptyIris);gl.uniform4fv(loc.irisB,irises[1]||emptyIris)
      const card=!!m.userData?.yuzuSoftCard;gl.uniform1f(loc.softCard,card?1:0);gl.uniform1f(loc.coverageEnabled,coverage?1:0)
      if(card&&coverage)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
      gl.bindBuffer(gl.ARRAY_BUFFER,g.uvChannels[m.map?.channel||0]||g.uvChannels[0]);gl.vertexAttribPointer(2,2,gl.FLOAT,false,0,0)
@@ -410,6 +443,44 @@ export function surface(gl,o){
   return draw(o)
  }catch(e){surfaceErrors.set(gl,performance.now()+30000);console.warn('Yuzu native valley renderer:',e.message);return false}
 }
+// Cluster vertices once for the map. Use the original skin, UVs and normals of
+// the representative vertex. The full geometry remains intact for close views.
+function mapGeometry(full,step){
+ const {position}=full.attributes,indices=full.index.array
+ const cells=new Map(),remap=new Uint32Array(position.count)
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+  const cell=Math.round(x/step)*65536+Math.round(y/step)*256+Math.round(z/step)
+  if(!cells.has(cell))cells.set(cell,i)
+  remap[i]=cells.get(cell)
+ }
+ const triangles=[]
+ for(let j=0;j<indices.length;j+=3){
+  const a=remap[indices[j]],b=remap[indices[j+1]],c=remap[indices[j+2]]
+  if(a!==b&&b!==c&&a!==c)triangles.push(a,b,c)
+ }
+ const small=new THREE.BufferGeometry()
+ for(const [name,attr] of Object.entries(full.attributes))small.setAttribute(name,attr)
+ small.setIndex(triangles)
+ return small
+}
+function prepareMapActor(actor){
+ const parts=[]
+ actor.root.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh)return
+  const full=mesh.geometry,role=mesh.material.userData.yuzuRole
+  const small=role==='detail'?null:mapGeometry(full,role==='eye'?.006:.032)
+  parts.push({mesh,full,small})
+ })
+ guardianTelemetry.mapTriangles=parts.reduce((n,p)=>n+(p.small?.index.count||0)/3,0)
+ actor.setCloseView=close=>{
+  for(const {mesh,full,small} of parts){
+   mesh.visible=close||!!small
+   mesh.geometry=close?full:small||full
+  }
+ }
+ actor.frame=document.createElement('canvas')
+}
 let previewActor,previewAt=0,previewKey=''
 export function preview(mode,heading,tilt,roll,time,options={}){
  requestModel()
@@ -420,17 +491,32 @@ export function preview(mode,heading,tilt,roll,time,options={}){
    const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:true})
    renderer.setSize(512,512,false);renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace
    previewActor=makeActor(renderer)
+   prepareMapActor(previewActor)
    previewActor.camera=new THREE.OrthographicCamera(-1/1.37,1/1.37,1/1.37,-1/1.37,.01,10)
   }
   const {renderer,scene,root,camera}=previewActor
-  const now=performance.now(),resolution=options.inspection?896:({low:176,medium:256,high:384,ultra:512}[options.detail]||256),key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
+  const now=performance.now(),resolution=options.inspection?896:({low:152,medium:212,high:320,ultra:448}[options.detail]||256),key=[mode,resolution,Math.round(heading*24),Math.round(tilt*24),Math.round(roll*24)].join(':')
   if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
-  if(key===previewKey&&now-previewAt<33)return renderer.domElement
-  root.rotation.y=heading;root.position.set(0,-.45,0)
+  const {frame}=previewActor
+  const moving=['walk','trot','run'].includes(mode)
+  const interval=options.inspection?33:moving?50:options.detail==='low'?180:120
+  if(key===previewKey&&now-previewAt<interval)return options.inspection?renderer.domElement:frame
+  previewActor.setCloseView(!!options.inspection||options.pixels>190)
+  // Allow room for the extended tail during a gallop.
+  const zoom=options.inspection ? .77 : .72
+  if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
+  root.rotation.y=heading;root.position.set(.056*Math.cos(heading),-.45,-.056*Math.sin(heading))
   camera.rotation.set(-tilt,0,roll,'XYZ');camera.position.set(0,0,3).applyQuaternion(camera.quaternion);camera.updateMatrixWorld(true)
-  previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key;previewAt=now
+  previewActor.animate(mode,time,{...options,distance:options.inspection?0:5,heading});renderer.render(scene,camera);previewKey=key
+  if(!options.inspection){
+   if(frame.width!==resolution)frame.width=frame.height=resolution
+   const ctx=frame.getContext('2d')
+   ctx.globalCompositeOperation='copy'
+   ctx.drawImage(renderer.domElement,0,0)
+  }
+  previewAt=performance.now()
   guardianTelemetry.previewMs=guardianTelemetry.previewMs*.9+(performance.now()-now)*.1
-  return renderer.domElement
+  return options.inspection?renderer.domElement:frame
  }catch(e){console.warn('Yuzu preview model:',e.message);return null}
 }
 export function preload(){requestModel()}

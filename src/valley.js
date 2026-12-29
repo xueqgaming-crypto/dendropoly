@@ -115,7 +115,7 @@ function makeValley(){
  vec2 delta=position.xz-paws[j].xy;
  dent=max(dent,paws[j].z*(1.-smoothstep(.001,.035,dot(delta,delta))));
  }
- v.y-=.059*dent;
+ v.y-=.016*dent;
  }
  if(mat>2.5&&mat<3.5&&dot(v.xz,v.xz)<16.)v.x+=tex.y*(.003+.008*gust)*(sin(clock*2.+position.z*4.+position.x*2.)+.25*cos(clock*4.+position.z));
  if(mat>1.5&&mat<2.5){v.x+=view.y*tex.x*color.x;v.z-=view.x*tex.x*color.x;v.x+=(.015+.044*gust)*tex.y*sin(clock+position.z*5.);vec2 away=position.xz-yuzuContact.xy;float dist=length(away);float push=(1.-smoothstep(.28,1.3,dist))*yuzuContact.z;v.xz+=away/max(.12,dist)*push*tex.y*tex.y*.55;v.y-=push*tex.y*.19;}
@@ -125,7 +125,7 @@ function makeValley(){
  depth=v.z;uv=tex;tint=mat<.5?mix(color,vec3(.244,.128,.058),dent):color;kind=mat;
  gl_Position=vec4(v.x*1.32,v.y*aspect*1.32,v.z*1.001-.012,v.z);
  }`,`
- uniform vec3 catShade;
+ uniform vec3 catShade;uniform vec2 catAxis;
  varying vec2 uv;
  varying vec3 tint,world;
  varying float depth,kind;
@@ -257,7 +257,13 @@ function makeValley(){
  }
  if(m<.5){
   vec2 q=world.xz-catShade.xy;
-  c*=1.-.42*catShade.z*exp(-dot(q,q)*14.);
+  if(catShade.z>0.&&dot(q,q)<4.){
+   vec2 local=vec2(dot(q,catAxis),dot(q,vec2(-catAxis.y,catAxis.x)));
+   vec2 feet=abs(local)-vec2(.32,.076);
+   float contact=exp(-dot(feet,feet)*165.);
+   float shade=exp(-dot(local*vec2(7.,23.),local));
+   c*=1.-.38*shade-.35*contact;
+  }
  }
  // Dissolve real material fragments outward from the laser contact; the ground is scorched, never made transparent.
  if(cutting.w>0.&&all(greaterThanEqual(original.xz,cutBounds.xy))&&all(lessThan(original.xz,cutBounds.xy+vec2(1.)))){
@@ -311,7 +317,7 @@ function makeValley(){
  gl_FragColor=vec4(mix(c,farColor,fog*.91),1.);
  }`)
  gl.bindAttribLocation(land,1,'color');gl.bindAttribLocation(land,2,'tex');gl.bindAttribLocation(land,3,'mat');gl.linkProgram(land)
- finishTextures(gl,land)
+ const restoreMaterials=finishTextures(gl,land)
  gl.uniform1i(gl.getUniformLocation(land,'shadeMap'),1)
  let quad=gl.createBuffer(),buffer=gl.createBuffer(),count=0,key='',lastQuality=0
  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
@@ -458,16 +464,29 @@ function makeValley(){
  let color=Ht>2?[.43,.5,.46]:path||Ht<.045?[.86,.75,.46]:forest?[.32,.39,.14]:[[.54,.59,.23],[.86,.64,.24],[.33,.51,.31],[.4,.5,.46]][biome(i,k)]
  if(cover<1&&Ht>=.045&&Ht<2&&!path){
  let band=sin(X*1.09+Z*.53+valleySeed)+.6*cos(Z*1.35+.22*X)+.36*sin(3*Z-X)
- color=color.map((v,j)=>v*cover+([.77,.599,.412][j]+band*.046)*(1-cover))
+ const wet=k||t||stress||S.w?.erased?.[i]?null:valleyMoisture(X,Z,Ht)
+ const soil=wet==null?[.77,.599,.412]:[.91-wet*.66,.68-wet*.15,.32+wet*.065]
+ color=color.map((v,j)=>v*cover+(soil[j]+band*.046)*(1-cover))
  }
  if(S.w?.picked?.[i]&&!water&&Math.hypot(X-x-.5,Z-z-.5)<.11*stress+.08*R(u*a+v))color=color.map((c,j)=>c*.53+[.24,.147,.078][j])
  if(S.w?.aftermath)color=[.77,.84,.89];
  color=color.map(q=>q*sun)
- if(Math.min(A[1],B[1],C[1],D[1])<0){
- for(let v of [[A,B,C],[A,C,D]])for(let wet of [false,true]){
- let cut=shoreCut(v,wet)
- for(let l=2;l<cut.length;l++)tri(cut[0],cut[l-1],cut[l],wet?color:[.87,.75,.51],+wet)
+ // Shared edge colours avoid sawtooth sand and grass bands along the shore.
+ const natural=!k&&!t&&!stress&&!S.w?.aftermath&&!S.w?.erased?.[i]&&cover===0
+ if(natural){
+  for(const p of [A,B,C,D]){
+   const wet=valleyMoisture(p[0],p[2],p[1]),bank=clamp(p[1]/.082,0,1)
+   p[3]=[(.87+bank*(.04-.66*wet))*sun,(.75-bank*(.07+.15*wet))*sun,(.51-bank*(.19-.065*wet))*sun]
+  }
  }
+ if(Math.min(A[1],B[1],C[1],D[1])<0){
+  for(const v of [[A,B,C],[A,C,D]])for(const wet of [false,true]){
+   const cut=shoreCut(v,wet)
+   for(let l=2;l<cut.length;l++)for(const p of [cut[0],cut[l-1],cut[l]])
+    vertex(p,wet?color:p[3]||[.87,.75,.51],+wet)
+  }
+ }else if(natural){
+  for(const p of [A,B,C,A,C,D])vertex(p,p[3],0)
  }else{tri(A,B,C,color);tri(A,C,D,color)}
  }
  if(t)streetMesh(i,t,k,tri,column)
@@ -514,12 +533,20 @@ function makeValley(){
  if(inst){stems.push(X,Y-.018,Z,...info);continue}
  for(let [u,v] of [[-.5,0],[.5,0],[.5,1],[-.5,0],[.5,1],[-.5,1]])vertex([X,Y+Ht*v-.018,Z],info,2,u,v)
  }
- for(let j=0;j<(1-stress*.25)*(.08+.92*cover)*(far?3:forest||stress?24:near?155:32);j++){
+ const prairie=!k&&!t&&!stress&&!S.w?.aftermath&&!S.w?.erased?.[i]
+ const grassCover=prairie?Math.max(cover,near?.47:.18):cover
+ for(let j=0;j<(1-stress*.25)*(.08+.92*grassCover)*(far?3:forest||stress?24:near?155:32);j++){
  let X=x+R(333+j),Z=z+R(555+j),Y=surfaceY(X,Z,k)
  if(Y<.035||Y>2.4)continue
  let patch=.5+.25*sin(X*4.1+Z*2.7+valleySeed)+.25*cos(Z*5.3-X*2.1)
  let tall=(.009+R(j+776)*.039)*(.65+.7*patch),w=.001+R(j+399)*.0028
  let blade=cover<.32?[.51,.34,.15]:forest?[.17,.25,.07]:[.27,.34,.07],tip=cover<.32?[.93,.76,.45]:[.63+.18*R(j+111),.69,.24]
+ if(prairie&&cover<.32){
+  const wet=valleyMoisture(X,Z,Y)
+  blade=[.49-.39*wet,.31+.07*wet,.09+.09*wet]
+  tip=[1-.47*wet,.81-.06*wet,.4-.07*wet]
+  tall*=1.12
+ }
  let tone=R(j+1201),dry=cover>.32&&tone>.88
  if(dry){blade=[.40,.35,.13];tip=[.78,.69,.35]}else{blade=blade.map((c,b)=>c*(.77+.44*tone)+(b===1?.035*patch:0));tip=tip.map((c,b)=>c*(.83+.23*tone)+(b===2?.045*(1-patch):0))}
  let tuft=stress>=2?1:Math.abs(X-pos[0])<2&&Math.abs(Z-pos[2])<2?5:1
@@ -573,7 +600,7 @@ function makeValley(){
   if(multi&&n)multi.multiDrawArraysWEBGL(gl.TRIANGLES,starts,0,sizes,0,n)
   else for(let i=0;i<n;i++)gl.drawArrays(gl.TRIANGLES,starts[i],sizes[i])
  }
- const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm','autumn','snow','shadowStep','paws[0]','catShade','yuzuContact','dismantle','cutting','cutBounds','forming','formBounds'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
+ const uniforms=new Map([air,land].map(p=>[p,Object.fromEntries(['view','clock','aspect','eye','daylight','gust','origin','storm','autumn','snow','shadowStep','paws[0]','catShade','catAxis','yuzuContact','dismantle','cutting','cutBounds','forming','formBounds'].map(n=>[n,gl.getUniformLocation(p,n)]))]))
  function use(p,time){
  gl.useProgram(p)
  let u=uniforms.get(p)
@@ -611,6 +638,7 @@ function makeValley(){
  gl.bindBuffer(gl.ARRAY_BUFFER,quad)
  for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i)
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)
+ restoreMaterials()
  gl.enable(gl.DEPTH_TEST);use(land,time)
  const locations=uniforms.get(land)
  gl.uniform1f(locations.shadowStep,1/shadowSize)
@@ -618,7 +646,10 @@ function makeValley(){
  gl.uniform1f(uniforms.get(land).autumn,Math.max(0,1-7*Math.abs(season-.66)))
  gl.uniform1f(uniforms.get(land).snow,S.w?.aftermath?1:Math.max(0,1-8*Math.abs(season-.86)))
  gl.uniform4fv(locations['paws[0]'],pawUniforms)
- let cat=catLocation();gl.uniform3f(locations['catShade'],cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(locations['yuzuContact'],cat?.x||0,cat?.z||0,cat?.moving?1:0)
+ let cat=catLocation(),heading=cat?companionHeading(cat):0
+ const catSize=cat?1.02+.05*cat.m.power:1
+ gl.uniform2f(locations.catAxis,cos(heading)/catSize,sin(heading)/catSize)
+ gl.uniform3f(locations['catShade'],cat?.x||0,cat?.z||0,cat?1:0);gl.uniform3f(locations['yuzuContact'],cat?.x||0,cat?.z||0,cat?.moving?1:0)
  gl.uniform2f(locations['dismantle'],cut?.site==='tree'?2:cut?.site?1:0,cut?.site?cut.ground+cut.limit:0)
  gl.uniform4f(locations['cutting'],cut?.x||0,cut?.y||0,cut?.z||0,cut?.f||0);gl.uniform3f(locations['cutBounds'],cut?tx(cut.i):0,cut?tz(cut.i):0,cut?.ground||0)
  let form=formationField(time);gl.uniform4f(locations['forming'],form?.x||0,form?.y||0,form?.z||0,form?.f??-1);gl.uniform3f(locations['formBounds'],form?tx(form.i):0,form?tz(form.i):0,form?.ground||0)

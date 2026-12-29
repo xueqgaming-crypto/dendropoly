@@ -27,7 +27,7 @@ let bookPainter,bookIndex=new URLSearchParams(location.search).has("miso")?recor
 const plate=fieldGuide.querySelector('canvas')
 const portrait=document.createElement('canvas')
 portrait.width=850;portrait.height=490;portrait.hidden=true
-portrait.setAttribute('aria-label','Yuzu illustrated animated guardian')
+portrait.setAttribute('aria-label','Yuzu animated 3D guardian')
 plate.after(portrait)
 // Preview the same authored poses and gait timing as the valley.
 let inspectMode='auto',lastInspectorUpdate=0,inspectorTile=null
@@ -44,13 +44,13 @@ function misoPortrait(t){
  const g=portrait.getContext('2d'),m=S?.w?.miso,state=m?catLocation():null,time=Date.now()+offset
  const mode=inspectMode==='auto'?(state?yuzuPoseState(state,0,time)[0]:'idle'):inspectMode
  const motion=yuzuGait(mode,time,inspectMode==='auto'&&state?state.travel:null)
- const model=yuzuVolumeTile(motion.frame,azimuth,altitude)
+ const model=companionRig?.preview(rigMotion(mode),azimuth,altitude,0,time,{inspection:true,speed:state?.speed||.45})
  const tile=yuzuSkin(motion.frame)
  inspectorTile=model||tile
  g.clearRect(0,0,850,490)
- if(tile){
+ if(model||tile){
   disk(g,425,425,174,'#26361f40',27)
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(model)g.drawImage(model,425-410/1.34,425-410*1.36/1.34-410*motion.lift,410*2/1.34,410*2/1.34);else g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';if(model)g.drawImage(model,88,-92,674,674);else g.drawImage(tile,190,425-470*catFootLine(motion.frame)-470*motion.lift,470,470)
  }else{g.fillStyle='#e8dcc4';g.textAlign='center';g.font='16px system-ui';g.fillText('Loading Yuzu artwork…',425,245)}
  if(t-lastInspectorUpdate>450||!tile){
   lastInspectorUpdate=t
@@ -68,11 +68,17 @@ function showSpecimen(i){
  portrait.hidden=true;plate.hidden=false
  document.getElementById('rotate').hidden=false
  portrait.setAttribute('aria-label',name)
- document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Hand-painted 3D poses used in the valley. Rotate 360° or select an animation.</p>':'<p>Drag to turn the model.</p>')
- azimuth=-.44;altitude=.16
+ document.getElementById('notes').innerHTML='<small>'+habitat+' · '+(bookIndex+1)+' / '+records.length+'</small><p>'+behavior+'</p>'+(guardian?'<p>Yuzu · 3D companion. Rotate 360° or select an animation.</p>':'<p>Drag to turn the model.</p>')
+ azimuth=guardian?-1.2:-.44;altitude=.16
+}
+function meetYuzu(){
+ bookIndex=records.findIndex(r=>r[0]==='miso')
+ azimuth=-1.04;altitude=.12;inspectMode='idle'
+ guardianInspector.querySelector('#guardianMotion').value=inspectMode
+ openFieldGuide()
 }
 function openFieldGuide(){
- if(!menu.open)escapeMenu()
+ if(!menu.open&&!choosing)escapeMenu()
  fieldGuide.showModal();showSpecimen(bookIndex)
  try{bookPainter??=animalLayer(plate)}catch{bookPainter=null}
  let last=performance.now()

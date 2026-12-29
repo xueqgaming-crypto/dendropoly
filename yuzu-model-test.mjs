@@ -21,7 +21,7 @@ assert(api.yuzuGait('dash',0,.20).lift>0)
 assert(api.yuzuScreenFacing([100,40],[120,30],false))
 assert(!api.yuzuScreenFacing([100,40],[80,30],true))
 assert(api.yuzuScreenFacing([100,40],[100,60],true))
-assert(!s.includes('guardianEngine?.surface')&&!s.includes('guardianEngine?.preview'),'no stiff mesh in illustrated gameplay')
+assert(s.includes('overheadCompanion(')&&s.includes('surfaceCompanion('),'rigged guardian in both gameplay views')
 
 assert(!/importedYuzu|yuzuModelTile|yuzuPoseMesh/.test(s+guide))
 assert(s.includes('guardianAt(m,P.k,day)'))

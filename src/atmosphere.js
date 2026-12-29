@@ -167,3 +167,11 @@ function woodlandSnag(g,R,aging){
  limb(111,240,-.65,54,9,4)
  limb(112,210,.74,55,10,4)
 }
+
+// Moisture follows the relief. This is a surface colour field only, never
+// a source of harvestable plants or a change to ecological progression.
+function valleyMoisture(x,z,h){
+ const fold=sin(x*1.7+z*.92+valleySeed)*.075+cos(z*2.8-x*.63)*.036
+ const wet=clamp((.49-h+fold)/.38,0,1)
+ return wet*wet*(3-2*wet)
+}
