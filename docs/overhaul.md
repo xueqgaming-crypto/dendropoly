@@ -60,3 +60,27 @@ Before publishing, confirm the existing Railway service has its original persist
 ### Final Docker recheck
 
 A separate run of the updated harness against the final local Docker image at seed 244982 recorded a 1765 ms navigation load, 454 animation intervals averaging 17.69 ms, 33.3 ms p95, 7.06 s of main-thread task time, 14.26 MB sampled heap, 24 resource entries, 19 counted WebGL 1 calls and a 154 ms first draw for 32 worlds. Audio reached readyState 4. No page errors or HTTP failures were recorded. Different server and cache conditions limit direct comparison with the paired run.
+
+## Three-dimensional Yuzu
+
+The Railway server streams the existing guardian rig in two revised resolutions. The standard mesh uses 36 bones, three visible meshes and 96,654 triangles. The small map view shares the same skeleton and textures with a clustered 4,468-triangle version. Close views retain the full mesh. Select Ultra before reloading to request the denser model. The illustrated atlas remains available during loading and on unsupported devices.
+
+The geometry derives from the repository's own Yuzu meshes. The two new WebP textures in `src/models` are generated front and side references for this project, converted to WebP for local serving. The face uses a separate projection in bind space with articulated eye surfaces. No third-party models or texture downloads are involved. The new material and geometry are accessible via the Node server. The standalone Worker has no model asset routes.
+
+[Earlier map](comparison/afterplay.png) · [New map](comparison/guardian-map.png) · [Field guide](comparison/yuzu-guide.png) · [Valley close-up](comparison/yuzu-valley.png)
+
+The valley capture uses an idle pose and a close test camera on the actual terrain. The guide capture pauses rotation. Check the model from a new valley with **Meet Yuzu in 3D**, or use **View Yuzu in 3D** in the guardian panel.
+
+### Map performance after changing the model
+
+Two sequential runs of `scripts/profile.py` on the same Chromium 156 SwiftShader environment above, using the 1024 × 640 desktop viewport and seed 244982. These compare two versions of the new 3D companion. They do not measure the older production build or physical GPU performance.
+
+| Metric | Full mesh on map | Reduced mesh with cached frames |
+|---|---:|---:|
+| Animation callbacks sampled | 51 | 437 |
+| Mean interval | 159.47 ms | 18.42 ms |
+| 95th percentile interval | 233.3 ms | 33.3 ms |
+| JS heap snapshot | 26.48 MB | 25.49 MB |
+| Navigation load event | 3487 ms | 3228 ms |
+
+The browser harness counts WebGL 1 calls only. It excludes the map companion's Three.js WebGL 2 context. The close-up used the shared valley WebGL context with three guardian draw calls and no reported WebGL errors. No long-duration memory or hardware frame-rate guarantee follows from these measurements.
