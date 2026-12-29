@@ -4,7 +4,7 @@ import * as THREE from 'three-yuzu'
 import {GLTFLoader} from 'three-yuzu/addons/loaders/GLTFLoader.js'
 import {clone} from 'three-yuzu/addons/utils/SkeletonUtils.js'
 
-const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-photo22':'/yuzu.glb?v=raja-photo22'
+const MODEL_URL=localStorage.getItem('dendropoly-graphics')==='Ultra'?'/yuzu-ultra.glb?v=raja-photo23':'/yuzu.glb?v=raja-photo23'
 let source,loading,retryAt=0
 // Linear-light dielectric fur and corneal shading. Directional scattering
 // follows the authored UV direction; no camera-facing fur overlays.
@@ -34,11 +34,11 @@ vec3 guardianLighting(vec3 color,vec3 n,vec3 v,vec3 hair,float rough,float ao,fl
 function requestModel(){
  if(source)return
  if(loading||performance.now()<retryAt)return
- loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),new THREE.TextureLoader().loadAsync('/yuzu-coat.webp?v=raja-photo22')]).then(([gltf,photo])=>{
+ loading=Promise.all([new GLTFLoader().loadAsync(MODEL_URL),new THREE.TextureLoader().loadAsync('/yuzu-coat.webp?v=raja-photo23')]).then(([gltf,photo])=>{
   if(!gltf.animations.length)throw Error('Yuzu model has no skeletal animation clips')
   let skinned=false;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned=true})
   if(!skinned)throw Error('Yuzu model is not skinned')
-  if(gltf.scene.userData.yuzuAnatomy!==3)throw Error("Expected the anatomical Yuzu model")
+  if(gltf.scene.userData.yuzuAnatomy!==4)throw Error("Expected the anatomical Yuzu model")
   photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.needsUpdate=true;gltf.photoTexture=photo
   source=gltf
  }).catch(e=>{retryAt=performance.now()+30000;console.warn('Yuzu imported asset:',e.message)}).finally(()=>{loading=null})
@@ -180,7 +180,7 @@ function makeActor(renderer){
   const level=({low:0,medium:1,high:2,ultra:3})[o.detail]??(distance>6?0:distance>3?1:3)
   layers.forEach((item,i)=>item.visible=i<level)
   if(last!=null&&t>=last&&dt<.95/guardianAnimationHz(distance,o.inspection))return
-  const ease=(a,b,r=7)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
+  const ease=(a,b,r=6.2)=>last==null?+b:THREE.MathUtils.lerp(a,+b,1-Math.exp(-dt*r))
   bones.Head.scale.set(1,1,1)
   const moving=['walk','trot','run'].includes(mode)
   travel=ease(travel,moving)
@@ -239,7 +239,8 @@ function makeActor(renderer){
     // Lift on the forward swing. The planted paw sweeps back relative to the torso.
     // At speed the forelegs reach, the rear legs load and drive, and
     // the spine alternates extension/recovery between the paired contacts.
-    const reach=(run?.245:.105)*cos(a)*travel,lift=Math.max(0,-sin(a))*travel
+    const reach=(run?.245:.105)*cos(a)*travel
+    const swing=Math.max(0,-sin(a)),lift=swing*swing*(3-2*swing)*travel
     const flight=(front?.018:.081)*extension
     const curl=front&&sign===1?clean:0
     const arm=B[id+'Arm'],shin=B[id+'Shin'],hock=B[id+'Hock'],paw=B[id+'Paw']
@@ -559,7 +560,7 @@ export function preview(mode,heading,tilt,roll,time,options={}){
   if(renderer.domElement.width!==resolution)renderer.setSize(resolution,resolution,false)
   const {frame}=previewActor
   const moving=['walk','trot','run'].includes(mode)
-  const interval=options.inspection?33:moving?50:options.detail==='low'?180:120
+  const interval=options.inspection?33:moving?(options.pixels>190&&options.detail!=='low'?33:50):options.detail==='low'?180:120
   if(key===previewKey&&now-previewAt<interval)return options.inspection?renderer.domElement:frame
   previewActor.setCloseView(!!options.inspection||options.pixels>190)
   // Allow room for the extended tail during a gallop.

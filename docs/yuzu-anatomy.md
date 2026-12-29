@@ -71,3 +71,18 @@ PY
 node art/render_raja_fallback.mjs /tmp/raja-atlas
 python art/render_raja_fallback.py /tmp/raja-atlas
 ```
+
+## Proportion polish
+The final bind-space pass preserves the photo texture and existing UVs. The
+head is 8.5% longer, 7.5% taller and 11% wider at its core, ears are shortened
+relative to the enlarged skull, and upper leg cross-sections are expanded
+while the lower leg segments taper into unchanged paws. Two controlled
+Taubin passes smooth the connected surface, and the neutral facial pivots
+and inverse bind matrices are updated together. The swing also eases into
+and out of contact, with a higher close-view moving preview cadence.
+Apply this after the photo bake for both resolutions:
+```sh
+python art/polish_raja_fit.py /tmp/raja-standard.glb /tmp/raja-polished.glb
+python art/polish_raja_fit.py /tmp/raja-ultra.glb /tmp/raja-polished-ultra.glb
+```
+Then compress these final assets and render the compatibility atlas as above.
